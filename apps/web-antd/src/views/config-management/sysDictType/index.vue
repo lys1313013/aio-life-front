@@ -115,10 +115,12 @@ const gridOptions: VxeGridProps<RowType> = {
     },
   ],
   keepSource: true,
+  sortConfig: { remote: true },
   pagerConfig: { pageSize: 10 },
   proxyConfig: {
+    sort: true,
     ajax: {
-      query: async ({ page }, formValues) => {
+      query: async ({ page, sort }, formValues) => {
         if (isMobile.value) {
           loading.value = true;
         }
@@ -133,6 +135,9 @@ const gridOptions: VxeGridProps<RowType> = {
           pageSize: page.pageSize,
           condition: {
             ...values,
+            ...(sort?.order
+              ? { sortField: sort.field, descending: sort.order === 'desc' }
+              : {}),
           },
         });
 
