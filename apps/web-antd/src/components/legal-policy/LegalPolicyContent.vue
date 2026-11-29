@@ -18,9 +18,9 @@ const sections = computed(() =>
     <p class="text-muted-foreground">
       版本 {{ policy.version }} · 生效日期 {{ policy.effectiveDate }}
     </p>
-    <div class="space-y-1">
-      <p>运营主体：{{ policy.operator || '尚未配置，发布前需补充' }}</p>
-      <p>隐私联系邮箱：{{ policy.contactEmail || '尚未配置，发布前需补充' }}</p>
+    <div v-if="policy.operator || policy.contactEmail" class="space-y-1">
+      <p v-if="policy.operator">运营主体：{{ policy.operator }}</p>
+      <p v-if="policy.contactEmail">隐私联系邮箱：{{ policy.contactEmail }}</p>
     </div>
     <section
       v-for="(section, index) in sections"
