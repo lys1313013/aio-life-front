@@ -23,7 +23,7 @@ import GlobalFloatBtn from '#/components/global-float-btn/index.vue';
 
 import { loadStatusFilter, saveStatusFilter } from '../status-filter-storage';
 import FormDrawerDemo from './form-drawer.vue';
-import ImportModal from './import-modal.vue';
+import ImportModal from '../douban-import/import-modal.vue';
 
 defineOptions({ name: 'Movie' });
 

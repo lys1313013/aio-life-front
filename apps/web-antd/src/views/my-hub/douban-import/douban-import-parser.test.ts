@@ -128,3 +128,28 @@ describe('parseDoubanWorkbook', () => {
     expect(() => parseDoubanWorkbook(buffer)).toThrow('Movies 列必须依次为');
   });
 });
+
+it('读书按 Books 列导入，保留文本 ID 和出版信息，按 Excel 行号报告非法条目', () => {
+  const workbook = XLSX.utils.book_new();
+  const id = '900719925474099301';
+  const url = `https://book.douban.com/subject/${id}/`;
+  const book = [id, '模拟书籍', '模拟作者', '模拟出版信息', url, 'in_progress', '2026-10-01', 4, '模拟短评'];
+  XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([
+    ['douban_subject_id', 'title', 'author', 'publication', 'url', 'status', 'marked_date', 'rating', 'remark'],
+    book, [], [...book.slice(0, 4), url.replace('book.', 'movie.'), ...book.slice(5)],
+    [...book.slice(0, 5), 'on_hold', ...book.slice(6)],
+    [...book.slice(0, 6), '2026-02-31', ...book.slice(7)],
+  ]), 'Books');
+  XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([
+    ['key', 'value'], ['format', 'douban-book-export'], ['version', 1], ['source', 'douban'], ['douban_user_id', 'fixture'],
+  ]), '_Meta');
+  const buffer = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });
+  const parsed = parseDoubanWorkbook(buffer, 'read');
+  expect(parsed.total).toBe(4);
+  expect(parsed.request.records).toEqual([{
+    rowNumber: 2, doubanSubjectId: id, title: '模拟书籍', author: '模拟作者', publication: '模拟出版信息',
+    status: 'in_progress', url, markedDate: '2026-10-01', rating: 4, remark: '模拟短评',
+  }]);
+  expect(parsed.issues.map(issue => issue.rowNumber)).toEqual([4, 5, 6]);
+  expect(() => parseDoubanWorkbook(buffer, 'movie')).toThrow('缺少 Movies');
+});

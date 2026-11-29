@@ -405,6 +405,11 @@ const handleDelete = async () => {
       </div>
     </div>
 
+    <div v-if="values?.publication || values?.rating || values?.markedDate" class="mb-3 space-y-1 text-sm text-muted-foreground">
+      <p v-if="values.publication">出版信息 · {{ values.publication }}</p>
+      <p v-if="values.rating">个人评分 · {{ values.rating }}/5</p>
+      <p v-if="values.markedDate">豆瓣标记日期 · {{ values.markedDate }}</p>
+    </div>
     <Form />
 
     <AppModalFooter

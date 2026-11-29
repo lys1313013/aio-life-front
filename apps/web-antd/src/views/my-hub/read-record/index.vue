@@ -10,6 +10,7 @@ import {
   LeftOutlined,
   RightOutlined,
   SearchOutlined,
+  UploadOutlined,
 } from '@ant-design/icons-vue';
 import {
   useElementBounding,
@@ -25,6 +26,7 @@ import { AppModal as Modal } from '#/components/app-modal';
 import GlobalFloatBtn from '#/components/global-float-btn/index.vue';
 
 import { loadStatusFilter, saveStatusFilter } from '../status-filter-storage';
+import ImportModal from '../douban-import/import-modal.vue';
 import FormDrawerDemo from './form-drawer.vue';
 import ShelfGrid from './shelf-grid.vue';
 
@@ -59,6 +61,7 @@ const pageStyle = computed(() => ({
   height: `${Math.max(0, windowHeight.value - pageTop.value)}px`,
 }));
 
+const importVisible = ref(false);
 const modalVisible = ref(false);
 const currentRow = ref<ReadRecordApi.ReadRecordVO>();
 const rankingOptions = ref<RankingOption[]>([]);
@@ -326,6 +329,9 @@ onMounted(async () => {
         </Select.Option>
       </Select>
       <Button type="primary" @click="handleSearch">搜索</Button>
+      <Button aria-label="导入豆瓣阅读记录" title="导入豆瓣阅读记录" @click="importVisible = true">
+        <template #icon><UploadOutlined /></template>
+      </Button>
     </div>
 
     <div
@@ -479,6 +485,10 @@ onMounted(async () => {
       </div>
     </div>
 
+    <Modal v-model:open="importVisible" title="导入豆瓣阅读记录" :submit-on-enter="false"
+      :width="isMobile ? 'calc(100vw - 32px)' : 820" :footer="null" :destroy-on-close="true" centered>
+      <ImportModal kind="read" @close="importVisible = false" @imported="tableReload()" />
+    </Modal>
     <GlobalFloatBtn @click="openFormModal()" />
     <Modal
       v-model:open="modalVisible"

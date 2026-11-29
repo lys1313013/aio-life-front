@@ -1,3 +1,4 @@
+import type { DoubanImportPreview, DoubanImportResult } from './core/douban-import';
 import type { RankingBadgeVO } from '#/api/payload';
 import type { ProgressStatus } from './core/progress-status';
 
@@ -28,6 +29,9 @@ export namespace ReadRecordApi {
     title: string;
     type: number;
     author: string;
+    publication?: null | string;
+    rating?: null | number;
+    markedDate?: null | string;
     url: string;
     fileId: string;
     creativeWorkId?: null | string;
@@ -99,6 +103,18 @@ export namespace ReadRecordApi {
    */
   export function getById(id: string) {
     return requestClient.get<ReadRecordVO>(`/read-record/${id}`);
+  }
+
+  export function previewDoubanImport(data: ApiRequests['DoubanBookImportReq']) {
+    return requestClient.post<DoubanImportPreview>(
+      '/read-record/import/douban/preview', pickPayload('DoubanBookImportReq', data),
+    );
+  }
+
+  export function importDouban(data: ApiRequests['DoubanBookImportReq']) {
+    return requestClient.post<DoubanImportResult>(
+      '/read-record/import/douban', pickPayload('DoubanBookImportReq', data),
+    );
   }
 
   export const uploadCover = (file: File) => {
