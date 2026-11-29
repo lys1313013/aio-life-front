@@ -8,6 +8,7 @@ import { computed, ref } from 'vue';
 import { InboxOutlined } from '@ant-design/icons-vue';
 import {
   Alert,
+  Button,
   Descriptions,
   message,
   Radio,
@@ -22,6 +23,21 @@ import { AppModalFooter } from '#/components/app-modal';
 import { parseDoubanWorkbook } from './douban-import-parser';
 
 const emit = defineEmits(['close', 'imported']);
+
+const queuingCovers = ref(false);
+const coverResult = ref('');
+
+async function backfillCovers() {
+  if (queuingCovers.value) return;
+  queuingCovers.value = true;
+  coverResult.value = '';
+  try {
+    const count = await MovieService.backfillCovers();
+    coverResult.value = count > 0 ? `已加入后台补图队列：${count} 条` : '没有需要新加入队列的影片';
+  } finally {
+    queuingCovers.value = false;
+  }
+}
 
 const parsing = ref(false);
 const importing = ref(false);
@@ -106,9 +122,14 @@ const submit = async () => {
       <p class="ant-upload-drag-icon"><InboxOutlined /></p>
       <p class="ant-upload-text">选择或拖入 douban-exporter 生成的 Excel</p>
       <p class="ant-upload-hint">
-        只接受固定格式的 .xlsx 文件，文件不会上传到豆瓣
+        仅支持 .xlsx 文件，文件不会上传到豆瓣。导入后会在后台补齐缺失封面。
       </p>
     </Upload.Dragger>
+
+    <div class="mt-3 flex flex-wrap items-center gap-2">
+      <Button :loading="queuingCovers" @click="backfillCovers">补齐已有影片封面</Button>
+      <span role="status" class="text-sm">{{ coverResult }}</span>
+    </div>
 
     <div v-if="fileName" class="mt-3 text-sm text-gray-500">
       当前文件：{{ fileName }}
@@ -156,7 +177,7 @@ const submit = async () => {
         <Radio value="overwrite">覆盖当前记录的导入字段</Radio>
       </Radio.Group>
       <div class="mt-2 text-xs text-gray-500">
-        覆盖不会修改封面、开始时间、进度和创建信息；Excel
+        已有封面、开始时间、进度和创建信息会保留；Excel
         空白的导演、日期、评分或备注也不会清空原值。
       </div>
     </div>

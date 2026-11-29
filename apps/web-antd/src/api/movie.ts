@@ -132,6 +132,10 @@ export namespace MovieApi {
     });
   }
 
+  export function backfillCovers() {
+    return requestClient.post<number>('/movie/covers/backfill');
+  }
+
   export function previewDoubanImport(
     data: ApiRequests['DoubanMovieImportReq'],
   ) {
