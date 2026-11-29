@@ -104,7 +104,6 @@ const prototypeRings: RingDefinition[] = [
       'anniversary_record',
       'memo',
       'thought',
-      'thought_rela_event',
       'honor_category',
       'honor_record',
     ],

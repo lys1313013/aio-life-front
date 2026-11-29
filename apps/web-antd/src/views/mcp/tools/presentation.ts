@@ -69,7 +69,7 @@ const catalog: Record<
   },
   thought_save: {
     title: '记录想法',
-    summary: '保存灵感与想法，关联相关事件',
+    summary: '保存闪念正文和备注',
     group: 'time',
   },
   task_list: {

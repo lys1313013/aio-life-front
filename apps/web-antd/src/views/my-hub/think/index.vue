@@ -15,17 +15,10 @@ import GlobalFloatBtn from '#/components/global-float-btn/index.vue';
 
 import ThinkModal from './ThinkModal.vue';
 
-interface Event {
-  id: string;
-  content: string;
-  create_time: string;
-}
-
 interface Thought {
   id: string;
   content: string;
-  events: Event[];
-  likes: number;
+  remark: string;
   createTime: string;
   isPinned: number;
   hiddenContent: boolean;
@@ -47,14 +40,14 @@ function openEditModal(id: string) {
   thinkModalVisible.value = true;
 }
 
-function onThoughtSaved(thought: any) {
-  if (editingThoughtId.value === null) {
-    thoughts.value.unshift(thought);
+function onThoughtSaved(
+  thought: Omit<Thought, 'createTime' | 'id'> & { id: null | string },
+) {
+  if (thought.id === null) {
+    void loadThoughts();
   } else {
-    const idx = thoughts.value.findIndex(
-      (t) => t.id === editingThoughtId.value,
-    );
-    if (idx !== -1) thoughts.value[idx] = thought;
+    const item = thoughts.value.find((row) => row.id === thought.id);
+    if (item) Object.assign(item, thought);
   }
 }
 
@@ -98,13 +91,7 @@ const loadThoughts = async () => {
         isPinned: t?.isPinned ?? 0,
         hiddenContent: t?.hiddenContent ?? false,
         content: t?.content ?? t?.text ?? t?.title ?? t?.summary ?? '',
-        events: Array.isArray(t?.events)
-          ? t.events.map((e: any) => ({
-              ...e,
-              create_time:
-                e?.create_time ?? e?.createTime ?? new Date().toISOString(),
-            }))
-          : [],
+        remark: t.remark ?? '',
         date: t?.date ?? new Date().toISOString(),
         createTime: t?.createTime ?? t?.create_time ?? new Date().toISOString(),
       }))
@@ -221,12 +208,6 @@ onUnmounted(() => {
                   role="img"
                   aria-label="已固定到首页"
                 />
-                <div
-                  class="event-badge"
-                  v-if="(thought.events || []).length > 0"
-                >
-                  {{ (thought.events || []).length }}
-                </div>
               </div>
             </div>
           </Card>
@@ -347,18 +328,5 @@ onUnmounted(() => {
 .card-date {
   font-size: 13px;
   opacity: 0.45;
-}
-
-.event-badge {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--ant-color-primary, #1677ff);
-  background: var(--ant-color-primary-bg, #e6f4ff);
-  border-radius: 50%;
 }
 </style>
