@@ -240,7 +240,7 @@ it('锁未解锁时不请求并显示解锁入口', async () => {
   await flushPromises();
 
   expect(mocks.stats).not.toHaveBeenCalled();
-  expect(wrapper.text()).toContain('点击解锁');
+  expect(wrapper.text()).toContain('解锁');
 });
 
 it('首次加载后按返回周期持续刷新并在卸载后停止', async () => {

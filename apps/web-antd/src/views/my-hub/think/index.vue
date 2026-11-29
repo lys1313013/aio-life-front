@@ -156,7 +156,7 @@ onUnmounted(() => {
     <template v-else>
       <template v-if="thoughts.length === 0 && !loading">
         <div class="empty-wrap">
-          <Empty description="还没有任何思考记录，点击右下角或下方按钮添加">
+          <Empty description="暂无闪念">
             <Button
               type="primary"
               shape="round"

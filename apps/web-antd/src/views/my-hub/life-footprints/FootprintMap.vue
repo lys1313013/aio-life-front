@@ -167,9 +167,7 @@ defineExpose({ focus, china: () => handle?.china() });
     ></div>
     <div v-if="loading" class="map-cover"><Spin /></div>
     <div v-else-if="failed" class="map-cover" role="alert">
-      <span>{{
-        !tencent?.enabled ? '请在系统配置填写腾讯地图 Key' : '地图暂不可用'
-      }}</span>
+      <span>地图暂不可用</span>
       <Button aria-label="重试地图" @click="start">
         <IconifyIcon class="size-5" icon="mdi:reload" />
       </Button>

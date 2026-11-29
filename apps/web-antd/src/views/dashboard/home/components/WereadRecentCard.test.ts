@@ -244,7 +244,7 @@ it('菜单锁关闭展示数据并拒绝后台读取，未绑定隐藏卡片', a
   await flushPromises();
   locks.locked = true;
   await flushPromises();
-  expect(wrapper.text()).toContain('点击解锁');
+  expect(wrapper.text()).toContain('解锁');
   expect(wrapper.text()).not.toContain('模拟书籍');
   expect(mocks.recent).toHaveBeenCalledTimes(1);
   mocks.recent.mockResolvedValue({ connected: false, books: [] });

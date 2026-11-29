@@ -252,7 +252,7 @@ const formatAmount = (value?: number) => Number(value ?? 0).toFixed(2);
           :description="
             members.length > 0 && !includeExpired
               ? '暂无生效中的会员'
-              : '暂无会员，点击右下角添加'
+              : '暂无会员'
           "
         />
       </div>

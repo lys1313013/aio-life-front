@@ -201,7 +201,7 @@ onBeforeUnmount(() => {
         v-if="failed"
         class="mb-4"
         type="error"
-        message="读取失败，请重试；已加载的内容仍保留。"
+        message="读取失败，请重试"
       />
       <Alert
         v-if="downloadFailed"

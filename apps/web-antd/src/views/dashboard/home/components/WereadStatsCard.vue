@@ -474,7 +474,7 @@ onBeforeUnmount(() => {
       class="flex flex-1 items-center justify-center text-sm text-muted-foreground"
     >
       <button type="button" class="min-h-11 px-3" @click.stop="openPage">
-        点击解锁
+        解锁
       </button>
     </div>
 

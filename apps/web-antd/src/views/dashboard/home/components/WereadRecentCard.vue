@@ -358,7 +358,7 @@ function readingDate(value: string) {
         type="button"
         @click.stop="openPage"
       >
-        点击解锁
+        解锁
       </button>
     </div>
     <div

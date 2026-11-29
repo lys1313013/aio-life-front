@@ -205,7 +205,7 @@ function resumeUrl(url: null | string) {
           class="min-h-11 px-3 text-sm text-muted-foreground"
           @click="card.unlock"
         >
-          点击解锁
+          解锁
         </button>
       </div>
       <div

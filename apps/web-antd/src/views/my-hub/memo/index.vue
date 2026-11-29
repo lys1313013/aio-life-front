@@ -138,7 +138,7 @@ onUnmounted(() => {
     <template v-else>
       <template v-if="memos.length === 0 && !loading">
         <div class="empty-wrap">
-          <Empty description="暂无笔记，点击右下角或下方按钮添加">
+          <Empty description="暂无笔记">
             <Button
               type="primary"
               shape="round"
