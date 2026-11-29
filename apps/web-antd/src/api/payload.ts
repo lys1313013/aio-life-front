@@ -215,6 +215,36 @@ export interface DeviceUpdateReq {
   endDate?: null | string;
 }
 
+export interface DoubanBookImportItemReq {
+  rowNumber?: null | number;
+  doubanSubjectId?: null | string;
+  title?: null | string;
+  author?: null | string;
+  publication?: null | string;
+  url?: null | string;
+  status?: 'completed' | 'in_progress' | 'not_started' | 'on_hold' | null;
+  markedDate?: null | string;
+  rating?: null | number;
+  remark?: null | string;
+}
+
+export interface DoubanBookImportReq {
+  format?: null | string;
+  version?: null | number;
+  source?: null | string;
+  doubanUserId?: null | string;
+  duplicatePolicy?: null | string;
+  records?: Array<DoubanBookImportItemReq> | null;
+}
+
+export interface DoubanImportMetadataReq {
+  format?: null | string;
+  version?: null | number;
+  source?: null | string;
+  doubanUserId?: null | string;
+  duplicatePolicy?: null | string;
+}
+
 export interface DoubanMovieImportItemReq {
   rowNumber?: null | number;
   doubanSubjectId?: null | string;
@@ -1004,26 +1034,17 @@ export interface TaskUpdateReq {
   sortOrder?: null | number;
 }
 
-export interface ThoughtEventUpdateReq {
-  id?: null | string;
-  content?: null | string;
-}
-
-export interface ThoughtSaveEventReq {
-  content: string;
-}
-
 export interface ThoughtSaveReq {
   content: string;
+  remark?: null | string;
   isPinned?: null | number;
-  events?: Array<ThoughtSaveEventReq> | null;
 }
 
 export interface ThoughtUpdateReq {
   content?: null | string;
+  remark?: null | string;
   isPinned?: null | number;
   hiddenContent?: boolean | null;
-  events?: Array<ThoughtEventUpdateReq> | null;
 }
 
 export interface TimeRecordDeleteByDateReq {
@@ -1318,6 +1339,9 @@ export interface ApiRequests {
   CommonReq: CommonReq;
   DeviceCreateReq: DeviceCreateReq;
   DeviceUpdateReq: DeviceUpdateReq;
+  DoubanBookImportItemReq: DoubanBookImportItemReq;
+  DoubanBookImportReq: DoubanBookImportReq;
+  DoubanImportMetadataReq: DoubanImportMetadataReq;
   DoubanMovieImportItemReq: DoubanMovieImportItemReq;
   DoubanMovieImportReq: DoubanMovieImportReq;
   EventRecordCreateReq: EventRecordCreateReq;
@@ -1406,8 +1430,6 @@ export interface ApiRequests {
   TaskDetailUpdateReq: TaskDetailUpdateReq;
   TaskSortReq: TaskSortReq;
   TaskUpdateReq: TaskUpdateReq;
-  ThoughtEventUpdateReq: ThoughtEventUpdateReq;
-  ThoughtSaveEventReq: ThoughtSaveEventReq;
   ThoughtSaveReq: ThoughtSaveReq;
   ThoughtUpdateReq: ThoughtUpdateReq;
   TimeRecordDeleteByDateReq: TimeRecordDeleteByDateReq;
@@ -1640,6 +1662,33 @@ const fields: Record<string, Record<string, null | string>> = {
     purchasePlace: null,
     fileId: null,
     endDate: null,
+  },
+  DoubanBookImportItemReq: {
+    rowNumber: null,
+    doubanSubjectId: null,
+    title: null,
+    author: null,
+    publication: null,
+    url: null,
+    status: null,
+    markedDate: null,
+    rating: null,
+    remark: null,
+  },
+  DoubanBookImportReq: {
+    format: null,
+    version: null,
+    source: null,
+    doubanUserId: null,
+    duplicatePolicy: null,
+    records: 'DoubanBookImportItemReq',
+  },
+  DoubanImportMetadataReq: {
+    format: null,
+    version: null,
+    source: null,
+    doubanUserId: null,
+    duplicatePolicy: null,
   },
   DoubanMovieImportItemReq: {
     rowNumber: null,
@@ -2342,23 +2391,16 @@ const fields: Record<string, Record<string, null | string>> = {
     dueDate: null,
     sortOrder: null,
   },
-  ThoughtEventUpdateReq: {
-    id: null,
-    content: null,
-  },
-  ThoughtSaveEventReq: {
-    content: null,
-  },
   ThoughtSaveReq: {
     content: null,
+    remark: null,
     isPinned: null,
-    events: 'ThoughtSaveEventReq',
   },
   ThoughtUpdateReq: {
     content: null,
+    remark: null,
     isPinned: null,
     hiddenContent: null,
-    events: 'ThoughtEventUpdateReq',
   },
   TimeRecordDeleteByDateReq: {
     date: null,
@@ -2701,6 +2743,7 @@ const queryFields: Record<string, string[]> = {
   '/cbti/result/{id}': [],
   '/creative-works/rankings': ['media'],
   '/creative-works/{id}/cover': [],
+  '/creative-works/{id}/ranking-cover': [],
   '/csdn/stats': ['username'],
   '/csdn/articles': ['limit', 'username'],
   '/dashboard/tasks': [],
@@ -2870,6 +2913,8 @@ const queryFields: Record<string, string[]> = {
   '/timeTrackerCategory/list': [],
   '/timeTrackerCategory/all': [],
   '/timeTrackerCategory/hidden': [],
+  '/movie/rankings/{id}/items': [],
+  '/read-record/rankings/{id}/items': [],
   '/userDictData/admin/query': [
     'dictLabel',
     'dictType',
@@ -3151,6 +3196,18 @@ const requestModels: Array<{
     method: 'PUT',
     path: '/device/{id}',
     model: 'DeviceUpdateReq',
+    list: false,
+  },
+  {
+    method: 'POST',
+    path: '/read-record/import/douban/preview',
+    model: 'DoubanBookImportReq',
+    list: false,
+  },
+  {
+    method: 'POST',
+    path: '/read-record/import/douban',
+    model: 'DoubanBookImportReq',
     list: false,
   },
   {
@@ -4214,16 +4271,16 @@ export interface DocumentationVO_OperationSummary {
   modules: Array<string> | null;
 }
 
-export interface DoubanMovieImportPreviewVO {
+export interface DoubanImportPreviewVO {
   total: number;
   newCount: number;
   duplicateCount: number;
   errorCount: number;
-  duplicates: Array<DoubanMovieImportPreviewVO_DuplicateItem> | null;
-  errors: Array<DoubanMovieImportPreviewVO_ErrorItem> | null;
+  duplicates: Array<DoubanImportPreviewVO_DuplicateItem> | null;
+  errors: Array<DoubanImportPreviewVO_ErrorItem> | null;
 }
 
-export interface DoubanMovieImportPreviewVO_DuplicateItem {
+export interface DoubanImportPreviewVO_DuplicateItem {
   rowNumber: null | number;
   doubanSubjectId: null | string;
   title: null | string;
@@ -4231,12 +4288,12 @@ export interface DoubanMovieImportPreviewVO_DuplicateItem {
   existingTitle: null | string;
 }
 
-export interface DoubanMovieImportPreviewVO_ErrorItem {
+export interface DoubanImportPreviewVO_ErrorItem {
   rowNumber: null | number;
   message: null | string;
 }
 
-export interface DoubanMovieImportResultVO {
+export interface DoubanImportResultVO {
   createdCount: number;
   updatedCount: number;
   skippedCount: number;
@@ -5082,6 +5139,9 @@ export interface ReadRecordVO {
   retryCoverWorkId: null | string;
   type: null | number;
   author: null | string;
+  publication: null | string;
+  rating: null | number;
+  markedDate: null | string;
   url: null | string;
   fileId: null | string;
   status: 'completed' | 'in_progress' | 'not_started' | 'on_hold' | null;
@@ -5259,20 +5319,14 @@ export interface TaskVO {
   unCompletedCount?: number;
 }
 
-export interface ThoughtEventVO {
-  id?: string;
-  content?: string;
-  createTime?: string;
-}
-
 export interface ThoughtRecordVO {
   id?: string;
   content?: string;
+  remark?: string;
   isPinned?: number;
   hiddenContent?: boolean;
   createTime?: string;
   updateTime?: string;
-  events?: Array<ThoughtEventVO>;
 }
 
 export interface TimeRecordDateRangeVO {
@@ -5339,6 +5393,16 @@ export interface TimeTrackerCategoryVO {
   isTrackTime?: number;
   sortOrder?: number;
   isEnabled?: number;
+}
+
+export interface Top250ItemVO {
+  workId: null | string;
+  rank: null | number;
+  title: null | string;
+  subjectId: null | string;
+  coverPath: null | string;
+  completed: boolean;
+  finishDate: null | string;
 }
 
 export interface UserBasicInfoVO {

@@ -207,17 +207,8 @@ describe('最小请求契约', () => {
       exercises: [{ id: '3', exerciseTypeId: '4', exerciseCount: 0 }],
     });
     expect(
-      pickPayload('ThoughtUpdateReq', {
-        events: [
-          {
-            id: '9007199254740993',
-            content: '事件',
-            thoughtId: '1',
-            createTime: 'readonly',
-          },
-        ],
-      }),
-    ).toEqual({ events: [{ id: '9007199254740993', content: '事件' }] });
+      pickPayload('ThoughtUpdateReq', { remark: '', events: [], userId: '11' }),
+    ).toEqual({ remark: '' });
   });
 
   it('附件与父级保留 null、空列表和未传字段的区别', () => {
