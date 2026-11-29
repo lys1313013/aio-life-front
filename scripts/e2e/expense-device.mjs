@@ -28,7 +28,7 @@ try {
   };
   if (Object.hasOwn(fixtures, path)) data = fixtures[path];
   if (path === '/userDictType/getByDictType') data = { dictDetailList: [{ id: '81', dictLabel: '电子设备', dictValue: '1' }] };
-  if (path === '/expense/query') data = { items: [{ id: expenseId, bookkeepingAmount: 42.5, transactionAmount: 60, expenseTime: '2026-10-22 23:30:00', remark: '模拟账单', expenseTypeId: '81', payTypeId: '81', deviceId: linked?.id, deviceName: linked?.name }], total: 1 };
+  if (path === '/expense/query') data = { items: [{ id: expenseId, bookkeepingAmount: 42.5, transactionAmount: 60, expenseTime: '2026-10-22 23:30:00', remark: '模拟账单', expenseTypeId: '81', payTypeId: '81', deviceId: linked?.id, deviceName: linked?.name }], total: 1, totalAmount: '42.50' };
   if (path === '/device/query') {
    const current = Number(url.searchParams.get('page') || 1), name = url.searchParams.get('name') || '';
    pages.push(current); const matches = devices.filter(row => row.name.includes(name));
@@ -53,6 +53,16 @@ try {
  await page.locator('button').filter({ hasText: /^登录$/ }).click();
  await page.waitForURL('**/finance/expense');
  await expect(page.getByRole('button', { name: '关联设备', exact: true })).toHaveCount(0);
+ const amountHeader = page.locator('th.vxe-header--column:visible').filter({ hasText: '记账金额' }).first();
+ const [sortedRequest] = await Promise.all([
+  page.waitForRequest(req => {
+   const url = new URL(req.url());
+   return url.pathname === '/api/expense/query' && url.searchParams.get('sort') === 'AMOUNT_DESC';
+  }),
+  amountHeader.locator('.vxe-sort--desc-btn').click(),
+ ]);
+ assert.equal(new URL(sortedRequest.url()).searchParams.get('page'), '1');
+ await expect(page.locator('.vxe-table--footer-wrapper:visible').first()).toContainText('42.50');
  await page.getByRole('button', { name: '编辑支出', exact: true }).first().click();
  const editor = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: '关联设备', exact: true }) });
  await expect(editor).toBeVisible();

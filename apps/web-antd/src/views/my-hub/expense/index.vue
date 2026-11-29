@@ -21,6 +21,7 @@ import { getByDictType } from '#/api/core/userDictType';
 import FormModalDemo from '#/components/finance-entry/ExpenseFormModal.vue';
 import GlobalFloatBtn from '#/components/global-float-btn/index.vue';
 
+import { latestLedgerQuery, ledgerOrder } from '../components/ledger-grid';
 import TransactionDashboard from '../components/TransactionDashboard.vue';
 
 interface RowType {
@@ -190,6 +191,9 @@ const formOptions: VbenFormProps = {
   submitOnEnter: true,
 };
 
+const loadLatest = latestLedgerQuery<Awaited<ReturnType<typeof query>>>();
+const totalAmount = ref<string>();
+
 const gridOptions: VxeGridProps<RowType> = {
   border: true, // 表格是否显示边框
   stripe: true, // 是否显示斑马纹
@@ -279,54 +283,52 @@ const gridOptions: VxeGridProps<RowType> = {
       width: 100,
     },
   ],
-  showFooter: true, // 显示底部合计行
-  footerMethod: ({ columns, data }) => {
-    const footerData: Record<string, string>[] = [];
-    const sums: Record<string, string> = {};
-    columns.forEach((column) => {
-      const field = column.field;
-      if (field === 'bookkeepingAmount') {
-        const total = data.reduce((prev, row) => {
-          const value = row[field];
-          return prev + (Number(value) || 0);
-        }, 0);
-        sums[field] = `${total.toFixed(2)}`;
-      } else {
-        sums[field] = '';
-      }
-    });
-    footerData.push(sums);
-    return footerData;
-  },
+  sortConfig: { remote: true },
+  showFooter: true,
+  footerMethod: ({ columns }) =>
+    totalAmount.value == null
+      ? []
+      : [
+          columns.map((column) => {
+            if (column.type === 'seq') return '合计';
+            return column.field === 'bookkeepingAmount'
+              ? totalAmount.value
+              : '';
+          }),
+        ],
   keepSource: true,
   pagerConfig: {
     pageSize: 50,
-    pageSizes: [10, 20, 30, 50, 100, 200, 1000, 10_000],
+    pageSizes: [10, 20, 30, 50, 100, 200],
   },
   proxyConfig: {
+    sort: true,
     ajax: {
-      query: async ({ page }, formValues) => {
-        const startedRevision = deviceRevision;
-        await loadExpTypes();
-        // 处理查询条件
-        const processedCondition = processQueryCondition(formValues);
-        const result = await query({
-          page: page.currentPage,
-          pageSize: page.pageSize,
-          condition: processedCondition,
-        });
+      query: async ({ page, sort }, formValues) => {
+        const response = await loadLatest(async () => {
+          const startedRevision = deviceRevision;
+          // 处理查询条件
+          const processedCondition = processQueryCondition(formValues);
+          const result = await query({
+            page: page.currentPage,
+            pageSize: page.pageSize,
+            condition: { ...processedCondition, sort: ledgerOrder(sort) },
+          });
 
-        // 绑定期间返回的旧列表不能覆盖刚保存的关联。
-        for (const row of result.items) {
-          const change = deviceChanges.get(row.id);
-          if (change && change.revision > startedRevision) {
-            Object.assign(row, {
-              deviceId: change.deviceId,
-              deviceName: change.deviceName,
-            });
+          // 绑定期间返回的旧列表不能覆盖刚保存的关联。
+          for (const row of result.items) {
+            const change = deviceChanges.get(row.id);
+            if (change && change.revision > startedRevision) {
+              Object.assign(row, {
+                deviceId: change.deviceId,
+                deviceName: change.deviceName,
+              });
+            }
           }
-        }
-        return result;
+          return result;
+        });
+        totalAmount.value = response.totalAmount;
+        return response;
       },
     },
   },
@@ -409,13 +411,8 @@ const tableReload = () => {
   gridApi.reload();
 };
 
-const handleUpdateSuccess = async (updatedRow: any) => {
-  // 更新表格数据而不刷新整个表格
-  const { fullData } = gridApi.grid.getTableData();
-  const targetRow = fullData.find((item) => item.id === updatedRow.id);
-  if (targetRow) {
-    Object.assign(targetRow, updatedRow);
-  }
+const handleUpdateSuccess = async () => {
+  await gridApi.query();
 
   // 刷新看板数据
   if (dashboardRef.value) {

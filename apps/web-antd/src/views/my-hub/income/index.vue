@@ -20,6 +20,7 @@ import { getByDictType } from '#/api/core/userDictType';
 import FormModalDemo from '#/components/finance-entry/IncomeFormModal.vue';
 import GlobalFloatBtn from '#/components/global-float-btn/index.vue';
 
+import { latestLedgerQuery, ledgerOrder } from '../components/ledger-grid';
 import TransactionDashboard from '../components/TransactionDashboard.vue';
 
 interface RowType {
@@ -109,6 +110,9 @@ const formOptions: VbenFormProps = {
   submitOnEnter: true,
 };
 
+const loadLatest = latestLedgerQuery<Awaited<ReturnType<typeof query>>>();
+const totalAmount = ref<string>();
+
 const gridOptions: VxeGridProps<RowType> = {
   checkboxConfig: {
     highlight: true,
@@ -156,47 +160,43 @@ const gridOptions: VxeGridProps<RowType> = {
       width: 120,
     },
   ],
-  showFooter: true, // 显示底部合计行
-  footerMethod: ({ columns, data }) => {
-    const footerData: Record<string, string>[] = [];
-    const sums: Record<string, string> = {};
-    columns.forEach((column) => {
-      const field = column.field;
-      if (!field) return;
-      if (field === 'grossAmount') {
-        const total = data.reduce((prev, row) => {
-          const value = row[field as keyof RowType];
-          return prev + (Number(value) || 0);
-        }, 0);
-        sums[field] = `${total.toFixed(2)}`;
-      } else {
-        sums[field] = '';
-      }
-    });
-    footerData.push(sums);
-    return footerData;
-  },
+  sortConfig: { remote: true },
+  showFooter: true,
+  footerMethod: ({ columns }) =>
+    totalAmount.value == null
+      ? []
+      : [
+          columns.map((column) => {
+            if (column.type === 'seq') return '合计';
+            return column.field === 'grossAmount' ? totalAmount.value : '';
+          }),
+        ],
   keepSource: true,
   pagerConfig: {
     pageSize: 200,
   },
   proxyConfig: {
+    sort: true,
     ajax: {
-      query: async ({ page }, formValues) => {
-        await loadIncomeTypes();
-        // 处理查询条件
-        const processedCondition = processQueryCondition(formValues);
-        return await query({
-          page: page.currentPage,
-          pageSize: page.pageSize,
-          condition: {
-            ...processedCondition,
-            // 添加年份条件，当选择"全部"时不传递year参数
-            ...(selectedYear.value === 'all'
-              ? {}
-              : { year: selectedYear.value }),
-          },
+      query: async ({ page, sort }, formValues) => {
+        const response = await loadLatest(async () => {
+          // 处理查询条件
+          const processedCondition = processQueryCondition(formValues);
+          return await query({
+            page: page.currentPage,
+            pageSize: page.pageSize,
+            condition: {
+              ...processedCondition,
+              sort: ledgerOrder(sort),
+              // 添加年份条件，当选择"全部"时不传递year参数
+              ...(selectedYear.value === 'all'
+                ? {}
+                : { year: selectedYear.value }),
+            },
+          });
         });
+        totalAmount.value = response.totalAmount;
+        return response;
       },
     },
   },
