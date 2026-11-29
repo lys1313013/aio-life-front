@@ -2825,8 +2825,21 @@ const queryFields: Record<string, string[]> = {
   '/read-record/{id}': [],
   '/read-record/parse-douban': ['url'],
   '/read-record/active': [],
-  '/sysDictData/query': ['dictLabel', 'dictType', 'page', 'pageSize'],
-  '/sysDictType/query': ['dictName', 'page', 'pageSize'],
+  '/sysDictData/query': [
+    'descending',
+    'dictLabel',
+    'dictType',
+    'page',
+    'pageSize',
+    'sortField',
+  ],
+  '/sysDictType/query': [
+    'descending',
+    'dictName',
+    'page',
+    'pageSize',
+    'sortField',
+  ],
   '/sysDictType/getByDictType': ['dictType'],
   '/file/preview/{id:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}}':
     [],
@@ -4319,6 +4332,12 @@ export interface ExpenseDeviceContextVO {
   defaults: DeviceCreateReq | null;
 }
 
+export interface ExpensePageVO {
+  total: null | number;
+  totalAmount: null | string;
+  items: Array<ExpenseVO> | null;
+}
+
 export interface ExpenseVO {
   id?: string;
   deviceId?: string;
@@ -4636,6 +4655,12 @@ export interface IncStaticByYearVO {
   year: null | number;
   month: null | number;
   detail: Array<IncStaByYearVO> | null;
+}
+
+export interface IncomePageVO {
+  total: null | number;
+  totalAmount: null | string;
+  items: Array<IncomeVO> | null;
 }
 
 export interface IncomeVO {
