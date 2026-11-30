@@ -1,35 +1,34 @@
 <script setup lang="ts">
-import type { Dayjs } from 'dayjs';
-
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 
-import { Popover } from 'ant-design-vue';
+import { ClockCircleOutlined } from '@ant-design/icons-vue';
+import { Form, Popover } from 'ant-design-vue';
 import dayjs from 'dayjs';
 
-import { clampTimeSelection } from '../time-selection';
+import { clampTimeSelection, parseTimeInput } from '../time-selection';
+import { minutesToTime } from '../utils';
 
 defineOptions({ inheritAttrs: false });
 const props = withDefaults(
   defineProps<{
     disabled?: boolean;
-    inputReadOnly?: boolean;
     label: string;
     max?: number;
     min?: number;
     showNow?: boolean;
-    value?: Dayjs;
+    value: string;
   }>(),
-  { min: 0, max: 1439, value: undefined },
+  { min: 0, max: 1439 },
 );
 const emit = defineEmits<{
-  'update:value': [value: Dayjs];
+  'update:value': [value: string];
 }>();
 const open = ref(false);
-// 滚轮和手输只更新草稿，确认后才写入父表单。
+const formItem = Form.useInjectFormItemContext();
+const inputLabel = computed(() => `${props.label}时间`);
+const minuteValue = computed(() => parseTimeInput(props.value));
 const selected = ref(0);
-const inputText = computed(() =>
-  open.value ? draftTime().format('HH:mm') : props.value?.format('HH:mm') || '',
-);
+const trigger = ref<HTMLButtonElement>();
 const hourColumn = ref<HTMLElement>();
 const minuteColumn = ref<HTMLElement>();
 const hours = Array.from({ length: 24 }, (_, i) => i);
@@ -63,13 +62,20 @@ function alignColumns() {
 function updateSelection(value: number) {
   selected.value = clampTimeSelection(value, props.min, props.max);
 }
-function draftTime() {
-  return (props.value || dayjs()).startOf('day').add(selected.value, 'minute');
+function closeWheel() {
+  open.value = false;
+  trigger.value?.focus({ preventScroll: true });
+}
+function onTriggerEscape(event: KeyboardEvent) {
+  if (open.value) {
+    event.stopPropagation();
+    closeWheel();
+  }
 }
 function confirmSelection() {
   if (isDisabled(selected.value)) return;
-  emit('update:value', draftTime());
-  open.value = false;
+  emit('update:value', minutesToTime(selected.value));
+  closeWheel();
 }
 function select(value: number) {
   clearTimeout(scrollTimer);
@@ -118,47 +124,26 @@ function selectAndClose(value: number) {
   select(value);
   confirmSelection();
 }
-async function changeInput(event: Event) {
-  const input = event.target as HTMLInputElement;
-  const match = /^(\d{1,2}):(\d{2})$/.exec(input.value);
-  if (match && Number(match[1]) < 24 && Number(match[2]) < 60) {
-    const value = Number(match[1]) * 60 + Number(match[2]);
-    if (!isDisabled(value)) {
-      // 键盘聚焦后手输也要显示确认入口。
-      if (!open.value) {
-        open.value = true;
-        await nextTick();
-      }
-      select(value);
-    }
+function finishInput() {
+  const minute = minuteValue.value;
+  if (minute !== null) {
+    const formatted = minutesToTime(minute);
+    if (formatted !== props.value) emit('update:value', formatted);
   }
-  input.value = inputText.value;
+  formItem.onFieldBlur();
 }
 function useNow() {
   updateClock();
   selectAndClose(nowMinute.value);
 }
-function cancelOnEscape(event: KeyboardEvent) {
-  if (!open.value) return;
-  event.stopPropagation();
-  open.value = false;
-}
+watch(minuteValue, (minute) => {
+  if (open.value) select(minute ?? props.min);
+});
 watch(
-  () => props.value,
-  (value) => {
-    if (!open.value) return;
-    const next = clampTimeSelection(
-      value ? value.hour() * 60 + value.minute() : props.min,
-      props.min,
-      props.max,
-    );
-    // 外部值变化时重置草稿，相同值不打断正在进行的滚动。
-    if (next === selected.value) return;
-    clearTimeout(scrollTimer);
-    selected.value = next;
-    alignColumns();
+  () => minuteValue.value !== null && !isDisabled(minuteValue.value),
+  (valid) => {
+    if (valid) formItem.clearValidate();
   },
-  { immediate: true },
 );
 watch(open, async (visible) => {
   clearTimeout(scrollTimer);
@@ -167,12 +152,13 @@ watch(open, async (visible) => {
   updateClock();
   clockTimer = setInterval(updateClock, 1000);
   selected.value = clampTimeSelection(
-    props.value ? props.value.hour() * 60 + props.value.minute() : props.min,
+    minuteValue.value ?? props.min,
     props.min,
     props.max,
   );
   await nextTick();
   alignColumns();
+  hourColumn.value?.focus({ preventScroll: true });
 });
 // Popover 内容延迟挂载时也要对齐滚轮。
 watch(
@@ -186,6 +172,7 @@ watch(
       if (column) resizeObserver.observe(column);
     }
     alignColumns();
+    if (open.value) hourColumn.value?.focus({ preventScroll: true });
   },
   { flush: 'post' },
 );
@@ -204,107 +191,166 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <Popover
-    v-model:open="open"
-    trigger="click"
-    placement="bottom"
-    :arrow="false"
-  >
-    <template #content>
-      <div
-        class="time-wheel-panel"
-        :style="{ '--time-wheel-row-height': `${rowHeight}px` }"
-        role="dialog"
-        :aria-label="`选择${label}`"
-        data-enter-submit="ignore"
-        @keydown.esc.stop="open = false"
+  <div class="time-wheel-field">
+    <Popover
+      v-model:open="open"
+      trigger="click"
+      placement="bottom"
+      :arrow="false"
+    >
+      <template #content>
+        <div
+          class="time-wheel-panel"
+          :style="{ '--time-wheel-row-height': `${rowHeight}px` }"
+          role="dialog"
+          :aria-label="`选择${inputLabel}`"
+          data-enter-submit="ignore"
+          @keydown.esc.stop.prevent="closeWheel"
+        >
+          <div class="time-wheel-columns">
+            <div
+              ref="hourColumn"
+              class="time-wheel-column"
+              role="listbox"
+              aria-label="小时"
+              tabindex="0"
+              @scroll="onScroll('hour', $event)"
+              @keydown="onKey('hour', $event)"
+              @keydown.enter.stop.prevent="confirmSelection"
+            >
+              <button
+                v-for="hour in hours"
+                :key="hour"
+                type="button"
+                role="option"
+                tabindex="-1"
+                :aria-selected="Math.floor(selected / 60) === hour"
+                :disabled="hourDisabled(hour)"
+                @click="selectHour(hour)"
+              >
+                {{ String(hour).padStart(2, '0') }}
+              </button>
+            </div>
+            <div
+              ref="minuteColumn"
+              class="time-wheel-column"
+              role="listbox"
+              aria-label="分钟"
+              tabindex="0"
+              @scroll="onScroll('minute', $event)"
+              @keydown="onKey('minute', $event)"
+              @keydown.enter.stop.prevent="confirmSelection"
+            >
+              <button
+                v-for="minute in minutes"
+                :key="minute"
+                type="button"
+                role="option"
+                tabindex="-1"
+                :aria-label="`${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`"
+                :aria-selected="selected === minute"
+                :disabled="isDisabled(minute)"
+                @click="select(minute)"
+              >
+                {{ String(minute % 60).padStart(2, '0') }}
+              </button>
+            </div>
+          </div>
+          <div class="time-wheel-toolbar">
+            <button type="button" @click="closeWheel">取消</button>
+            <button
+              v-if="showNow"
+              type="button"
+              :aria-label="`${inputLabel}设为此刻`"
+              :disabled="isDisabled(nowMinute)"
+              @click="useNow"
+            >
+              此刻
+            </button>
+            <button
+              type="button"
+              :disabled="isDisabled(selected)"
+              @click="confirmSelection"
+            >
+              确认
+            </button>
+          </div>
+        </div>
+      </template>
+      <button
+        ref="trigger"
+        type="button"
+        class="time-wheel-trigger"
+        :aria-label="`选择${inputLabel}`"
+        :disabled="!available"
+        aria-haspopup="dialog"
+        :aria-expanded="open"
+        @keydown.esc="onTriggerEscape"
       >
-        <div class="time-wheel-columns">
-          <div
-            ref="hourColumn"
-            class="time-wheel-column"
-            role="listbox"
-            aria-label="小时"
-            tabindex="0"
-            @scroll="onScroll('hour', $event)"
-            @keydown="onKey('hour', $event)"
-          >
-            <button
-              v-for="hour in hours"
-              :key="hour"
-              type="button"
-              role="option"
-              tabindex="-1"
-              :aria-selected="Math.floor(selected / 60) === hour"
-              :disabled="hourDisabled(hour)"
-              @click="selectHour(hour)"
-            >
-              {{ String(hour).padStart(2, '0') }}
-            </button>
-          </div>
-          <div
-            ref="minuteColumn"
-            class="time-wheel-column"
-            role="listbox"
-            aria-label="分钟"
-            tabindex="0"
-            @scroll="onScroll('minute', $event)"
-            @keydown="onKey('minute', $event)"
-          >
-            <button
-              v-for="minute in minutes"
-              :key="minute"
-              type="button"
-              role="option"
-              tabindex="-1"
-              :aria-label="`${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`"
-              :aria-selected="selected === minute"
-              :disabled="isDisabled(minute)"
-              @click="select(minute)"
-            >
-              {{ String(minute % 60).padStart(2, '0') }}
-            </button>
-          </div>
-        </div>
-        <div class="time-wheel-toolbar">
-          <button type="button" @click="open = false">取消</button>
-          <button
-            v-if="showNow"
-            type="button"
-            :aria-label="`${label}设为此刻`"
-            :disabled="isDisabled(nowMinute)"
-            @click="useNow"
-          >
-            此刻
-          </button>
-          <button
-            type="button"
-            :disabled="isDisabled(selected)"
-            @click="confirmSelection"
-          >
-            确认
-          </button>
-        </div>
-      </div>
-    </template>
+        {{ label }}
+        <ClockCircleOutlined aria-hidden="true" />
+      </button>
+    </Popover>
     <input
       v-bind="$attrs"
-      :value="inputText"
-      :aria-label="label"
-      :readonly="inputReadOnly"
-      :disabled="!available"
-      aria-haspopup="dialog"
-      :aria-expanded="open"
+      :id="formItem.id.value"
+      :value="value"
+      :aria-label="inputLabel"
+      :disabled="disabled"
+      :aria-invalid="
+        minuteValue === null || minuteValue < min || minuteValue > max
+      "
+      class="time-wheel-input"
       inputmode="numeric"
-      data-enter-submit="ignore"
-      @change="changeInput"
-      @keydown.enter.prevent
-      @keydown.esc="cancelOnEscape"
+      autocomplete="off"
+      placeholder="HH:mm"
+      @focus="($event.target as HTMLInputElement).select()"
+      @input="emit('update:value', ($event.target as HTMLInputElement).value)"
+      @blur="finishInput"
     />
-  </Popover>
+  </div>
 </template>
 
 <style scoped>
+.time-wheel-field {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+}
+
+.time-wheel-trigger {
+  display: inline-flex;
+  min-width: 44px;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: hsl(var(--muted-foreground));
+  font-size: 13px;
+}
+
+.time-wheel-input {
+  width: 100%;
+  max-width: 7ch;
+  min-height: 44px;
+  padding: 0;
+  color: hsl(var(--foreground));
+  font-size: clamp(22px, 6vw, 28px);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  background: hsl(var(--background));
+  border: 1px solid hsl(var(--border));
+  border-radius: 8px;
+}
+
+.time-wheel-input:focus,
+.time-wheel-trigger:focus-visible {
+  outline: 2px solid hsl(var(--primary));
+  outline-offset: 1px;
+}
+
 .time-wheel-panel {
   width: 224px;
   color: hsl(var(--foreground));
@@ -328,6 +374,18 @@ onBeforeUnmount(() => {
 .time-wheel-columns {
   position: relative;
   display: flex;
+}
+
+.time-wheel-columns::before {
+  position: absolute;
+  top: calc(3 * var(--time-wheel-row-height));
+  right: 0;
+  left: 0;
+  height: var(--time-wheel-row-height);
+  pointer-events: none;
+  content: '';
+  background: hsl(var(--muted));
+  border-radius: 6px;
 }
 
 .time-wheel-column {

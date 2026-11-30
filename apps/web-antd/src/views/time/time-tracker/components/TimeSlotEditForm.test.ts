@@ -3,8 +3,6 @@ import type { TimeSlot } from '../types';
 import { flushPromises, shallowMount } from '@vue/test-utils';
 
 import { Button, Form } from 'ant-design-vue';
-import dayjs from 'dayjs';
-import customParseFormat from 'dayjs/plugin/customParseFormat';
 import { describe, expect, it, vi } from 'vitest';
 
 import TimeSlotEditForm from './TimeSlotEditForm.vue';
@@ -15,8 +13,6 @@ vi.mock('#/api/core/userDictType', () => ({
   getByDictType: async () => ({ dictDetailList: [] }),
 }));
 vi.mock('@vben/icons', () => ({ createIconifyIcon: () => 'span' }));
-
-dayjs.extend(customParseFormat);
 
 function mountForm(
   startMinute: number,
@@ -38,6 +34,8 @@ function mountForm(
     global: {
       renderStubDefaultSlot: true,
       stubs: {
+        TimeWheelPicker: false,
+        APopover: { template: '<div><slot /></div>' },
         AForm: {
           props: ['model', 'rules', 'disabled'],
           emits: ['finish'],
@@ -57,9 +55,7 @@ function mountForm(
 }
 
 function getEndTimeValue(wrapper: ReturnType<typeof mountForm>): string {
-  const value = wrapper.findAllComponents(TimeWheelPicker)[1]!.props('value');
-  if (!dayjs.isDayjs(value)) throw new Error('结束时间应为 Dayjs');
-  return value.format('HH:mm');
+  return wrapper.findAllComponents(TimeWheelPicker)[1]!.props('value');
 }
 
 describe('时迹编辑器的闭区间输入', () => {
@@ -83,27 +79,25 @@ describe('时迹编辑器的闭区间输入', () => {
     const [start, end] = wrapper.findAllComponents(TimeWheelPicker);
     expect([start!.props('min'), start!.props('max')]).toEqual([600, 659]);
     expect([end!.props('min'), end!.props('max')]).toEqual([600, 679]);
-    end!.vm.$emit('update:value', dayjs('2026-09-12T11:10:00'));
+    end!.vm.$emit('update:value', '11:10');
     await wrapper.vm.$nextTick();
     expect(start!.props('max')).toBe(670);
     wrapper.unmount();
   });
 
-  it('选择器应用时间后按闭区间显示时长，保存时提交当前起止分钟', async () => {
+  it('直接手输立即更新闭区间时长，保存使用输入框的当前值', async () => {
     const wrapper = mountForm(540, 540);
     expect(wrapper.get('[aria-label="记录时长"]').text()).toBe('1分');
-    const [start, end] = wrapper.findAllComponents(TimeWheelPicker);
-    end!.vm.$emit('update:value', dayjs('2026-09-12T10:00:00'));
-    await wrapper.vm.$nextTick();
+    const start = wrapper.get('input[aria-label="开始时间"]');
+    const end = wrapper.get('input[aria-label="结束时间"]');
+    await end.setValue('10:00');
     expect(wrapper.get('[aria-label="记录时长"]').text()).toBe('1小时1分');
-    expect(getEndTimeValue(wrapper)).toBe('10:00');
-    start!.vm.$emit('update:value', dayjs('2026-09-12T09:30:00'));
-    await wrapper.vm.$nextTick();
+    await start.setValue('9:30');
     expect(wrapper.get('[aria-label="记录时长"]').text()).toBe('31分');
-    end!.vm.$emit('update:value', dayjs('2026-09-12T09:59:00'));
-    await wrapper.vm.$nextTick();
+    await end.setValue('09:');
+    expect(wrapper.get('[aria-label="记录时长"]').text()).toBe('—');
+    await end.setValue('0959');
     expect(wrapper.get('[aria-label="记录时长"]').text()).toBe('30分');
-    expect(getEndTimeValue(wrapper)).toBe('09:59');
     expect(wrapper.emitted('save')).toBeUndefined();
     wrapper.findComponent(Form).vm.$emit('finish');
     await flushPromises();
@@ -124,7 +118,7 @@ describe('时迹编辑器的闭区间输入', () => {
     const wrapper = mountForm(540, 569);
     wrapper
       .findAllComponents(TimeWheelPicker)[1]!
-      .vm.$emit('update:value', dayjs('2026-09-12T11:00:00'));
+      .vm.$emit('update:value', '11:00');
     await wrapper.vm.$nextTick();
     expect(getEndTimeValue(wrapper)).toBe('11:00');
     await wrapper.setProps({
@@ -157,7 +151,7 @@ describe('时迹编辑器的闭区间输入', () => {
       : rules;
     if (!rule?.validator) throw new Error('缺少结束时间校验');
     await expect(rule.validator(rule, undefined, () => {})).rejects.toThrow(
-      '结束时间必须大于等于开始时间',
+      '可选范围 10:00–23:59',
     );
     wrapper.unmount();
   });

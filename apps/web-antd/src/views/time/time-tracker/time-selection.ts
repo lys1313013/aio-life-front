@@ -34,3 +34,12 @@ export function timeSelectionBounds(
 export function clampTimeSelection(value: number, min: number, max: number) {
   return Math.max(min, Math.min(max, value));
 }
+
+// 数字键盘可直接输入四位时间，保留未输完的文本供表单校验。
+export function parseTimeInput(text: string): null | number {
+  const match = /^(\d{1,2}):?(\d{2})$/.exec(text.trim());
+  if (!match) return null;
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  return hour < 24 && minute < 60 ? hour * 60 + minute : null;
+}

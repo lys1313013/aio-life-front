@@ -1,7 +1,6 @@
 import { mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
 
-import dayjs from 'dayjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import TimeWheelPicker from './TimeWheelPicker.vue';
@@ -9,8 +8,8 @@ import TimeWheelPicker from './TimeWheelPicker.vue';
 async function openPicker(value = '10:00', min = 0, max = 1439) {
   const wrapper = mount(TimeWheelPicker, {
     props: {
-      value: dayjs(`2026-10-04T${value}:00`),
-      label: '结束时间',
+      value,
+      label: '结束',
       min,
       max,
       showNow: true,
@@ -28,11 +27,11 @@ async function openPicker(value = '10:00', min = 0, max = 1439) {
     },
   });
   await wrapper.setProps({
-    'onUpdate:value': (value: dayjs.Dayjs) => {
+    'onUpdate:value': (value: string) => {
       void wrapper.setProps({ value });
     },
   });
-  await wrapper.get('input').trigger('click');
+  await wrapper.get('.time-wheel-trigger').trigger('click');
   return wrapper;
 }
 async function scrollMinute(
@@ -120,15 +119,17 @@ describe('时迹时间滚轮', () => {
     await column.trigger('scroll');
     expect(selectedTime(wrapper)).toBe('10:00');
     expect(wrapper.emitted('update:value')).toBeUndefined();
-    expect(wrapper.props('value')?.format('HH:mm')).toBe('09:59');
-    expect(wrapper.get('input').element.value).toBe('10:00');
-    expect(wrapper.get('input').attributes('aria-expanded')).toBe('true');
+    expect(wrapper.props('value')).toBe('09:59');
+    expect(wrapper.get('input').element.value).toBe('09:59');
+    expect(wrapper.get('.time-wheel-trigger').attributes('aria-expanded')).toBe(
+      'true',
+    );
     wrapper.getComponent({ name: 'APopover' }).vm.$emit('update:open', false);
     await nextTick();
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
     expect(wrapper.get('input').element.value).toBe('09:59');
     await vi.advanceTimersByTimeAsync(120);
-    await wrapper.get('input').trigger('click');
+    await wrapper.get('.time-wheel-trigger').trigger('click');
     expect(selectedHour(wrapper)).toBe('09');
     await wrapper
       .get('[aria-label="分钟"]')
@@ -153,21 +154,23 @@ describe('时迹时间滚轮', () => {
     expect(selectedTime(wrapper)).toBe('11:00');
     await wrapper.get('[aria-label="11:02"]').trigger('click');
     expect(selectedTime(wrapper)).toBe('11:02');
-    expect(wrapper.get('input').attributes('aria-expanded')).toBe('true');
-    expect(wrapper.get('input').element.value).toBe('11:02');
+    expect(wrapper.get('.time-wheel-trigger').attributes('aria-expanded')).toBe(
+      'true',
+    );
+    expect(wrapper.get('input').element.value).toBe('10:00');
     expect(wrapper.emitted('update:value')).toBeUndefined();
     await wrapper.get('.time-wheel-toolbar button').trigger('click');
     expect(wrapper.get('input').element.value).toBe('10:00');
-    await wrapper.get('input').trigger('click');
+    await wrapper.get('.time-wheel-trigger').trigger('click');
     expect(selectedTime(wrapper)).toBe('10:00');
     await wrapper.get('[aria-label="11:02"]').trigger('click');
     await wrapper.get('.time-wheel-toolbar button:last-child').trigger('click');
     expect(wrapper.emitted('update:value')).toHaveLength(1);
-    expect(wrapper.props('value')?.format('YYYY-MM-DD HH:mm')).toBe(
-      '2026-10-04 11:02',
+    expect(wrapper.props('value')).toBe('11:02');
+    expect(wrapper.get('.time-wheel-trigger').attributes('aria-expanded')).toBe(
+      'false',
     );
-    expect(wrapper.get('input').attributes('aria-expanded')).toBe('false');
-    await wrapper.get('input').trigger('click');
+    await wrapper.get('.time-wheel-trigger').trigger('click');
     await wrapper.setProps({ showNow: false });
     expect(
       wrapper.findAll('.time-wheel-toolbar button').map((b) => b.text()),
@@ -186,12 +189,12 @@ describe('时迹时间滚轮', () => {
     expect(selectedHour(wrapper)).toBe('10');
     await vi.advanceTimersByTimeAsync(120);
     expect((column.element as HTMLElement).scrollTop).toBe(600 * 32);
-    await wrapper.setProps({ value: dayjs('2026-10-04T11:02:00') });
+    await wrapper.setProps({ value: '11:02' });
     expect(selectedHour(wrapper)).toBe('11');
     expect((column.element as HTMLElement).scrollTop).toBe(662 * 32);
     wrapper.unmount();
   });
-  it('手输和此刻也遵守禁选范围，当前时间变化后刷新禁用状态', async () => {
+  it('当前时间变化后刷新此刻的禁用状态', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-10-04T11:19:59'));
     const wrapper = await openPicker('10:00', 600, 679);
@@ -199,15 +202,6 @@ describe('时迹时间滚轮', () => {
     expect(now.attributes('disabled')).toBeUndefined();
     await vi.advanceTimersByTimeAsync(1000);
     expect(now.attributes('disabled')).toBeDefined();
-    await wrapper.get('input').setValue('11:20');
-    expect(wrapper.emitted('update:value')).toBeUndefined();
-    await wrapper.get('input').setValue('10:30');
-    expect(wrapper.emitted('update:value')).toBeUndefined();
-    expect(selectedTime(wrapper)).toBe('10:30');
-    await wrapper.get('.time-wheel-toolbar button:last-child').trigger('click');
-    expect(
-      (wrapper.emitted('update:value')![0]![0] as dayjs.Dayjs).format('HH:mm'),
-    ).toBe('10:30');
     wrapper.unmount();
   });
   it('滚动未吸附时确认立即应用最新草稿，关闭后的计时不再修改', async () => {
@@ -218,61 +212,57 @@ describe('时迹时间滚轮', () => {
     await column.trigger('scroll');
     expect(wrapper.emitted('update:value')).toBeUndefined();
     await wrapper.get('.time-wheel-toolbar button:last-child').trigger('click');
-    expect(wrapper.props('value')?.format('HH:mm')).toBe('10:00');
-    expect(wrapper.get('input').attributes('aria-expanded')).toBe('false');
+    expect(wrapper.props('value')).toBe('10:00');
+    expect(wrapper.get('.time-wheel-trigger').attributes('aria-expanded')).toBe(
+      'false',
+    );
     await vi.advanceTimersByTimeAsync(120);
     expect(wrapper.emitted('update:value')).toHaveLength(1);
     wrapper.unmount();
   });
-  it('手输后取消不应用，范围改变只约束草稿，无可选时间时关闭', async () => {
+  it('范围改变只约束滚轮草稿，无可选时间时关闭', async () => {
     vi.useFakeTimers();
     const wrapper = await openPicker('10:00');
-    await wrapper.get('input').setValue('11:02');
-    await wrapper.get('.time-wheel-toolbar button').trigger('click');
-    expect(wrapper.get('input').element.value).toBe('10:00');
-    expect(wrapper.emitted('update:value')).toBeUndefined();
-    await wrapper.get('input').trigger('click');
     await wrapper.get('[aria-label="11:02"]').trigger('click');
     await wrapper.setProps({ max: 659 });
     expect(selectedTime(wrapper)).toBe('10:59');
-    expect(wrapper.props('value')?.format('HH:mm')).toBe('10:00');
+    expect(wrapper.props('value')).toBe('10:00');
     expect(wrapper.emitted('update:value')).toBeUndefined();
     await wrapper.setProps({ min: 660 });
-    expect(wrapper.get('input').attributes('disabled')).toBeDefined();
+    expect(
+      wrapper.get('.time-wheel-trigger').attributes('disabled'),
+    ).toBeDefined();
     expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
     expect(wrapper.get('input').element.value).toBe('10:00');
     wrapper.unmount();
   });
-  it('此刻立即更新并收起，保留日期和闭区间分钟', async () => {
+  it('此刻立即更新并收起', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-10-05T10:24:30'));
     const wrapper = await openPicker('10:00', 600, 679);
     await wrapper.get('[aria-label="结束时间设为此刻"]').trigger('click');
     expect(wrapper.get('input').element.value).toBe('10:24');
-    expect(wrapper.props('value')?.format('YYYY-MM-DD')).toBe('2026-10-04');
-    expect(wrapper.get('input').attributes('aria-expanded')).toBe('false');
+    expect(wrapper.get('.time-wheel-trigger').attributes('aria-expanded')).toBe(
+      'false',
+    );
     wrapper.unmount();
   });
-  it('键盘聚焦后手输也先打开草稿，取消不改变已应用时间', async () => {
-    vi.useFakeTimers();
-    const wrapper = await openPicker();
+  it('直接输入立即写入表单，保留未完成和越界的原文，失焦格式化有效时间', async () => {
+    const wrapper = await openPicker('10:00', 600, 679);
     await wrapper.get('.time-wheel-toolbar button').trigger('click');
-    await wrapper.get('input').setValue('10:30');
-    expect(wrapper.get('input').attributes('aria-expanded')).toBe('true');
-    expect(selectedTime(wrapper)).toBe('10:30');
-    expect(wrapper.props('value')?.format('HH:mm')).toBe('10:00');
-    expect(wrapper.emitted('update:value')).toBeUndefined();
-    expect(wrapper.get('input').attributes('data-enter-submit')).toBe('ignore');
-    const enter = new KeyboardEvent('keydown', {
-      key: 'Enter',
-      bubbles: true,
-      cancelable: true,
-    });
-    wrapper.get('input').element.dispatchEvent(enter);
-    expect(enter.defaultPrevented).toBe(true);
-    expect(wrapper.emitted('update:value')).toBeUndefined();
-    await wrapper.get('input').trigger('keydown', { key: 'Escape' });
-    expect(wrapper.get('input').element.value).toBe('10:00');
+    const input = wrapper.get('input');
+    for (const text of ['1', '11:20', '24:00', '10:60']) {
+      await input.setValue(text);
+      await input.trigger('blur');
+      expect(input.element.value).toBe(text);
+      expect(input.attributes('aria-invalid')).toBe('true');
+    }
+    await input.setValue('1035');
+    expect(wrapper.props('value')).toBe('1035');
+    expect(input.attributes('aria-invalid')).toBe('false');
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(false);
+    await input.trigger('blur');
+    expect(input.element.value).toBe('10:35');
     wrapper.unmount();
   });
 });

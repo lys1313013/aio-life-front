@@ -9,7 +9,7 @@ import type {
   TimeSlotFormData,
 } from '../types';
 
-import { computed, onMounted, onUnmounted, ref, useId, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 
 import { createIconifyIcon } from '@vben/icons';
 
@@ -24,12 +24,10 @@ import {
   Form,
   Input,
   InputNumber,
-  message,
   Spin,
   Textarea,
   theme,
 } from 'ant-design-vue';
-import dayjs from 'dayjs';
 
 import { getRelateTypes } from '#/api/core/time-tracker';
 import { getByDictType } from '#/api/core/userDictType';
@@ -41,13 +39,8 @@ import {
 
 import { categoryPath, orderCategoryTree } from '../category-tree';
 import { getCategoryColor, getCategoryIconById } from '../config';
-import { timeSelectionBounds } from '../time-selection';
-import {
-  getSlotDuration,
-  isValidSlot,
-  minutesToTime,
-  timeToMinutes,
-} from '../utils';
+import { parseTimeInput, timeSelectionBounds } from '../time-selection';
+import { getSlotDuration, minutesToTime } from '../utils';
 import RelateRecordSelector from './RelateRecordSelector.vue';
 import TimeWheelPicker from './TimeWheelPicker.vue';
 
@@ -66,8 +59,6 @@ interface Emits {
 
 const props = defineProps<Props>();
 const emit = defineEmits<Emits>();
-const startInputId = useId();
-const endInputId = useId();
 
 const { useToken } = theme;
 const { token } = useToken();
@@ -85,11 +76,6 @@ const selectedCategory = computed(() => {
 });
 
 const categoryModalVisible = ref(false);
-const isMobile = ref(window.innerWidth < 1024);
-
-const updateIsMobile = () => {
-  isMobile.value = window.innerWidth < 1024;
-};
 
 // 获取显示颜色
 const getDisplayColor = (category: MergedCategory | TimeSlotCategory) => {
@@ -115,11 +101,11 @@ const getDisplayIcon = (category: MergedCategory | TimeSlotCategory) => {
   return null;
 };
 
-// 本地表单状态接口，时间字段使用 Dayjs
+// 时间输入保留原文，时长、校验和保存读取同一组解析结果。
 interface LocalFormState {
   id?: string;
-  startMinute?: dayjs.Dayjs;
-  endMinute?: dayjs.Dayjs;
+  startMinute: string;
+  endMinute: string;
   categoryId: string;
   title?: string;
   description?: string;
@@ -131,8 +117,8 @@ interface LocalFormState {
 const formRef = ref<FormInstance>();
 const formState = ref<LocalFormState>({
   id: '',
-  startMinute: undefined,
-  endMinute: undefined,
+  startMinute: '',
+  endMinute: '',
   categoryId: '',
   title: '',
   description: '',
@@ -270,71 +256,78 @@ const loadExerciseTypes = async () => {
 onMounted(() => {
   loadExerciseTypes();
   loadRelateTypes();
-  window.addEventListener('resize', updateIsMobile);
 });
 
-// 计算时长
-const duration = computed(() => {
-  const { startMinute, endMinute } = formState.value;
-  if (!startMinute || !endMinute) return 0;
-
-  const startMinutes = timeToMinutes(startMinute.format('HH:mm'));
-  const endMinutes = timeToMinutes(endMinute.format('HH:mm'));
-
-  return Math.max(
-    0,
-    getSlotDuration({ startMinute: startMinutes, endMinute: endMinutes }),
-  );
+const startMinute = computed(() => parseTimeInput(formState.value.startMinute));
+const endMinute = computed(() => parseTimeInput(formState.value.endMinute));
+const selectionBounds = computed(() => {
+  const record = {
+    id: formState.value.id,
+    date: props.slot.date,
+    startMinute: startMinute.value ?? props.slot.startMinute,
+    endMinute: endMinute.value ?? props.slot.endMinute,
+  };
+  return {
+    startMinute: timeSelectionBounds(
+      record,
+      props.existingSlots || [],
+      'startMinute',
+    ),
+    endMinute: timeSelectionBounds(
+      record,
+      props.existingSlots || [],
+      'endMinute',
+    ),
+  };
 });
+
+type TimeField = 'endMinute' | 'startMinute';
+function timeError(field: TimeField) {
+  const minute = field === 'startMinute' ? startMinute.value : endMinute.value;
+  if (minute === null) return '请输入有效时间，如 09:30 或 0930';
+  const { min, max } = selectionBounds.value[field];
+  if (min > max) return '此时段已被占用';
+  if (minute < min || minute > max)
+    return `可选范围 ${minutesToTime(min)}–${minutesToTime(max)}`;
+  return '';
+}
 
 const displayDuration = computed(() => {
-  const hours = Math.floor(duration.value / 60);
-  const minutes = duration.value % 60;
+  if (
+    startMinute.value === null ||
+    endMinute.value === null ||
+    timeError('startMinute') ||
+    timeError('endMinute')
+  )
+    return '—';
+  const duration = getSlotDuration({
+    startMinute: startMinute.value,
+    endMinute: endMinute.value,
+  });
+  const hours = Math.floor(duration / 60);
+  const minutes = duration % 60;
   return `${hours ? `${hours}小时` : ''}${minutes || !hours ? `${minutes}分` : ''}`;
 });
+
+function timeRule(field: TimeField) {
+  return {
+    trigger: 'blur',
+    async validator() {
+      const error = timeError(field);
+      if (error) throw new Error(error);
+    },
+  };
+}
 
 // 表单验证规则
 const rules: any = {
   title: [{ max: 50, message: '标题不能超过50个字符', trigger: 'blur' }],
   categoryId: [{ required: true, message: '请选择分类', trigger: 'change' }],
-  startMinute: [
-    { required: true, message: '请选择开始时间', trigger: 'change' },
-  ],
-  endMinute: [
-    { required: true, message: '请选择结束时间', trigger: 'change' },
-    {
-      validator: () => {
-        if (!formState.value.startMinute || !formState.value.endMinute) {
-          return Promise.resolve();
-        }
-
-        const startMinutes = timeToMinutes(
-          formState.value.startMinute.format('HH:mm'),
-        );
-        const endMinutes = timeToMinutes(
-          formState.value.endMinute.format('HH:mm'),
-        );
-
-        if (
-          !isValidSlot({ startMinute: startMinutes, endMinute: endMinutes })
-        ) {
-          return Promise.reject(new Error('结束时间必须大于等于开始时间'));
-        }
-
-        return Promise.resolve();
-      },
-      trigger: 'change',
-    },
-  ],
+  startMinute: [timeRule('startMinute')],
+  endMinute: [timeRule('endMinute')],
   description: [
     { max: 200, message: '描述不能超过200个字符', trigger: 'blur' },
   ],
-};
-
-// 将分钟数转换为时间选择器值
-const minutesToTimePickerValue = (minutes: number) => {
-  const timeStr = minutesToTime(minutes);
-  return dayjs(timeStr, 'HH:mm');
 };
 
 // 初始化表单
@@ -350,8 +343,8 @@ const initializeForm = (slot: TimeSlot) => {
   exerciseTypeModalVisible.value = false;
   formState.value = {
     id: slot.id,
-    startMinute: minutesToTimePickerValue(slot.startMinute),
-    endMinute: minutesToTimePickerValue(slot.endMinute),
+    startMinute: minutesToTime(slot.startMinute),
+    endMinute: minutesToTime(slot.endMinute),
     categoryId: slot.categoryId,
     title: slot.title,
     description: slot.description || '',
@@ -382,17 +375,13 @@ watch(
           newSlot.date !== oldSlot.date ||
           newSlot.startMinute !== oldSlot.startMinute
         ) {
-          formState.value.startMinute = minutesToTimePickerValue(
-            newSlot.startMinute,
-          );
+          formState.value.startMinute = minutesToTime(newSlot.startMinute);
         }
         if (
           newSlot.date !== oldSlot.date ||
           newSlot.endMinute !== oldSlot.endMinute
         ) {
-          formState.value.endMinute = minutesToTimePickerValue(
-            newSlot.endMinute,
-          );
+          formState.value.endMinute = minutesToTime(newSlot.endMinute);
         }
         // 同步更新关联记录
         if (newSlot.relateId !== oldSlot.relateId) {
@@ -448,15 +437,12 @@ const handleSave = async () => {
   try {
     await formRef.value?.validate();
 
-    if (!formState.value.startMinute || !formState.value.endMinute) {
-      message.error('请选择开始和结束时间');
-      return;
-    }
+    if (startMinute.value === null || endMinute.value === null) return;
 
     const saveData: TimeSlotFormData = {
       id: formState.value.id,
-      startMinute: timeToMinutes(formState.value.startMinute.format('HH:mm')),
-      endMinute: timeToMinutes(formState.value.endMinute.format('HH:mm')),
+      startMinute: startMinute.value,
+      endMinute: endMinute.value,
       categoryId: formState.value.categoryId,
       title: formState.value.title,
       description: formState.value.description,
@@ -592,36 +578,6 @@ const handleDelete = () => {
     emit('delete', formState.value.id);
   }
 };
-
-const selectionBounds = computed(() => {
-  const record = {
-    id: formState.value.id,
-    date: props.slot.date,
-    startMinute: formState.value.startMinute
-      ? timeToMinutes(formState.value.startMinute.format('HH:mm'))
-      : 0,
-    endMinute: formState.value.endMinute
-      ? timeToMinutes(formState.value.endMinute.format('HH:mm'))
-      : 1439,
-  };
-  return {
-    startMinute: timeSelectionBounds(
-      record,
-      props.existingSlots || [],
-      'startMinute',
-    ),
-    endMinute: timeSelectionBounds(
-      record,
-      props.existingSlots || [],
-      'endMinute',
-    ),
-  };
-});
-
-// 组件卸载时清理监听
-onUnmounted(() => {
-  window.removeEventListener('resize', updateIsMobile);
-});
 </script>
 
 <template>
@@ -663,16 +619,12 @@ onUnmounted(() => {
 
       <div class="compact-time-range">
         <Form.Item name="startMinute" class="compact-time-field">
-          <label :for="startInputId" class="compact-time-label">开始</label>
           <TimeWheelPicker
-            :id="startInputId"
             v-model:value="formState.startMinute"
-            label="开始时间"
-            class="time-value-picker"
+            label="开始"
             :min="selectionBounds.startMinute.min"
             :max="selectionBounds.startMinute.max"
             :show-now="false"
-            :input-read-only="isMobile"
             :disabled="busy"
           />
         </Form.Item>
@@ -683,16 +635,12 @@ onUnmounted(() => {
           <span class="compact-time-arrow" aria-hidden="true"></span>
         </div>
         <Form.Item name="endMinute" class="compact-time-field">
-          <label :for="endInputId" class="compact-time-label">结束</label>
           <TimeWheelPicker
-            :id="endInputId"
             v-model:value="formState.endMinute"
-            label="结束时间"
-            class="time-value-picker"
+            label="结束"
             :min="selectionBounds.endMinute.min"
             :max="selectionBounds.endMinute.max"
             :show-now="true"
-            :input-read-only="isMobile"
             :disabled="busy"
           />
         </Form.Item>
@@ -1072,7 +1020,7 @@ onUnmounted(() => {
 .compact-time-range {
   display: flex;
   align-items: center;
-  padding: 8px 0;
+  padding: 0 8px 8px;
   margin-bottom: 12px;
   background: v-bind('token.colorFillQuaternary');
   border: 1px solid v-bind('token.colorBorder');
@@ -1084,29 +1032,6 @@ onUnmounted(() => {
   min-width: 0;
   margin: 0;
   text-align: center;
-}
-
-.compact-time-label {
-  display: block;
-  color: v-bind('token.colorTextSecondary');
-  font-size: 13px;
-}
-
-.compact-time-range :deep(.time-value-picker) {
-  width: 100%;
-  padding: 0 4px;
-  background: transparent;
-  border: 0;
-  border-radius: 8px;
-}
-
-.compact-time-range :deep(input.time-value-picker) {
-  color: v-bind('token.colorText');
-  font-size: clamp(24px, 6vw, 28px);
-  font-weight: 300;
-  line-height: 40px;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
 }
 
 .compact-time-summary {
