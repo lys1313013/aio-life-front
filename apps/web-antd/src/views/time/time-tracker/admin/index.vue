@@ -297,6 +297,7 @@ const handleSubmitCategory = async () => {
                   v-if="record.icon"
                   :is="getCategoryIcon(record.icon)"
                   class="size-5"
+                  :style="{ color: record.color }"
                 />
                 <span v-else class="text-xs text-gray-400">无</span>
               </div>
