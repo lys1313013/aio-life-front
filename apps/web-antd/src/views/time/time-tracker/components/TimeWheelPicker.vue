@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 
 import { ClockCircleOutlined } from '@ant-design/icons-vue';
-import { Form, Popover } from 'ant-design-vue';
+import { Form, Popover, theme } from 'ant-design-vue';
 import dayjs from 'dayjs';
 
 import { clampTimeSelection, parseTimeInput } from '../time-selection';
@@ -25,6 +25,7 @@ const emit = defineEmits<{
 }>();
 const open = ref(false);
 const formItem = Form.useInjectFormItemContext();
+const { token } = theme.useToken();
 const inputLabel = computed(() => `${props.label}时间`);
 const minuteValue = computed(() => parseTimeInput(props.value));
 const selected = ref(0);
@@ -322,26 +323,26 @@ onBeforeUnmount(() => {
 .time-wheel-trigger {
   display: inline-flex;
   min-width: 44px;
-  min-height: 44px;
+  min-height: 24px;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  color: hsl(var(--muted-foreground));
+  color: v-bind('token.colorTextSecondary');
   font-size: 13px;
 }
 
 .time-wheel-input {
   width: 100%;
-  max-width: 7ch;
-  min-height: 44px;
-  padding: 0;
-  color: hsl(var(--foreground));
-  font-size: clamp(22px, 6vw, 28px);
-  font-weight: 400;
+  max-width: 8ch;
+  padding: 0 4px;
+  color: v-bind('token.colorText');
+  font-size: clamp(24px, 6vw, 28px);
+  font-weight: 300;
   font-variant-numeric: tabular-nums;
+  line-height: 40px;
   text-align: center;
-  background: hsl(var(--background));
-  border: 1px solid hsl(var(--border));
+  background: transparent;
+  border: 0;
   border-radius: 8px;
 }
 

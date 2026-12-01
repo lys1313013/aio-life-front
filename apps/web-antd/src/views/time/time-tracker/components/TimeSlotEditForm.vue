@@ -1020,7 +1020,7 @@ const handleDelete = () => {
 .compact-time-range {
   display: flex;
   align-items: center;
-  padding: 0 8px 8px;
+  padding: 8px 0;
   margin-bottom: 12px;
   background: v-bind('token.colorFillQuaternary');
   border: 1px solid v-bind('token.colorBorder');
