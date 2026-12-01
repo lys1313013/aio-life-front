@@ -84,7 +84,7 @@ const orderedRecords = computed(() => {
 });
 const columns = computed(() => [
   { title: 'Excel 行', dataIndex: 'rowNumber', width: 84 },
-  { title: '名称', dataIndex: 'title', ellipsis: true },
+  { title: 'Excel 名称', dataIndex: 'title', ellipsis: true },
   ...(books.value ? [{ title: '作者', dataIndex: 'author', ellipsis: true }] : []),
   { title: books.value ? '标记日期' : '看过日期', dataIndex: 'markedDate', width: 112 },
   { title: '评分', dataIndex: 'rating', width: 72 },
@@ -161,7 +161,11 @@ const submit = async () => {
       <p class="ant-upload-drag-icon"><InboxOutlined /></p>
       <p class="ant-upload-text">选择或拖入 douban-exporter 生成的 Excel</p>
       <p class="ant-upload-hint">
-        {{ books ? '选择豆瓣读书导出的 .xlsx 文件。' : '仅支持 .xlsx 文件，文件不会上传到豆瓣。导入后会在后台补齐缺失封面。' }}
+        {{
+          books
+            ? '书名按豆瓣条目确定，缺失的标题会在后台查询。'
+            : '片名按豆瓣条目确定，缺失的标题和封面会在后台补齐。'
+        }}
       </p>
     </Upload.Dragger>
 
