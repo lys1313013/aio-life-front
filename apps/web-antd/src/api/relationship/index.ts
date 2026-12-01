@@ -1,6 +1,12 @@
-import type { ApiRequests } from '#/api/payload';
+import type {
+  ApiRequests,
+  PersonCompanyVO,
+  PersonVO,
+  UniversityDetailVO,
+  UniversityOptionVO,
+} from '#/api/payload';
 
-import { pickPayload } from '#/api/payload';
+import { pickPayload, pickQuery } from '#/api/payload';
 import { requestClient } from '#/api/request';
 
 /**
@@ -35,11 +41,14 @@ export interface GraphData {
 type PersonSchoolFields = Pick<
   ApiRequests['PersonReq'],
   | 'doctoralSchool'
+  | 'doctoralSchoolId'
   | 'highSchool'
   | 'juniorHighSchool'
   | 'mastersSchool'
+  | 'mastersSchoolId'
   | 'primarySchool'
   | 'undergraduateSchool'
+  | 'undergraduateSchoolId'
 >;
 
 /**
@@ -95,6 +104,7 @@ export interface PersonDetailVO extends PersonSchoolFields {
   email?: string;
   socialLinks?: string;
   notes?: string;
+  companies: null | PersonCompanyVO[];
   relationships: RelationshipDetailVO[];
 }
 
@@ -134,11 +144,25 @@ export async function getPerson(id: string) {
   return requestClient.get<PersonDetailVO>(`/relationships/persons/${id}`);
 }
 
-/**
- * 搜索人物
- */
+/** 搜索公共高校目录。 */
+export async function searchUniversities(keyword: string) {
+  return requestClient.get<UniversityOptionVO[]>(
+    '/relationships/universities/search',
+    {
+      params: pickQuery('/relationships/universities/search', { keyword }),
+    },
+  );
+}
+
+export async function getUniversity(id: string) {
+  return requestClient.get<UniversityDetailVO>(
+    `/relationships/universities/${encodeURIComponent(id)}`,
+  );
+}
+
+/** 搜索人物。 */
 export async function searchPersons(keyword: string) {
-  return requestClient.get<PersonDetailVO[]>('/relationships/persons/search', {
+  return requestClient.get<PersonVO[]>('/relationships/persons/search', {
     params: { keyword },
   });
 }

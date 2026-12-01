@@ -751,6 +751,13 @@ export interface PasswordVaultUpdateReq {
   favorite?: boolean | null;
 }
 
+export interface PersonCompanyReq {
+  name: string;
+  startDate?: null | string;
+  endDate?: null | string;
+  ongoing: boolean;
+}
+
 export interface PersonReq {
   name?: null | string;
   avatar?: null | string;
@@ -766,6 +773,10 @@ export interface PersonReq {
   undergraduateSchool?: null | string;
   mastersSchool?: null | string;
   doctoralSchool?: null | string;
+  undergraduateSchoolId?: null | string;
+  mastersSchoolId?: null | string;
+  doctoralSchoolId?: null | string;
+  companies?: Array<PersonCompanyReq>;
   socialLinks?: null | string;
   notes?: null | string;
 }
@@ -1392,6 +1403,7 @@ export interface ApiRequests {
   NotificationPreferenceUpdateReq_Item: NotificationPreferenceUpdateReq_Item;
   PasswordVaultCreateReq: PasswordVaultCreateReq;
   PasswordVaultUpdateReq: PasswordVaultUpdateReq;
+  PersonCompanyReq: PersonCompanyReq;
   PersonReq: PersonReq;
   QrLoginModels_BrowserRequest: QrLoginModels_BrowserRequest;
   QrLoginModels_DecisionRequest: QrLoginModels_DecisionRequest;
@@ -2146,6 +2158,12 @@ const fields: Record<string, Record<string, null | string>> = {
     remark: null,
     favorite: null,
   },
+  PersonCompanyReq: {
+    name: null,
+    startDate: null,
+    endDate: null,
+    ongoing: null,
+  },
   PersonReq: {
     name: null,
     avatar: null,
@@ -2161,6 +2179,10 @@ const fields: Record<string, Record<string, null | string>> = {
     undergraduateSchool: null,
     mastersSchool: null,
     doctoralSchool: null,
+    undergraduateSchoolId: null,
+    mastersSchoolId: null,
+    doctoralSchoolId: null,
+    companies: 'PersonCompanyReq',
     socialLinks: null,
     notes: null,
   },
@@ -2940,6 +2962,8 @@ const queryFields: Record<string, string[]> = {
   '/weread/notes': ['bookId'],
   '/weread/book-link': ['bookId'],
   '/weread/progress': ['bookId'],
+  '/relationships/universities/search': ['keyword'],
+  '/relationships/universities/{id}': [],
   '/relationships/graph': [],
   '/relationships/persons': [],
   '/relationships/persons/{id}': [],
@@ -4986,6 +5010,13 @@ export interface PersonBasicVO {
   category: null | string;
 }
 
+export interface PersonCompanyVO {
+  name: null | string;
+  startDate: null | string;
+  endDate: null | string;
+  ongoing: boolean;
+}
+
 export interface PersonDetailVO {
   id: null | string;
   name: null | string;
@@ -5002,6 +5033,10 @@ export interface PersonDetailVO {
   undergraduateSchool: null | string;
   mastersSchool: null | string;
   doctoralSchool: null | string;
+  undergraduateSchoolId: null | string;
+  mastersSchoolId: null | string;
+  doctoralSchoolId: null | string;
+  companies: Array<PersonCompanyVO> | null;
   socialLinks: null | string;
   notes: null | string;
   relationships: Array<RelationshipDetailVO> | null;
@@ -5403,6 +5438,23 @@ export interface Top250ItemVO {
   coverPath: null | string;
   completed: boolean;
   finishDate: null | string;
+}
+
+export interface UniversityDetailVO {
+  id: null | string;
+  name: null | string;
+  people: Array<UniversityPersonVO> | null;
+}
+
+export interface UniversityOptionVO {
+  id: null | string;
+  name: null | string;
+}
+
+export interface UniversityPersonVO {
+  id: null | string;
+  name: null | string;
+  stages: Array<string> | null;
 }
 
 export interface UserBasicInfoVO {

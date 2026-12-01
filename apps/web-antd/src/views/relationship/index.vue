@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { PersonCompanyVO, UniversityDetailVO } from '#/api/payload';
 import type {
   GraphData,
   PersonDetailVO,
@@ -40,6 +41,7 @@ import {
   deleteRelationship,
   getGraphData,
   getPerson,
+  getUniversity,
   updatePerson,
   updateRelationship,
 } from '#/api/relationship';
@@ -47,6 +49,7 @@ import { AppModal as Modal } from '#/components/app-modal';
 import GlobalFloatBtn from '#/components/global-float-btn/index.vue';
 
 import PaperRelationshipCanvas from './components/PaperRelationshipCanvas.vue';
+import UniversityField from './components/UniversityField.vue';
 import { ONE_WAY_RELATION_TYPES, SCHOOL_FIELDS } from './constants';
 
 const graphData = ref<GraphData>({ nodes: [], edges: [] });
@@ -69,6 +72,46 @@ const editingPersonId = ref<null | string>(null);
 const graphRef = ref<InstanceType<typeof PaperRelationshipCanvas> | null>(null);
 let graphRequest = 0;
 let detailRequest = 0;
+const university = ref<null | { id: string; name: string }>(null);
+const universityDetail = ref<null | UniversityDetailVO>(null);
+const universityLoading = ref(false);
+const universityFailed = ref(false);
+let universityRequest = 0;
+
+async function loadUniversity() {
+  if (!university.value) return;
+  const request = ++universityRequest;
+  universityLoading.value = true;
+  universityFailed.value = false;
+  try {
+    const result = await getUniversity(university.value.id);
+    if (request === universityRequest) universityDetail.value = result;
+  } catch {
+    if (request === universityRequest) universityFailed.value = true;
+  } finally {
+    if (request === universityRequest) universityLoading.value = false;
+  }
+}
+
+function openUniversity(id?: null | string, name?: null | string) {
+  if (!id || !name) return;
+  university.value = { id, name };
+  universityDetail.value = null;
+  void loadUniversity();
+}
+
+function closeUniversity() {
+  universityRequest++;
+  university.value = null;
+  universityDetail.value = null;
+  universityLoading.value = false;
+  universityFailed.value = false;
+}
+
+function openUniversityPerson(id: string) {
+  closeUniversity();
+  openPersonDetail(id);
+}
 
 // 搜索定位
 const searchValue = ref<string | undefined>();
@@ -102,9 +145,11 @@ const categoryOptions = [
 ];
 
 // 关系表单
-const relationshipForm = ref<RelationshipReq>({
+const relationshipForm = ref<
+  Omit<RelationshipReq, 'targetPersonId'> & { targetPersonIds: string[] }
+>({
   sourcePersonId: '',
-  targetPersonId: '',
+  targetPersonIds: [],
   relationType: '',
   direction: '双向',
   description: '',
@@ -114,6 +159,16 @@ const editingRelationshipId = ref<null | string>(null);
 
 const searchOptions = computed(() =>
   allNodes.value.map(({ name, id }) => ({ label: name, value: id })),
+);
+const relationshipTargetOptions = computed(() =>
+  searchOptions.value.filter(
+    ({ value }) => value !== relationshipForm.value.sourcePersonId,
+  ),
+);
+const canSaveRelationship = computed(
+  () =>
+    !!relationshipForm.value.relationType &&
+    relationshipForm.value.targetPersonIds.length > 0,
 );
 
 async function fetchGraphData() {
@@ -158,6 +213,7 @@ function handleDrawerChange(open: boolean) {
   drawerVisible.value = open;
   if (open) return;
   detailRequest++;
+  closeUniversity();
   detailLoading.value = false;
   selectedPersonId.value = undefined;
   selectedPersonDetail.value = null;
@@ -186,11 +242,56 @@ const personForm = ref<PersonReq>({
   notes: '',
 });
 
+interface CompanyRow {
+  endDate?: string;
+  key: number;
+  name: string;
+  ongoing: boolean;
+  startDate?: string;
+}
+
+const companyRows = ref<CompanyRow[]>([]);
+const openedCompanyEndPicker = ref<number>();
+let companyRowKey = 0;
+
+function companyRow(company?: PersonCompanyVO): CompanyRow {
+  return {
+    endDate: company?.endDate ?? undefined,
+    key: ++companyRowKey,
+    name: company?.name ?? '',
+    ongoing: company?.ongoing ?? false,
+    startDate: company?.startDate ?? undefined,
+  };
+}
+
+function companyPeriod({ endDate, ongoing, startDate }: PersonCompanyVO) {
+  if (ongoing) return startDate ? `${startDate} 至今` : '至今';
+  if (startDate && endDate) return `${startDate} 至 ${endDate}`;
+  return startDate ? `开始于 ${startDate}` : `截至 ${endDate}`;
+}
+
+function setCompanyOpenEnd(company: CompanyRow, ongoing: boolean) {
+  company.endDate = undefined;
+  company.ongoing = ongoing;
+  openedCompanyEndPicker.value = undefined;
+}
+
+function changeCompanyEndPicker(key: number, open: boolean) {
+  if (open) openedCompanyEndPicker.value = key;
+  else if (openedCompanyEndPicker.value === key)
+    openedCompanyEndPicker.value = undefined;
+}
+
 const openPersonForm = (personId?: string) => {
+  companyRows.value = [];
+  openedCompanyEndPicker.value = undefined;
   if (personId) {
     editingPersonId.value = personId;
     const detail = selectedPersonDetail.value;
     if (detail?.id === personId) {
+      companyRows.value = (detail.companies ?? []).map((item) =>
+        companyRow(item),
+      );
       personForm.value = {
         name: detail.name,
         avatar: detail.avatar || '',
@@ -206,6 +307,9 @@ const openPersonForm = (personId?: string) => {
         undergraduateSchool: detail.undergraduateSchool,
         mastersSchool: detail.mastersSchool,
         doctoralSchool: detail.doctoralSchool,
+        undergraduateSchoolId: detail.undergraduateSchoolId,
+        mastersSchoolId: detail.mastersSchoolId,
+        doctoralSchoolId: detail.doctoralSchoolId,
         socialLinks: detail.socialLinks || '',
         notes: detail.notes || '',
       };
@@ -230,11 +334,32 @@ const openPersonForm = (personId?: string) => {
 
 const handlePersonSubmit = async () => {
   if (personSubmitLoading.value) return;
+  const companies = companyRows.value.map(
+    ({ endDate, name, ongoing, startDate }) => ({
+      endDate: endDate || null,
+      name: name.trim(),
+      ongoing,
+      startDate: startDate || null,
+    }),
+  );
+  if (companies.some((company) => !company.name)) {
+    message.warning('请输入公司名称');
+    return;
+  }
+  if (
+    companies.some(
+      ({ endDate, startDate }) => startDate && endDate && endDate < startDate,
+    )
+  ) {
+    message.warning('公司结束日期不能早于开始日期');
+    return;
+  }
+  const payload = { ...personForm.value, companies };
   const id = editingPersonId.value;
   personSubmitLoading.value = true;
   try {
-    if (id) await updatePerson(id, personForm.value);
-    else await createPerson(personForm.value);
+    if (id) await updatePerson(id, payload);
+    else await createPerson(payload);
     message.success(id ? '保存成功' : '添加成功');
     personFormVisible.value = false;
     await Promise.all([fetchGraphData(), refreshDetails(id ?? undefined)]);
@@ -266,7 +391,7 @@ const openRelationshipForm = () => {
   editingRelationshipId.value = null;
   relationshipForm.value = {
     sourcePersonId: selectedPersonDetail.value.id,
-    targetPersonId: '',
+    targetPersonIds: [],
     relationType: '',
     direction: '双向',
     description: '',
@@ -287,7 +412,7 @@ const openEditRelationshipForm = (rel: RelationshipDetailVO) => {
   editingRelationshipId.value = rel.id;
   relationshipForm.value = {
     sourcePersonId: selectedPersonDetail.value.id,
-    targetPersonId: rel.target.id,
+    targetPersonIds: [rel.target.id],
     relationType: rel.relationType ?? '',
     direction: rel.direction || '双向',
     description: rel.description ?? '',
@@ -297,16 +422,37 @@ const openEditRelationshipForm = (rel: RelationshipDetailVO) => {
 };
 
 const handleRelationshipSubmit = async () => {
-  if (relationshipSubmitLoading.value) return;
+  if (relationshipSubmitLoading.value || !canSaveRelationship.value) return;
   const id = editingRelationshipId.value;
-  const source = relationshipForm.value.sourcePersonId;
+  const { targetPersonIds, ...data } = relationshipForm.value;
   relationshipSubmitLoading.value = true;
   try {
-    if (id === null) await createRelationship(relationshipForm.value);
-    else await updateRelationship(id, relationshipForm.value);
-    message.success(id === null ? '添加成功' : '保存成功');
-    relationshipFormVisible.value = false;
-    await Promise.all([fetchGraphData(), refreshDetails(source)]);
+    if (id === null) {
+      const results = await Promise.allSettled(
+        targetPersonIds.map((targetPersonId) =>
+          createRelationship({ ...data, targetPersonId }),
+        ),
+      );
+      const failedIds = targetPersonIds.filter(
+        (_, index) => results[index]?.status === 'rejected',
+      );
+      const savedCount = results.length - failedIds.length;
+      relationshipForm.value.targetPersonIds = failedIds;
+      if (savedCount === 0) return;
+      if (failedIds.length > 0) {
+        message.info(
+          `已添加 ${savedCount} 条关系，${failedIds.length} 条待重试`,
+        );
+      } else {
+        message.success(`已添加 ${savedCount} 条关系`);
+        relationshipFormVisible.value = false;
+      }
+    } else {
+      await updateRelationship(id, data);
+      message.success('保存成功');
+      relationshipFormVisible.value = false;
+    }
+    await Promise.all([fetchGraphData(), refreshDetails(data.sourcePersonId)]);
   } catch {
     // 全局拦截器已提示
   } finally {
@@ -316,7 +462,11 @@ const handleRelationshipSubmit = async () => {
 
 const handleDeleteRelationship = async (relationship: RelationshipDetailVO) => {
   const source = selectedPersonDetail.value?.id;
-  if (!source || !relationship.id || deletingRelationships.value.has(relationship.id))
+  if (
+    !source ||
+    !relationship.id ||
+    deletingRelationships.value.has(relationship.id)
+  )
     return;
   deletingRelationships.value.add(relationship.id);
   try {
@@ -468,8 +618,23 @@ onMounted(fetchGraphData);
               </p>
               <template v-for="field in SCHOOL_FIELDS" :key="field.key">
                 <p v-if="selectedPersonDetail[field.key]">
-                  <strong>{{ field.label }}：</strong
-                  >{{ selectedPersonDetail[field.key] }}
+                  <strong>{{ field.label }}：</strong>
+                  <button
+                    v-if="'idKey' in field && selectedPersonDetail[field.idKey]"
+                    type="button"
+                    class="school-link text-primary"
+                    @click="
+                      openUniversity(
+                        selectedPersonDetail[field.idKey],
+                        selectedPersonDetail[field.key],
+                      )
+                    "
+                  >
+                    {{ selectedPersonDetail[field.key] }}
+                  </button>
+                  <template v-else>
+                    {{ selectedPersonDetail[field.key] }}
+                  </template>
                 </p>
               </template>
               <p v-if="selectedPersonDetail.email">
@@ -481,6 +646,29 @@ onMounted(fetchGraphData);
               <p v-if="selectedPersonDetail.notes">
                 <strong>备注：</strong>{{ selectedPersonDetail.notes }}
               </p>
+            </div>
+
+            <div
+              v-if="selectedPersonDetail.companies?.length"
+              class="detail-section"
+            >
+              <div class="section-header"><h4>公司经历</h4></div>
+              <ul class="space-y-2">
+                <li
+                  v-for="(company, index) in selectedPersonDetail.companies"
+                  :key="index"
+                >
+                  <div class="break-words">{{ company.name }}</div>
+                  <div
+                    v-if="
+                      company.startDate || company.endDate || company.ongoing
+                    "
+                    class="text-sm text-muted-foreground"
+                  >
+                    {{ companyPeriod(company) }}
+                  </div>
+                </li>
+              </ul>
             </div>
 
             <div class="detail-section">
@@ -564,11 +752,65 @@ onMounted(fetchGraphData);
       </Spin>
     </Drawer>
 
+    <Modal
+      :open="!!university"
+      :title="universityDetail?.name || university?.name"
+      :footer="null"
+      centered
+      width="400px"
+      @cancel="closeUniversity"
+    >
+      <h2 class="mb-2 break-words text-base font-semibold">
+        {{ universityDetail?.name || university?.name }}
+      </h2>
+      <div class="min-h-20" :aria-busy="universityLoading">
+        <div
+          v-if="universityLoading"
+          class="flex min-h-20 items-center justify-center"
+          role="status"
+          aria-label="正在加载关联人物"
+        >
+          <Spin />
+        </div>
+        <Empty
+          v-else-if="universityFailed"
+          :image="Empty.PRESENTED_IMAGE_SIMPLE"
+          description="关联人物加载失败"
+        >
+          <Button @click="loadUniversity">重试</Button>
+        </Empty>
+        <ul v-else-if="universityDetail?.people?.length">
+          <li
+            v-for="person in universityDetail.people"
+            :key="person.id ?? person.name ?? ''"
+          >
+            <button
+              v-if="person.id"
+              class="flex min-h-10 w-full flex-wrap items-center justify-between gap-x-2 text-left text-primary"
+              type="button"
+              @click="openUniversityPerson(person.id)"
+            >
+              <span class="break-all">{{ person.name }}</span>
+              <span class="text-muted-foreground">{{
+                person.stages?.join(' · ')
+              }}</span>
+            </button>
+          </li>
+        </ul>
+        <Empty
+          v-else
+          :image="Empty.PRESENTED_IMAGE_SIMPLE"
+          description="暂无关联人物"
+        />
+      </div>
+    </Modal>
+
     <!-- 人物表单弹窗 -->
     <Modal
       v-model:open="personFormVisible"
       :title="editingPersonId ? '编辑人物' : '添加人物'"
       :confirm-loading="personSubmitLoading"
+      destroy-on-close
       centered
       width="560px"
       @ok="handlePersonSubmit"
@@ -618,13 +860,108 @@ onMounted(fetchGraphData);
             :key="field.key"
             :label="field.label"
           >
+            <UniversityField
+              v-if="'idKey' in field"
+              :label="field.label"
+              :school="personForm[field.key]"
+              @change="
+                (school, id) => {
+                  personForm[field.key] = school;
+                  personForm[field.idKey] = id;
+                }
+              "
+            />
             <Input
+              v-else
               :aria-label="field.label"
               :value="personForm[field.key] ?? undefined"
               @update:value="personForm[field.key] = $event"
             />
           </FormItem>
         </div>
+        <section class="form-item-full mb-3" aria-label="公司经历">
+          <div class="flex items-center justify-between">
+            <h3 class="font-medium">公司经历</h3>
+            <Button
+              type="text"
+              aria-label="新增公司"
+              title="新增公司"
+              :disabled="personSubmitLoading"
+              @click="companyRows.push(companyRow())"
+            >
+              <template #icon><PlusOutlined /></template>
+            </Button>
+          </div>
+          <div
+            v-for="(company, index) in companyRows"
+            :key="company.key"
+            class="person-form"
+          >
+            <FormItem
+              :html-for="`company-name-${company.key}`"
+              class="form-item-full"
+              label="公司名称"
+              required
+            >
+              <div class="flex items-center gap-2">
+                <Input
+                  v-model:value="company.name"
+                  :id="`company-name-${company.key}`"
+                  aria-label="公司名称"
+                  :disabled="personSubmitLoading"
+                />
+                <Button
+                  type="text"
+                  danger
+                  aria-label="移除公司"
+                  title="移除公司"
+                  :disabled="personSubmitLoading"
+                  @click="companyRows.splice(index, 1)"
+                >
+                  <template #icon><DeleteOutlined /></template>
+                </Button>
+              </div>
+            </FormItem>
+            <FormItem
+              :html-for="`company-start-${company.key}`"
+              label="开始日期"
+            >
+              <DatePicker
+                v-model:value="company.startDate"
+                :id="`company-start-${company.key}`"
+                value-format="YYYY-MM-DD"
+                class="w-full"
+                :disabled="personSubmitLoading"
+              />
+            </FormItem>
+            <FormItem :html-for="`company-end-${company.key}`" label="结束日期">
+              <DatePicker
+                v-model:value="company.endDate"
+                :id="`company-end-${company.key}`"
+                :open="openedCompanyEndPicker === company.key"
+                :placeholder="company.ongoing ? '至今' : '请选择日期'"
+                value-format="YYYY-MM-DD"
+                class="w-full"
+                :disabled="personSubmitLoading"
+                @change="company.ongoing = false"
+                @update:open="changeCompanyEndPicker(company.key, $event)"
+              >
+                <template #renderExtraFooter>
+                  <Button type="link" @click="setCompanyOpenEnd(company, true)">
+                    至今
+                  </Button>
+                  <Button
+                    v-if="company.ongoing || company.endDate"
+                    type="link"
+                    @click="setCompanyOpenEnd(company, false)"
+                  >
+                    清除
+                  </Button>
+                </template>
+              </DatePicker>
+            </FormItem>
+          </div>
+        </section>
         <FormItem class="form-item-full" label="备注">
           <Input.TextArea
             v-model:value="personForm.notes"
@@ -640,11 +977,12 @@ onMounted(fetchGraphData);
       v-model:open="relationshipFormVisible"
       :title="editingRelationshipId === null ? '添加关系' : '编辑关系'"
       :confirm-loading="relationshipSubmitLoading"
+      :ok-button-props="{ disabled: !canSaveRelationship }"
       centered
       width="400px"
       @ok="handleRelationshipSubmit"
     >
-      <Form layout="vertical">
+      <Form :disabled="relationshipSubmitLoading" layout="vertical">
         <FormItem label="关系类型" required>
           <Select
             v-model:value="relationshipForm.relationType"
@@ -660,22 +998,25 @@ onMounted(fetchGraphData);
             </SelectOption>
           </Select>
         </FormItem>
-        <FormItem label="对方人物" required>
+        <FormItem label="对方人物" html-for="relationship-target" required>
           <Select
-            v-model:value="relationshipForm.targetPersonId"
-            placeholder="选择人物"
-            :disabled="editingRelationshipId !== null"
-          >
-            <SelectOption
-              v-for="n in allNodes.filter(
-                (n) => n.id !== selectedPersonDetail?.id,
-              )"
-              :key="n.id"
-              :value="n.id"
-            >
-              {{ n.name }}
-            </SelectOption>
-          </Select>
+            v-if="editingRelationshipId === null"
+            id="relationship-target"
+            v-model:value="relationshipForm.targetPersonIds"
+            :options="relationshipTargetOptions"
+            mode="multiple"
+            max-tag-count="responsive"
+            option-filter-prop="label"
+            placeholder="搜索人物，可多选"
+            show-search
+          />
+          <Select
+            v-else
+            id="relationship-target"
+            :value="relationshipForm.targetPersonIds[0]"
+            :options="relationshipTargetOptions"
+            disabled
+          />
         </FormItem>
         <FormItem label="方向">
           <Select v-model:value="relationshipForm.direction">
