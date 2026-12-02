@@ -111,13 +111,13 @@ export function parseDoubanWorkbook(
     const rowNumber = index + 1;
     try {
       const doubanSubjectId = text(row[0]);
-      const title = text(row[1]);
+      const title = String(row[1] ?? '');
       const type = text(row[2]);
       const status = text(row[5]);
       const ratingText = text(row[7]);
       if (!/^\d+$/.test(doubanSubjectId))
         throw new Error('douban_subject_id 必须为数字');
-      if (!title) throw new Error('title 不能为空');
+      if (!title.trim()) throw new Error('title 不能为空');
       if (!book && !TYPES.has(type)) throw new Error('type 不在允许范围内');
       if (!isStatus(status) || (book && status === PROGRESS_STATUS.ON_HOLD))
         throw new Error('status 不在允许范围内');

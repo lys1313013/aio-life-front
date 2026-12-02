@@ -163,8 +163,8 @@ const submit = async () => {
       <p class="ant-upload-hint">
         {{
           books
-            ? '书名按豆瓣条目确定，缺失的标题会在后台查询。'
-            : '片名按豆瓣条目确定，缺失的标题和封面会在后台补齐。'
+            ? '书名以 Excel 中填写的内容为准。'
+            : '片名以 Excel 中填写的内容为准，缺失的封面会在后台补齐。'
         }}
       </p>
     </Upload.Dragger>

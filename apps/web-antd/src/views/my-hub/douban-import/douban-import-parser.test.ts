@@ -37,12 +37,12 @@ function workbookBuffer(movieRows: unknown[][]): ArrayBuffer {
 }
 
 describe('parseDoubanWorkbook', () => {
-  it('按固定列解析日期、评分并规范化豆瓣 URL', () => {
+  it('原样读取标题，解析日期和评分并规范化豆瓣 URL', () => {
     const parsed = parseDoubanWorkbook(
       workbookBuffer([
         [
           '1292052',
-          '肖申克的救赎',
+          '  肖申克的救赎  ',
           'movie',
           '弗兰克·德拉邦特',
           'http://movie.douban.com/subject/1292052/?from=mine',
@@ -64,6 +64,7 @@ describe('parseDoubanWorkbook', () => {
     expect(parsed.request.records[0]).toMatchObject({
       rowNumber: 2,
       doubanSubjectId: '1292052',
+      title: '  肖申克的救赎  ',
       markedDate: '2026-09-07',
       rating: 5,
       url: 'https://movie.douban.com/subject/1292052/',
