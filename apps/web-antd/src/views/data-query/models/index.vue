@@ -318,8 +318,8 @@ function fieldRow(record: { name: string }) {
                 <Tag>{{ selected.root }}</Tag
                 ><Tag>{{ selected.statsRoot }}</Tag>
               </dd>
-              <dt>日期范围字段</dt>
-              <dd>
+              <dt v-if="selected.rangeFields.length > 0">日期范围字段</dt>
+              <dd v-if="selected.rangeFields.length > 0">
                 <Tag v-for="name in selected.rangeFields" :key="name">
                   {{ name }}
                 </Tag>

@@ -6,10 +6,10 @@ import dayjs from 'dayjs';
 import { Kind, parse, print } from 'graphql';
 
 export function defaultFields(model: QueryDataset) {
-  const fields = new Set([
-    model.rangeFields[0]!,
-    ...['title'].filter((key) => model.fields[key]),
-  ]);
+  const fields = new Set<string>();
+  const rangeField = model.rangeFields[0];
+  if (rangeField) fields.add(rangeField);
+  if (model.fields.title) fields.add('title');
   const aggregate = Object.entries(model.fields).find(
     ([, field]) => field.aggregateFunctions.length > 0,
   );
@@ -24,16 +24,19 @@ export function defaultFields(model: QueryDataset) {
 
 export function initialDocument(model: QueryDataset) {
   let query = model.queryExample;
-  for (const field of defaultFields(model))
+  const fields = defaultFields(model);
+  for (const field of fields)
     query = toggleDocumentField(query, model, field, true);
-  query = toggleDocumentField(query, model, 'id', false);
+  if (fields.length > 0) query = toggleDocumentField(query, model, 'id', false);
   return {
     query: print(parse(query)),
     variables: JSON.stringify(
-      {
-        start: dayjs().startOf('month').format('YYYY-MM-DD'),
-        end: dayjs().add(1, 'month').startOf('month').format('YYYY-MM-DD'),
-      },
+      model.rangeFields.length > 0
+        ? {
+            start: dayjs().startOf('month').format('YYYY-MM-DD'),
+            end: dayjs().add(1, 'month').startOf('month').format('YYYY-MM-DD'),
+          }
+        : {},
       null,
       2,
     ),

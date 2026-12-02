@@ -37,6 +37,19 @@ describe('查询文档与精度安全展示', () => {
     expect(initial.query).toContain('_gte: $start');
     expect(queryVariables(initial.variables)).toHaveProperty('end');
   });
+  it('不需要日期范围的模型生成无日期变量的默认查询', () => {
+    const ranking = {
+      ...model,
+      root: 'watchedMovieTop250',
+      rangeFields: [],
+      relations: {},
+      fields: { id: model.fields.id!, title: model.fields.title! },
+      queryExample: 'query { watchedMovieTop250(where: {}) { id } }',
+    };
+    const initial = initialDocument(ranking);
+    expect(selectedDocumentFields(initial.query, ranking)).toEqual(['title']);
+    expect(queryVariables(initial.variables)).toEqual({});
+  });
   it('字段勾选保留根别名与输入参数；关联最后一项删除时移除关联', () => {
     const query = initialDocument(model).query.replace(
       'timeRecords(',

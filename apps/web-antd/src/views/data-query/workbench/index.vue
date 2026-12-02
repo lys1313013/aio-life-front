@@ -531,11 +531,18 @@ function showModel() {
           <FieldInfo :name="activeField" :field="focusedField" />
           <div v-if="model" class="context-range">
             <span class="text-muted-foreground">查询范围</span>
-            <p class="mt-2 font-mono text-sm">
+            <p
+              v-if="model.rangeFields.length > 0"
+              class="mt-2 font-mono text-sm"
+            >
               {{ model.rangeFields.join(' / ') }}
             </p>
+            <p v-else class="mt-2 text-sm">{{ model.rangeSemantics }}</p>
             <p class="mt-1 text-xs text-muted-foreground">
-              最长 {{ model.maxDateRangeDays }} 天 · 最多 {{ model.maxRows }} 条
+              <template v-if="model.rangeFields.length > 0">
+                最长 {{ model.maxDateRangeDays }} 天 ·
+              </template>
+              最多 {{ model.maxRows }} 条
             </p>
           </div>
         </aside>
