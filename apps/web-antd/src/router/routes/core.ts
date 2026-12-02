@@ -3,6 +3,7 @@ import type { RouteRecordRaw } from 'vue-router';
 import { LOGIN_PATH } from '@vben/constants';
 
 import { $t } from '#/locales';
+import { BROWSER_EXTENSION_PATH } from '#/utils/browser-extension-flow';
 
 const BasicLayout = () => import('#/layouts/basic.vue');
 const AuthPageLayout = () => import('#/layouts/auth.vue');
@@ -56,6 +57,13 @@ const coreRoutes: RouteRecordRaw[] = [
     },
     name: 'ProductIntro',
     path: '/intro',
+  },
+  {
+    name: 'BrowserExtensionAuthorize',
+    path: BROWSER_EXTENSION_PATH,
+    component: () =>
+      import('#/views/_core/authentication/browser-extension.vue'),
+    meta: { title: '连接浏览器助手' },
   },
   {
     component: AuthPageLayout,

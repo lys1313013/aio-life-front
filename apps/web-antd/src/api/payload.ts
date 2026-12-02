@@ -153,6 +153,19 @@ export interface BodyProfileSaveReq {
   shoeSize?: null | string;
 }
 
+export interface BrowserExtensionAuthorizeReq {
+  codeChallenge: string;
+}
+
+export interface BrowserExtensionExchangeReq {
+  code: string;
+  codeVerifier: string;
+}
+
+export interface BrowserExtensionRefreshReq {
+  refreshToken: string;
+}
+
 export interface CbtiPersonalitySaveReq {
   code?: null | string;
   name?: null | string;
@@ -1343,6 +1356,9 @@ export interface ApiRequests {
   BankCardReq: BankCardReq;
   BankCardTagReq: BankCardTagReq;
   BodyProfileSaveReq: BodyProfileSaveReq;
+  BrowserExtensionAuthorizeReq: BrowserExtensionAuthorizeReq;
+  BrowserExtensionExchangeReq: BrowserExtensionExchangeReq;
+  BrowserExtensionRefreshReq: BrowserExtensionRefreshReq;
   CbtiPersonalitySaveReq: CbtiPersonalitySaveReq;
   CbtiTestReq: CbtiTestReq;
   ChangePasswordReq: ChangePasswordReq;
@@ -1619,6 +1635,16 @@ const fields: Record<string, Record<string, null | string>> = {
     topSize: null,
     trousersSize: null,
     shoeSize: null,
+  },
+  BrowserExtensionAuthorizeReq: {
+    codeChallenge: null,
+  },
+  BrowserExtensionExchangeReq: {
+    code: null,
+    codeVerifier: null,
+  },
+  BrowserExtensionRefreshReq: {
+    refreshToken: null,
   },
   CbtiPersonalitySaveReq: {
     code: null,
@@ -3678,6 +3704,30 @@ const requestModels: Array<{
   { method: 'POST', path: '/auth/register', model: 'RegisterReq', list: false },
   {
     method: 'POST',
+    path: '/auth/browser-extension/authorize',
+    model: 'BrowserExtensionAuthorizeReq',
+    list: false,
+  },
+  {
+    method: 'POST',
+    path: '/auth/browser-extension/exchange',
+    model: 'BrowserExtensionExchangeReq',
+    list: false,
+  },
+  {
+    method: 'POST',
+    path: '/auth/browser-extension/refresh',
+    model: 'BrowserExtensionRefreshReq',
+    list: false,
+  },
+  {
+    method: 'POST',
+    path: '/auth/browser-extension/revoke',
+    model: 'BrowserExtensionRefreshReq',
+    list: false,
+  },
+  {
+    method: 'POST',
     path: '/message/admin/send',
     model: 'MessageCreateReq',
     list: false,
@@ -4171,6 +4221,14 @@ export interface BodyProfileVO {
   topSize: null | string;
   trousersSize: null | string;
   shoeSize: null | string;
+}
+
+export interface BrowserExtensionSessionVO {
+  userId: null | string;
+  displayName: null | string;
+  accessToken: null | string;
+  refreshToken: null | string;
+  expiresIn: number;
 }
 
 export interface CategoryVO {

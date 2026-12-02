@@ -16,6 +16,7 @@ import { getUserInfoApi } from '#/api/core/user';
 import { exchangeWechatWebLogin } from '#/api/core/wechat-web';
 import { $t } from '#/locales';
 import { router } from '#/router';
+import { takeBrowserExtensionLogin } from '#/utils/browser-extension-flow';
 import { clearImageCache } from '#/utils/file';
 
 export const useAuthStore = defineStore('auth', () => {
@@ -81,7 +82,11 @@ export const useAuthStore = defineStore('auth', () => {
       userStore.setUserInfo(userInfo);
       accessStore.setAccessCodes(accessCodes);
 
-      if (accessStore.loginExpired) {
+      const browserExtensionPath = takeBrowserExtensionLogin();
+      if (browserExtensionPath) {
+        accessStore.setLoginExpired(false);
+        await router.replace(browserExtensionPath);
+      } else if (accessStore.loginExpired) {
         accessStore.setLoginExpired(false);
       } else {
         onSuccess
