@@ -2,7 +2,15 @@
 import type { ProgressStatus } from '#/api/core/progress-status';
 import type { RankingOption } from '#/api/rankings';
 
-import { computed, nextTick, onMounted, reactive, ref, shallowRef } from 'vue';
+import {
+  computed,
+  defineAsyncComponent,
+  nextTick,
+  reactive,
+  ref,
+  shallowRef,
+  watch,
+} from 'vue';
 
 import { usePreferences } from '@vben/preferences';
 
@@ -25,12 +33,19 @@ import { ReadRecordApi } from '#/api/readRecord';
 import { AppModal as Modal } from '#/components/app-modal';
 import GlobalFloatBtn from '#/components/global-float-btn/index.vue';
 
-import { loadStatusFilter, saveStatusFilter } from '../status-filter-storage';
 import ImportModal from '../douban-import/import-modal.vue';
+import { useTop250Route } from '../ranking/use-top250-route';
+import { loadStatusFilter, saveStatusFilter } from '../status-filter-storage';
 import FormDrawerDemo from './form-drawer.vue';
 import ShelfGrid from './shelf-grid.vue';
 
 defineOptions({ name: 'ReadRecord' });
+
+const Top250Ranking = defineAsyncComponent(
+  () => import('../ranking/index.vue'),
+);
+const { closeRanking, rankingListId, rankingWorkId, showRecords } =
+  useTop250Route();
 
 type PageResult = Awaited<ReturnType<typeof ReadRecordApi.pageList>>;
 
@@ -249,7 +264,7 @@ function tableReload(status?: ProgressStatus) {
   }
 }
 
-onMounted(async () => {
+async function loadRecords() {
   handleSearch();
   try {
     rankingOptions.value = await fetchRankings('book');
@@ -258,16 +273,38 @@ onMounted(async () => {
   } finally {
     rankingsLoading.value = false;
   }
-});
+}
+
+watch(
+  showRecords,
+  (visible) => {
+    if (visible) void loadRecords();
+  },
+  { immediate: true },
+);
 </script>
 
 <template>
   <div
     ref="pageRef"
-    class="shelf-page flex min-h-0 flex-col pt-4 [--shelf-page-gutter:1rem] md:pt-8 md:[--shelf-page-gutter:2rem]"
-    :style="pageStyle"
+    :class="
+      rankingListId
+        ? 'h-full'
+        : 'shelf-page flex min-h-0 flex-col pt-4 [--shelf-page-gutter:1rem] md:pt-8 md:[--shelf-page-gutter:2rem]'
+    "
+    :style="rankingListId ? undefined : pageStyle"
   >
+    <Top250Ranking
+      v-if="rankingListId"
+      :key="rankingListId"
+      :list-id="rankingListId"
+      :work-id="rankingWorkId"
+      media="book"
+      @back="closeRanking"
+    />
     <div
+      v-if="showRecords"
+      v-show="!rankingListId"
       class="shelf-filters shelf-frame mb-5 flex shrink-0 flex-wrap items-center gap-3"
     >
       <Input
@@ -329,12 +366,18 @@ onMounted(async () => {
         </Select.Option>
       </Select>
       <Button type="primary" @click="handleSearch">搜索</Button>
-      <Button aria-label="导入豆瓣阅读记录" title="导入豆瓣阅读记录" @click="importVisible = true">
+      <Button
+        aria-label="导入豆瓣阅读记录"
+        title="导入豆瓣阅读记录"
+        @click="importVisible = true"
+      >
         <template #icon><UploadOutlined /></template>
       </Button>
     </div>
 
     <div
+      v-if="showRecords"
+      v-show="!rankingListId"
       ref="shelfRef"
       class="shelf-scroll min-h-0 flex-1 overflow-y-auto"
       :style="{
@@ -485,12 +528,25 @@ onMounted(async () => {
       </div>
     </div>
 
-    <Modal v-model:open="importVisible" title="导入豆瓣阅读记录" :submit-on-enter="false"
-      :width="isMobile ? 'calc(100vw - 32px)' : 820" :footer="null" :destroy-on-close="true" centered>
-      <ImportModal kind="read" @close="importVisible = false" @imported="tableReload()" />
-    </Modal>
-    <GlobalFloatBtn @click="openFormModal()" />
     <Modal
+      v-if="!rankingListId"
+      v-model:open="importVisible"
+      title="导入豆瓣阅读记录"
+      :submit-on-enter="false"
+      :width="isMobile ? 'calc(100vw - 32px)' : 820"
+      :footer="null"
+      :destroy-on-close="true"
+      centered
+    >
+      <ImportModal
+        kind="read"
+        @close="importVisible = false"
+        @imported="tableReload()"
+      />
+    </Modal>
+    <GlobalFloatBtn v-if="!rankingListId" @click="openFormModal()" />
+    <Modal
+      v-if="!rankingListId"
       v-model:open="modalVisible"
       :width="isMobile ? 'calc(100vw - 32px)' : 560"
       :footer="null"

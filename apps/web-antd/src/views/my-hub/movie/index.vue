@@ -1,7 +1,15 @@
 <script lang="ts" setup>
 import type { ProgressStatus } from '#/api/core/progress-status';
+import type { RankingOption } from '#/api/rankings';
 
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import {
+  computed,
+  defineAsyncComponent,
+  nextTick,
+  onBeforeUnmount,
+  ref,
+  watch,
+} from 'vue';
 
 import { usePreferences } from '@vben/preferences';
 
@@ -15,17 +23,24 @@ import { Button, Empty, Input, Select, Spin } from 'ant-design-vue';
 
 import { PROGRESS_STATUS } from '#/api/core/progress-status';
 import { MovieApi } from '#/api/movie';
+import { fetchRankings } from '#/api/rankings';
 import { AppModal as Modal } from '#/components/app-modal';
-import { fetchRankings, type RankingOption } from '#/api/rankings';
-import RankingBadges from '#/components/RankingBadges.vue';
-import AuthImage from '#/components/AuthImage.vue';
 import GlobalFloatBtn from '#/components/global-float-btn/index.vue';
+import RankingBadges from '#/components/RankingBadges.vue';
 
+import ImportModal from '../douban-import/import-modal.vue';
+import { useTop250Route } from '../ranking/use-top250-route';
 import { loadStatusFilter, saveStatusFilter } from '../status-filter-storage';
 import FormDrawerDemo from './form-drawer.vue';
-import ImportModal from '../douban-import/import-modal.vue';
+import MoviePoster from './movie-poster.vue';
 
 defineOptions({ name: 'Movie' });
+
+const Top250Ranking = defineAsyncComponent(
+  () => import('../ranking/index.vue'),
+);
+const { closeRanking, rankingListId, rankingWorkId, showRecords } =
+  useTop250Route();
 
 const { isMobile } = usePreferences();
 const STATUS_FILTER_STORAGE_KEY = 'aio-life:movie:status-filter';
@@ -141,16 +156,31 @@ const handleScroll = (e: Event) => {
   }
 };
 
-onMounted(async () => {
+async function loadRecords() {
   await nextTick();
   queryForm.value.pageSize = calculatePageSize();
   loadData();
-  void fetchRankings('movie').then((options) => { rankingOptions.value = options; }).catch(() => { /* 请求客户端已提示 */ });
-});
+  void fetchRankings('movie')
+    .then((options) => {
+      rankingOptions.value = options;
+    })
+    .catch(() => {
+      /* 请求客户端已提示 */
+    });
+}
+
+watch(
+  showRecords,
+  (visible) => {
+    if (visible) void loadRecords();
+  },
+  { immediate: true },
+);
 
 useResizeObserver(gridScrollRef, () => {
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(() => {
+    if (rankingListId.value) return;
     const nextPageSize = calculatePageSize();
     if (nextPageSize !== queryForm.value.pageSize) {
       queryForm.value.pageSize = nextPageSize;
@@ -190,10 +220,26 @@ const tableReload = () => {
 <template>
   <div
     ref="pageRef"
-    class="min-h-0 p-4 transition-colors duration-300 md:p-8"
-    :style="pageStyle"
+    :class="
+      rankingListId
+        ? 'h-full'
+        : 'min-h-0 p-4 transition-colors duration-300 md:p-8'
+    "
+    :style="rankingListId ? undefined : pageStyle"
   >
-    <div class="mx-auto flex h-full min-h-0 max-w-7xl flex-col">
+    <Top250Ranking
+      v-if="rankingListId"
+      :key="rankingListId"
+      :list-id="rankingListId"
+      :work-id="rankingWorkId"
+      media="movie"
+      @back="closeRanking"
+    />
+    <div
+      v-if="showRecords"
+      v-show="!rankingListId"
+      class="mx-auto flex h-full min-h-0 max-w-7xl flex-col"
+    >
       <!-- 搜索过滤 -->
       <div class="mb-6 flex shrink-0 flex-wrap items-center gap-3">
         <Input
@@ -239,8 +285,20 @@ const tableReload = () => {
           </Select.Option>
           <Select.Option :value="PROGRESS_STATUS.ON_HOLD">搁置</Select.Option>
         </Select>
-        <Select v-model:value="queryForm.rankingListId" placeholder="榜单" allow-clear class="w-32" @change="handleSearch">
-          <Select.Option v-for="list in rankingOptions" :key="list.id" :value="list.id">{{ list.name }}</Select.Option>
+        <Select
+          v-model:value="queryForm.rankingListId"
+          placeholder="榜单"
+          allow-clear
+          class="w-32"
+          @change="handleSearch"
+        >
+          <Select.Option
+            v-for="list in rankingOptions"
+            :key="list.id"
+            :value="list.id"
+          >
+            {{ list.name }}
+          </Select.Option>
         </Select>
         <Button type="primary" @click="handleSearch">搜索</Button>
         <Button @click="importVisible = true">
@@ -290,31 +348,18 @@ const tableReload = () => {
             >
               <!-- 封面图部分 -->
               <div
-                class="relative aspect-[3/4] w-full overflow-hidden rounded border border-gray-100 shadow-sm transition-shadow duration-300 hover:shadow-md dark:border-gray-800"
+                class="relative aspect-[3/4] w-full overflow-hidden rounded shadow-sm transition-shadow duration-300 hover:shadow-md"
               >
-                <AuthImage
-                  v-if="item.fileId || item.coverImgUrl"
-                  :file-id="item.fileId || item.coverImgUrl"
-                  class="h-full w-full object-cover"
+                <MoviePoster
+                  :file-id="item.fileId"
+                  :cover-url="item.coverImgUrl"
+                  :title="item.title"
                 />
-                <div
-                  v-else
-                  class="flex h-full w-full flex-col items-center justify-center bg-gray-50 p-4 text-center dark:bg-gray-800"
-                >
-                  <span
-                    class="mb-2 text-2xl text-gray-300 drop-shadow-sm dark:text-gray-600"
-                    >🎬</span
-                  >
-                  <span
-                    class="line-clamp-2 px-1 text-[10px] font-medium leading-tight text-gray-400 dark:text-gray-500"
-                    >{{ item.title }}</span
-                  >
-                </div>
 
                 <!-- 状态角标 (右上方) -->
                 <div
                   v-if="item.status !== undefined && item.status !== null"
-                  class="absolute right-0 top-0 z-10 rounded-bl rounded-tr-md px-1.5 py-0.5 text-[9px] font-medium text-white shadow-sm"
+                  class="absolute right-0 top-0 z-10 rounded-bl px-1.5 py-0.5 text-[9px] font-medium text-white shadow-sm"
                   :class="[
                     item.status === PROGRESS_STATUS.NOT_STARTED
                       ? 'bg-gray-400'
@@ -334,17 +379,21 @@ const tableReload = () => {
                 </div>
               </div>
 
-              <RankingBadges :rankings="item.rankings" />
+              <RankingBadges
+                media="movie"
+                :rankings="item.rankings"
+                :work-id="item.creativeWorkId"
+              />
 
               <!-- 日期信息 -->
-              <div v-if="item.finishDate" class="mt-2 w-full px-1 text-center">
-                <div
-                  class="truncate text-[11px] text-gray-400"
-                  :title="item.finishDate"
-                >
-                  {{ item.finishDate }}
-                </div>
-              </div>
+              <time
+                v-if="item.finishDate"
+                class="mt-2 w-full truncate px-1 text-center text-[11px] text-gray-400"
+                :datetime="item.finishDate"
+                :title="item.finishDate"
+              >
+                {{ item.finishDate }}
+              </time>
             </div>
           </div>
         </Spin>
@@ -360,10 +409,11 @@ const tableReload = () => {
     </div>
 
     <!-- 悬浮新增按钮 -->
-    <GlobalFloatBtn @click="openFormModal()" />
+    <GlobalFloatBtn v-if="!rankingListId" @click="openFormModal()" />
 
     <!-- 表单模态框 -->
     <Modal
+      v-if="!rankingListId"
       v-model:open="modalVisible"
       :width="isMobile ? 'calc(100vw - 32px)' : 560"
       :footer="null"
@@ -379,6 +429,7 @@ const tableReload = () => {
     </Modal>
 
     <Modal
+      v-if="!rankingListId"
       v-model:open="importVisible"
       :submit-on-enter="false"
       title="导入豆瓣观影记录"

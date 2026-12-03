@@ -22,47 +22,58 @@ defineEmits<{ edit: [record: ReadRecordApi.ReadRecordVO] }>();
     <div v-for="index in placeholderCount" :key="index" aria-hidden="true">
       <div
         class="aspect-[3/4] rounded bg-muted-foreground/15"
-        :class="{ 'animate-pulse motion-reduce:animate-none': loading }"
+        :class="{ 'image-loading-shimmer': loading }"
       ></div>
     </div>
-    <button
+    <div
       v-for="item in records"
       :key="item.id"
-      type="button"
-      :aria-label="`编辑《${item.title}》`"
-      class="flex min-w-0 flex-col items-start text-start"
-      @click="$emit('edit', item)"
+      class="flex min-w-0 flex-col items-center"
     >
-      <div
-        class="aspect-[3/4] w-full overflow-hidden rounded bg-muted shadow-sm transition-shadow hover:shadow-md"
+      <button
+        type="button"
+        :aria-label="`编辑《${item.title}》`"
+        class="flex w-full flex-col items-center"
+        @click="$emit('edit', item)"
       >
-        <AuthImage
-          v-if="item.fileId || item.coverImgUrl"
-          :file-id="item.fileId || item.coverImgUrl"
-          alt=""
-          class="h-full w-full object-cover"
-        />
         <div
-          v-else
-          class="flex h-full flex-col items-center justify-center gap-1 px-1 text-center text-muted-foreground"
+          class="aspect-[3/4] w-full overflow-hidden rounded bg-muted shadow-sm transition-shadow hover:shadow-md"
         >
-          <span aria-hidden="true" class="text-2xl">📖</span>
-          <span class="line-clamp-3 text-xs">{{ item.title }}</span>
+          <AuthImage
+            :file-id="item.fileId"
+            :fallback-file-id="item.coverImgUrl"
+            alt=""
+            class="h-full w-full object-cover"
+          >
+            <template #fallback>
+              <div
+                class="flex h-full flex-col items-center justify-center gap-1 px-1 text-center text-muted-foreground"
+              >
+                <span aria-hidden="true" class="text-2xl">📖</span>
+                <span class="line-clamp-3 text-xs">{{ item.title }}</span>
+              </div>
+            </template>
+          </AuthImage>
         </div>
-      </div>
-      <time
-        v-if="item.finishDate"
-        :datetime="item.finishDate"
-        class="mt-1 self-center text-[11px] tabular-nums leading-4 text-muted-foreground"
-      >
-        {{ item.finishDate }}
-      </time>
+        <time
+          v-if="item.finishDate"
+          :datetime="item.finishDate"
+          class="mt-1 self-center text-[11px] tabular-nums leading-4 text-muted-foreground"
+        >
+          {{ item.finishDate }}
+        </time>
+      </button>
       <div
         v-if="(item.rankings?.length ?? 0) > 0"
         class="flex w-full flex-col items-center"
       >
-        <RankingBadges :rankings="item.rankings" wrap-name />
+        <RankingBadges
+          media="book"
+          :rankings="item.rankings"
+          :work-id="item.creativeWorkId"
+          wrap-name
+        />
       </div>
-    </button>
+    </div>
   </div>
 </template>
