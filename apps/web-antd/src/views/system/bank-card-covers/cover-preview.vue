@@ -1,11 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 
-import {
-  LoadingOutlined,
-  PictureOutlined,
-  ReloadOutlined,
-} from '@ant-design/icons-vue';
+import { PictureOutlined, ReloadOutlined } from '@ant-design/icons-vue';
 
 import { useAuthImageUrl } from '#/composables/useAuthImageUrl';
 import { clearImageCache } from '#/utils/file';
@@ -30,10 +26,12 @@ function retryImage() {
 </script>
 
 <template>
-  <div class="cover-preview" :aria-busy="loading">
-    <span v-if="loading" role="status" aria-label="加载卡面">
-      <LoadingOutlined spin />
-    </span>
+  <div
+    class="cover-preview"
+    :class="{ 'image-loading-shimmer': loading }"
+    :aria-busy="loading"
+  >
+    <span v-if="loading" role="status" aria-label="加载卡面"></span>
     <button
       v-else-if="error"
       type="button"
@@ -56,7 +54,7 @@ function retryImage() {
   overflow: hidden;
   place-items: center;
   border-radius: 12px;
-  background: hsl(var(--muted) / 50%);
+  background-color: hsl(var(--muted) / 50%);
   color: hsl(var(--muted-foreground));
   font-size: 24px;
 }

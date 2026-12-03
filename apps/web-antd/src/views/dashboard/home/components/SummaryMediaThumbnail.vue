@@ -209,7 +209,7 @@ onUnmounted(() => {
       <div
         v-else
         class="absolute inset-0 flex items-center justify-center text-muted-foreground"
-        :class="{ 'animate-pulse': loading }"
+        :class="{ 'image-loading-shimmer': loading }"
       >
         <DesktopOutlined v-if="!error && !imageFailed" />
         <button

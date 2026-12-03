@@ -14,6 +14,7 @@ import { $t, setupI18n } from '#/locales';
 import { initComponentAdapter } from './adapter/component';
 import { initSetupVbenForm } from './adapter/form';
 import App from './app.vue';
+import './assets/image-loading.css';
 import { router } from './router';
 
 async function bootstrap(namespace: string) {

@@ -1,0 +1,28 @@
+@media (prefers-reduced-motion: no-preference) {
+  .image-loading-shimmer {
+    --image-loading-highlight: rgb(255 255 255 / 55%);
+
+    background-image: linear-gradient(
+      90deg,
+      transparent 33%,
+      var(--image-loading-highlight) 50%,
+      transparent 67%
+    );
+    background-size: 300% 100%;
+    animation: image-loading-sweep 1.4s linear infinite;
+  }
+
+  .dark .image-loading-shimmer {
+    --image-loading-highlight: rgb(255 255 255 / 12%);
+  }
+}
+
+@keyframes image-loading-sweep {
+  from {
+    background-position: 100% 0;
+  }
+
+  to {
+    background-position: 0 0;
+  }
+}

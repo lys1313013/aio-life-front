@@ -361,11 +361,9 @@ export default {
                 (!(item.fileId in authImageUrls) ||
                   authImageUrls[item.fileId] === null)
               "
-              class="image-skeleton"
+              class="image-loading-shimmer absolute inset-0 bg-secondary"
               aria-label="loading"
-            >
-              <div class="shimmer"></div>
-            </div>
+            ></div>
             <img
               v-else-if="item.fileId && authImageUrls[item.fileId]"
               :src="authImageUrls[item.fileId]"
@@ -508,50 +506,6 @@ export default {
 
   to {
     opacity: 1;
-  }
-}
-
-.image-skeleton {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background-color: hsl(var(--secondary, 210 10% 96%));
-  overflow: hidden;
-}
-
-.image-skeleton .shimmer {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgb(255 255 255 / 45%) 50%,
-    transparent 100%
-  );
-  animation: shimmer-move 1.4s infinite;
-}
-
-.dark .image-skeleton .shimmer {
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgb(255 255 255 / 8%) 50%,
-    transparent 100%
-  );
-}
-
-@keyframes shimmer-move {
-  0% {
-    transform: translateX(-100%);
-  }
-
-  100% {
-    transform: translateX(100%);
   }
 }
 

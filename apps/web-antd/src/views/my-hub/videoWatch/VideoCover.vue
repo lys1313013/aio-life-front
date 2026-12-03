@@ -69,7 +69,7 @@ onUnmounted(() => {
     <div
       v-if="!source || loading || failed"
       class="absolute inset-0 flex items-center justify-center"
-      :class="{ 'animate-pulse': loading || state === 'PENDING' }"
+      :class="{ 'image-loading-shimmer': loading || state === 'PENDING' }"
     >
       <VideoCameraOutlined class="text-3xl text-muted-foreground opacity-20" />
     </div>

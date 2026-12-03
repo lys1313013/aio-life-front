@@ -5,6 +5,7 @@ import { fetchAuthImageUrl } from '#/utils/file';
 export function useAuthImageUrl(
   source: () => null | string | undefined,
   publicSource?: () => null | string | undefined,
+  fallbackSource?: () => null | string | undefined,
 ) {
   const blobUrl = ref('');
   const loading = ref(false);
@@ -18,6 +19,7 @@ export function useAuthImageUrl(
 
     const id = source();
     const publicUrl = publicSource?.();
+    const fallbackId = fallbackSource?.();
     blobUrl.value = '';
     error.value = false;
     if (publicUrl) {
@@ -43,7 +45,7 @@ export function useAuthImageUrl(
       });
       return;
     }
-    if (!id) {
+    if (!id && !fallbackId) {
       blobUrl.value = '';
       loading.value = false;
       error.value = false;
@@ -54,7 +56,7 @@ export function useAuthImageUrl(
     error.value = false;
 
     try {
-      const url = await fetchAuthImageUrl(id);
+      const url = await fetchAuthImageUrl(id, fallbackId);
       if (!cancelled) {
         blobUrl.value = url;
         loading.value = false;

@@ -336,6 +336,7 @@ defineExpose({ reload: () => load(true) });
     :class="{
       'media-list-card': media && !readingShelves,
       'membership-card': membership,
+      'reading-list-card': readingShelves,
     }"
     :style="{ maxHeight: `${BUSINESS_CARD_MAX_HEIGHT}px` }"
     :aria-label="title"
@@ -362,7 +363,7 @@ defineExpose({ reload: () => load(true) });
       <div v-if="!locked" class="flex items-center">
         <CardRefreshIndicator
           v-if="loading && items.length > 0 && !loadingMore"
-          class="mr-1"
+          :class="readingShelves ? 'absolute right-full mr-1' : 'mr-1'"
         />
         <button
           type="button"
@@ -388,17 +389,21 @@ defineExpose({ reload: () => load(true) });
       ref="scrollRef"
       class="business-card-scroll relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2.5 sm:px-3"
       :style="
-        items.length === 0
+        !readingShelves && items.length === 0
           ? {
               minHeight: membership
                 ? 'calc(4 * var(--membership-row-height) + var(--business-card-bottom-padding))'
-                : media && !readingShelves
+                : media
                   ? 'calc(var(--media-row-height) + var(--business-card-bottom-padding))'
-                  : `calc(${readingShelves ? 99 : (skeletonRowHeight || 64) * (skeletonCount || 1)}px + var(--business-card-bottom-padding))`,
+                  : `calc(${(skeletonRowHeight || 64) * (skeletonCount || 1)}px + var(--business-card-bottom-padding))`,
             }
           : {}
       "
-      :class="{ 'pt-1': media }"
+      :class="{
+        'pt-1': media && !readingShelves,
+        'reading-card-scroll': readingShelves,
+        'reading-card-placeholder': readingShelves && items.length === 0,
+      }"
       @scroll="onScroll"
     >
       <ReadingShelves
@@ -619,6 +624,7 @@ defineExpose({ reload: () => load(true) });
         :class="{
           'absolute inset-x-0 top-0 bg-card/95':
             items.length > 0 && errorPage === 1,
+          'reading-card-retry': readingShelves && items.length === 0,
         }"
         :aria-label="`${title}加载失败，重试`"
         @click="load()"
@@ -634,11 +640,13 @@ defineExpose({ reload: () => load(true) });
   user-select: none;
   -webkit-touch-callout: none;
 }
+
 .goal-order-chosen {
   background: hsl(var(--accent));
   box-shadow: 0 4px 14px rgb(0 0 0 / 10%);
   cursor: grabbing;
 }
+
 .business-list-card {
   --business-card-bottom-padding: 10px;
 
@@ -647,6 +655,32 @@ defineExpose({ reload: () => load(true) });
 
 .business-card-scroll {
   padding-bottom: var(--business-card-bottom-padding);
+}
+
+.reading-list-card {
+  --shelf-cover-height: 99px;
+  --shelf-top-padding: 8px;
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  .reading-list-card {
+    --shelf-cover-height: 84px;
+  }
+}
+
+.reading-card-scroll {
+  padding-top: var(--shelf-top-padding);
+}
+
+.reading-card-placeholder {
+  min-height: calc(
+    var(--shelf-cover-height) + var(--shelf-top-padding) +
+      var(--business-card-bottom-padding)
+  );
+}
+
+.reading-card-retry {
+  min-height: var(--shelf-cover-height);
 }
 
 @media (min-width: 640px) {
@@ -668,6 +702,7 @@ defineExpose({ reload: () => load(true) });
 
 .membership-card {
   --membership-card-height: 280px;
+
   /* 标题 44px、边框 2px，剩余高度均分给四条会员和底部留白。 */
   --membership-row-height: calc(
     (
@@ -703,6 +738,7 @@ defineExpose({ reload: () => load(true) });
 @media (min-width: 768px) {
   .media-list-card {
     --media-card-height: 250px;
+
     /* 标题 44px、边框 2px、顶部 4px，剩余高度分配给三行和底部内边距。 */
     --media-row-height: calc(
       (var(--media-card-height) - 50px - var(--business-card-bottom-padding)) /
@@ -742,9 +778,11 @@ defineExpose({ reload: () => load(true) });
   height: 44px;
   color: hsl(var(--muted-foreground));
 }
+
 .card-icon:hover {
   color: hsl(var(--primary));
 }
+
 .card-icon:disabled {
   cursor: wait;
   opacity: 0.5;

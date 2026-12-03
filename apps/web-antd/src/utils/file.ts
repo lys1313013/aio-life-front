@@ -1,9 +1,15 @@
 import { useAccessStore } from '@vben/stores';
 
+export function isSharedWorkCoverPath(path: string) {
+  return /^\/creative-works\/\d+\/(?:ranking-)?cover$/.test(path);
+}
+
 export const getFilePreviewUrl = (fileId?: null | string) => {
   if (!fileId) return '';
   const baseUrl = import.meta.env.VITE_GLOB_API_URL || '';
-  if (/^\/creative-works\/\d+\/cover$/.test(fileId)) return baseUrl + fileId;
+  if (isSharedWorkCoverPath(fileId)) {
+    return baseUrl + fileId;
+  }
   return `${baseUrl}/file/preview/${encodeURIComponent(fileId)}`;
 };
 
@@ -32,9 +38,33 @@ function cacheImage(key: string, blobUrl: string) {
   }
 }
 
+class FilePreviewError extends Error {
+  constructor(readonly status: number) {
+    super(`Failed to load image: ${status}`);
+  }
+}
+
 export async function fetchAuthImageUrl(
   fileId?: null | string,
+  fallbackFileId?: null | string,
 ): Promise<string> {
+  try {
+    return await loadAuthImageUrl(fileId || fallbackFileId);
+  } catch (error) {
+    if (
+      fileId &&
+      fallbackFileId &&
+      fileId !== fallbackFileId &&
+      error instanceof FilePreviewError &&
+      error.status === 404
+    ) {
+      return loadAuthImageUrl(fallbackFileId);
+    }
+    throw error;
+  }
+}
+
+async function loadAuthImageUrl(fileId?: null | string): Promise<string> {
   if (!fileId) return '';
   const key = fileId;
   const cached = getCachedImage(key);
@@ -55,7 +85,7 @@ export async function fetchAuthImageUrl(
     });
 
     if (!response.ok) {
-      throw new Error(`Failed to load image: ${response.status}`);
+      throw new FilePreviewError(response.status);
     }
 
     const blobUrl = URL.createObjectURL(await response.blob());

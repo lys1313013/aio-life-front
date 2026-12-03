@@ -66,7 +66,7 @@ it('临时上传和私人图片继续鉴权加载', async () => {
   vi.mocked(fetchAuthImageUrl).mockResolvedValue('blob:private');
   const result = render();
   await flushPromises();
-  expect(fetchAuthImageUrl).toHaveBeenCalledWith('private');
+  expect(fetchAuthImageUrl).toHaveBeenCalledWith('private', undefined);
   expect(result.blobUrl.value).toBe('blob:private');
   expect(images).toHaveLength(0);
 });

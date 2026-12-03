@@ -27,11 +27,9 @@ const { blobUrl: coverImage, loading: imageLoading } = useAuthImageUrl(
         <Image v-if="coverImage" :src="coverImage" :preview="false" />
         <div
           v-else-if="imageLoading"
-          class="image-skeleton"
+          class="image-loading-shimmer h-full w-full bg-secondary"
           aria-label="loading"
-        >
-          <div class="shimmer"></div>
-        </div>
+        ></div>
         <div v-else class="no-image">
           <span>无图片</span>
         </div>
@@ -104,44 +102,6 @@ const { blobUrl: coverImage, loading: imageLoading } = useAuthImageUrl(
 
   to {
     opacity: 1;
-  }
-}
-
-.image-skeleton {
-  width: 100%;
-  height: 100%;
-  background-color: hsl(var(--secondary, 210 10% 96%));
-  overflow: hidden;
-}
-
-.image-skeleton .shimmer {
-  width: 100%;
-  height: 100%;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgb(255 255 255 / 45%) 50%,
-    transparent 100%
-  );
-  animation: shimmer-move 1.4s infinite;
-}
-
-.dark .image-skeleton .shimmer {
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgb(255 255 255 / 8%) 50%,
-    transparent 100%
-  );
-}
-
-@keyframes shimmer-move {
-  0% {
-    transform: translateX(-100%);
-  }
-
-  100% {
-    transform: translateX(100%);
   }
 }
 

@@ -322,7 +322,12 @@ describe('阅读双排书架', () => {
       },
     });
     await flushPromises();
-    let shelf = wrapper.get('[aria-label="在读书籍"]');
+    let shelf = wrapper.get('.reading-shelf');
+    expect(
+      wrapper.findAll('[role="status"][aria-label="加载中"]'),
+    ).toHaveLength(1);
+    expect(shelf.attributes('tabindex')).toBeUndefined();
+    expect(wrapper.find('[aria-label="在读书籍"]').exists()).toBe(false);
     expect(wrapper.find('[aria-label="想读书籍"]').exists()).toBe(false);
     Object.defineProperties(shelf.element, {
       scrollWidth: { configurable: true, value: 600 },
