@@ -6,8 +6,7 @@ import { requestClient } from '#/api/request';
 export interface ExportDataset {
   key: string;
   title: string;
-  state: 'AVAILABLE' | 'LOCKED' | 'UNAVAILABLE';
-  lockedMenu: null | string;
+  state: 'AVAILABLE' | 'UNAVAILABLE';
 }
 export interface ExportCatalog {
   artifactHours: number;

@@ -6,7 +6,6 @@ import { ref } from 'vue';
 import {
   DeleteOutlined,
   DownloadOutlined,
-  LockOutlined,
   ReloadOutlined,
   StopOutlined,
 } from '@ant-design/icons-vue';
@@ -26,7 +25,6 @@ import {
 import { AppModal } from '#/components/app-modal';
 import MaskedPasswordInput from '#/components/MaskedPasswordInput.vue';
 import NumericPasswordPad from '#/components/NumericPasswordPad.vue';
-import { useSecondaryLockStore } from '#/store/secondary-lock';
 
 import { useDataExport } from './use-data-export';
 
@@ -43,7 +41,6 @@ const {
   total,
   canCreate,
 } = state;
-const locks = useSecondaryLockStore();
 const open = ref(false);
 const password = ref('');
 const target = ref<ExportJob>();
@@ -140,15 +137,6 @@ function ready(job: ExportJob) {
             >
               {{ item.title }}
             </Checkbox>
-            <Button
-              v-if="item.state === 'LOCKED'"
-              type="text"
-              size="small"
-              :aria-label="`解锁${item.title}`"
-              @click="locks.triggerUnlock(item.lockedMenu!, false)"
-            >
-              <LockOutlined />
-            </Button>
             <span
               v-if="item.state === 'UNAVAILABLE'"
               class="text-xs text-muted-foreground"
