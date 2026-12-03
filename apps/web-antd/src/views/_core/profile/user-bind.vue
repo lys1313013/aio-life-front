@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { UserBindEntity } from '#/api/core/user-bind';
+import type { UserThirdPartyAccountVO } from '#/api/payload';
 
 import { h, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
@@ -27,16 +27,21 @@ import {
 import csdnIcon from '#/assets/platforms/csdn.png';
 import { AppModal as Modal } from '#/components/app-modal';
 
-const data = ref<UserBindEntity[]>([]);
+type UserBindForm = UserThirdPartyAccountVO & {
+  accessToken?: string;
+  platform: string;
+};
+
+const data = ref<UserThirdPartyAccountVO[]>([]);
 const loading = ref(true);
-const deletingIds = ref(new Set<UserBindEntity['id']>());
+const deletingIds = ref(new Set<UserThirdPartyAccountVO['id']>());
 const modalVisible = ref(false);
 const modalLoading = ref(false);
 const verifying = ref(false);
 const verificationError = ref('');
 let verificationController: AbortController | undefined;
 
-const formState = ref<UserBindEntity>({
+const formState = ref<UserBindForm>({
   platform: 'github',
   platformUsername: '',
   accessToken: '',
@@ -77,7 +82,7 @@ const platformOptions = [
   },
 ];
 
-function getPlatform(platform: string) {
+function getPlatform(platform = '') {
   return (
     platformOptions.find((item) => item.value === platform) ?? {
       label: platform,
@@ -186,12 +191,16 @@ const handleAdd = () => {
   modalVisible.value = true;
 };
 
-const handleEdit = (record: UserBindEntity) => {
-  formState.value = { ...record, accessToken: '' }; // 编辑时不回显Token
+const handleEdit = (record: UserThirdPartyAccountVO) => {
+  formState.value = {
+    ...record,
+    platform: record.platform ?? '',
+    accessToken: '',
+  };
   modalVisible.value = true;
 };
 
-const handleDelete = async (id: UserBindEntity['id']) => {
+const handleDelete = async (id: UserThirdPartyAccountVO['id']) => {
   if (!id || deletingIds.value.has(id)) return;
   deletingIds.value.add(id);
   try {

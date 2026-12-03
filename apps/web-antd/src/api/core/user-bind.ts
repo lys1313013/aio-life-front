@@ -1,24 +1,15 @@
-import type { ApiRequests, UserThirdPartyAccountVerifyVO } from '#/api/payload';
+import type {
+  ApiRequests,
+  UserThirdPartyAccountVerifyVO,
+  UserThirdPartyAccountVO,
+} from '#/api/payload';
 
 import { pickPayload } from '#/api/payload';
 import { requestClient } from '#/api/request';
 
-export interface UserBindEntity {
-  id?: string;
-  userId?: string;
-  platform: string;
-  platformUsername?: string;
-  accessToken?: string;
-  metaJson?: any;
-  createTime?: string;
-  updateTime?: string;
+export async function getUserBindListApi() {
+  return requestClient.get<UserThirdPartyAccountVO[]>('/userbinds/list');
 }
-
-export const getUserBindListApi = (includeToken?: boolean) => {
-  return requestClient.get<UserBindEntity[]>('/userbinds/list', {
-    params: { includeToken },
-  });
-};
 
 export const addUserBindApi = (
   data: ApiRequests['UserThirdPartyAccountCreateReq'],

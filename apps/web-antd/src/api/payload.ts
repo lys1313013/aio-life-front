@@ -2980,7 +2980,7 @@ const queryFields: Record<string, string[]> = {
   '/userDictData/{id}': [],
   '/userDictType/dictTypeEnum': [],
   '/userDictType/getByDictType': ['dictType'],
-  '/userbinds/list': ['includeToken'],
+  '/userbinds/list': [],
   '/notification/channels/wechat-mini': [],
   '/weread/recent': ['cursor', 'pageSize'],
   '/weread/connection': [],
@@ -5592,7 +5592,6 @@ export interface UserThirdPartyAccountVO {
   id?: string;
   platform?: string;
   platformUsername?: string;
-  accessToken?: string;
   metaFields?: string;
 }
 

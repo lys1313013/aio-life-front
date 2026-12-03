@@ -1,4 +1,10 @@
 <script lang="ts" setup>
+import type {
+  GithubCommitVO,
+  GithubContributionDay,
+  GithubRepository,
+} from '#/api/core/github';
+
 import { computed, nextTick, ref, watch } from 'vue';
 
 import { useUserStore } from '@vben/stores';
@@ -24,7 +30,10 @@ import {
 import dayjs from 'dayjs';
 
 import {
-  getGithubContributionStats,
+  getGithubContributionDays,
+  getGithubContributorsApi,
+  getGithubRepositoriesApi,
+  getGithubRepositoryInfoApi,
   getRecentCommitsApi,
 } from '#/api/core/github';
 import { getUserBindListApi } from '#/api/core/user-bind';
@@ -37,13 +46,11 @@ import StatCard from '../components/StatCard.vue';
 defineOptions({ name: 'GithubGraph' });
 
 const userStore = useUserStore();
-const username = ref('');
-const githubToken = ref('');
 const loading = ref(false);
 const error = ref(false);
 const errorMessage = ref('');
-const contributionData = ref<any>(null);
-const graphData = ref<any[]>([]);
+const contributionData = ref<GithubContributionDay[]>([]);
+const graphData = ref<GithubContributionDay[]>([]);
 const scrollContainer = ref<HTMLDivElement | null>(null);
 
 // Stats
@@ -65,11 +72,17 @@ const totalStars = computed(() => {
 });
 
 // Repository Stats
-const repoList = ref<any[]>([]);
+interface GithubRepositoryRow extends GithubRepository {
+  loadingStats: boolean;
+  myCommits: number | string;
+  sourceStars?: number;
+}
+
+const repoList = ref<GithubRepositoryRow[]>([]);
 const reposLoading = ref(false);
 
 // Recent Activity
-const recentActivities = ref<any[]>([]);
+const recentActivities = ref<GithubCommitVO[]>([]);
 const activitiesLoading = ref(false);
 
 function formatDate(date: string) {
@@ -116,74 +129,34 @@ const columns = [
   },
 ];
 
-async function fetchRepoStats(user: string, repos: any[]) {
-  // Limit to top 20 to avoid immediate rate limit for heavy users
+async function fetchRepoStats(user: string, repos: GithubRepositoryRow[]) {
   const targetRepos = repos.slice(0, 30);
 
   for (const repo of targetRepos) {
     try {
-      const headers: HeadersInit = {};
-      if (githubToken.value) {
-        headers.Authorization = `Bearer ${githubToken.value}`;
-      }
-
-      const res = await fetch(
-        `https://api.github.com/repos/${repo.full_name}/contributors?per_page=100`,
-        {
-          headers,
-        },
+      const contributors = await getGithubContributorsApi(repo.name);
+      const contributor = contributors.find(
+        (item) => item.login?.toLowerCase() === user.toLowerCase(),
       );
-      if (res.status === 403) {
-        repo.myCommits = 'Rate Limit';
-        repo.loadingStats = false;
-        // Stop fetching if rate limit hit
-        break;
-      }
-      if (res.ok) {
-        const contributors = await res.json();
-        const contributor = contributors.find(
-          (c: any) => c.login.toLowerCase() === user.toLowerCase(),
-        );
-        repo.myCommits = contributor ? contributor.contributions : 0;
-      } else {
-        repo.myCommits = 'Error';
-      }
-
-      // Fetch source repo info if it is a fork
-      if (repo.fork) {
-        const repoRes = await fetch(
-          `https://api.github.com/repos/${repo.full_name}`,
-          {
-            headers,
-          },
-        );
-        if (repoRes.status === 403) {
-          break;
-        }
-        if (repoRes.ok) {
-          const repoData = await repoRes.json();
-          if (repoData.parent) {
-            repo.sourceStars = repoData.parent.stargazers_count;
-          }
-        }
-      }
+      repo.myCommits = contributor?.contributions ?? 0;
     } catch {
       repo.myCommits = 'Error';
+    }
+
+    try {
+      if (repo.fork) {
+        const info = await getGithubRepositoryInfoApi(repo.name);
+        repo.sourceStars = info.parent?.stargazers_count;
+      }
+    } catch {
+      // 来源仓库查询失败时，保留已读取的个人提交数。
     } finally {
       repo.loadingStats = false;
     }
   }
-
-  // Mark remaining as skipped
-  repos.forEach((repo) => {
-    if (repo.loadingStats) {
-      repo.myCommits = repo.myCommits === 'Loading...' ? '-' : repo.myCommits;
-      repo.loadingStats = false;
-    }
-  });
 }
 
-async function fetchRecentActivity(_user: string) {
+async function fetchRecentActivity() {
   activitiesLoading.value = true;
   recentActivities.value = [];
   try {
@@ -199,26 +172,13 @@ async function fetchRepositories(user: string) {
   reposLoading.value = true;
   repoList.value = [];
   try {
-    const headers: HeadersInit = {};
-    if (githubToken.value) {
-      headers.Authorization = `Bearer ${githubToken.value}`;
-    }
-
-    const res = await fetch(
-      `https://api.github.com/users/${user}/repos?sort=pushed&per_page=100`,
-      {
-        headers,
-      },
-    );
-    if (!res.ok) throw new Error('Failed to fetch repos');
-    const data = await res.json();
-    repoList.value = data.map((repo: any) => ({
+    const repositories = await getGithubRepositoriesApi();
+    repoList.value = repositories.map((repo, index) => ({
       ...repo,
-      myCommits: 'Loading...',
-      loadingStats: true,
+      myCommits: '-',
+      loadingStats: index < 30,
     }));
-    // Fetch stats in background
-    fetchRepoStats(user, repoList.value);
+    void fetchRepoStats(user, repoList.value);
   } catch (error_) {
     console.error(error_);
     message.error('获取仓库列表失败');
@@ -227,38 +187,27 @@ async function fetchRepositories(user: string) {
   }
 }
 
-async function fetchContributions(user: string) {
+async function fetchContributions() {
   try {
     loading.value = true;
     error.value = false;
-
-    const stats = await getGithubContributionStats(
-      user,
-      githubToken.value || '',
-    );
-    contributionData.value = { contributions: stats.contributions };
-    // currentStreak and todayContribution will be updated in updateChart
-    // but we can also use the values from stats directly if we want
-  } catch (error_: any) {
+    contributionData.value = await getGithubContributionDays();
+  } catch (error_) {
     error.value = true;
-    contributionData.value = null;
+    contributionData.value = [];
     console.error(error_);
-    errorMessage.value = error_.message || '无法加载数据，请检查网络连接。';
-    // message.warning(errorMessage.value); // Alert 已经显示了，这里就不弹窗了，或者保留弹窗也可以
+    errorMessage.value =
+      error_ instanceof Error
+        ? error_.message
+        : '无法加载数据，请检查网络连接。';
   } finally {
     loading.value = false;
   }
 }
 
 function updateChart() {
-  const data = contributionData.value;
-  if (!data || !data.contributions) return;
-
-  const contributions = data.contributions as Array<{
-    count: number;
-    date: string;
-    level: number;
-  }>;
+  const contributions = contributionData.value;
+  if (contributions.length === 0) return;
 
   const today = dayjs().format('YYYY-MM-DD');
   const filtered = contributions.filter((item) => item.date <= today);
@@ -380,17 +329,14 @@ watch(
   () => userStore.userInfo,
   async () => {
     try {
-      const binds = await getUserBindListApi(true); // 获取Token
+      const binds = await getUserBindListApi();
       const githubBind = binds.find((item) => item.platform === 'github');
-      if (githubBind && githubBind.platformUsername) {
-        username.value = githubBind.platformUsername;
-        githubToken.value = githubBind.accessToken || '';
-
+      if (githubBind?.platformUsername) {
         hasWarnedNoUsername = false;
         await Promise.all([
-          fetchContributions(username.value),
-          fetchRepositories(username.value),
-          fetchRecentActivity(username.value),
+          fetchContributions(),
+          fetchRepositories(githubBind.platformUsername),
+          fetchRecentActivity(),
         ]);
       } else {
         if (!hasWarnedNoUsername) {
