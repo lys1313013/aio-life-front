@@ -62,6 +62,20 @@ const loading = ref(false);
 const searchText = ref('');
 const selectedCategory = ref<string | undefined>(undefined);
 const categories = ref<string[]>([]);
+const usedCategories = computed(() => [
+  ...new Set(passwords.value.map((item) => item.category).filter(Boolean)),
+]);
+const categoryOptions = computed(() => [
+  ...new Set([...categories.value, ...usedCategories.value]),
+]);
+const categoryShortcuts = computed(() => {
+  let allLabel = '全部';
+  while (usedCategories.value.includes(allLabel)) allLabel = `查看${allLabel}`;
+  return [
+    { label: allLabel, value: undefined },
+    ...usedCategories.value.map((value) => ({ label: value, value })),
+  ];
+});
 
 const showUnlockModal = ref(false);
 const unlockLoading = ref(false);
@@ -370,7 +384,7 @@ onUnmounted(() => {
 <template>
   <div class="flex h-full flex-col overflow-hidden p-4 sm:p-5">
     <!-- Header Search -->
-    <div class="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center">
+    <div class="mb-2 flex flex-col gap-3 sm:flex-row sm:items-center">
       <Input
         v-model:value="searchText"
         placeholder="搜索标题或网站..."
@@ -388,7 +402,7 @@ onUnmounted(() => {
         allow-clear
         show-search
       >
-        <Select.Option v-for="cat in categories" :key="cat" :value="cat">
+        <Select.Option v-for="cat in categoryOptions" :key="cat" :value="cat">
           {{ cat }}
         </Select.Option>
       </Select>
@@ -411,6 +425,34 @@ onUnmounted(() => {
         </Tooltip>
       </div>
     </div>
+
+    <div
+      v-if="usedCategories.length > 0"
+      class="mb-3 flex shrink-0 gap-2 overflow-x-auto"
+      role="group"
+      aria-label="密码分类快捷筛选"
+    >
+      <button
+        v-for="option in categoryShortcuts"
+        :key="option.value ?? ''"
+        type="button"
+        class="min-h-10 shrink-0 whitespace-nowrap rounded-xl px-3 text-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+        :class="
+          selectedCategory === option.value
+            ? 'bg-primary/10 font-medium text-primary'
+            : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
+        "
+        :aria-pressed="selectedCategory === option.value"
+        @click="selectedCategory = option.value"
+      >
+        {{ option.label }}
+      </button>
+    </div>
+    <div
+      v-else-if="loading"
+      class="mb-3 min-h-10 shrink-0"
+      aria-hidden="true"
+    ></div>
 
     <!-- Password List -->
     <div class="flex-1 overflow-y-auto pr-1">
