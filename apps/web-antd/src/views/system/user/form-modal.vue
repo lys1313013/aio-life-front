@@ -3,7 +3,7 @@ import { ref } from 'vue';
 
 import { message } from 'ant-design-vue';
 
-import { useAppForm } from '#/adapter/form';
+import { useAppForm, z } from '#/adapter/form';
 import { useVbenModal } from '#/adapter/modal';
 import { addUserApi, updateUserApi } from '#/api/system/user';
 
@@ -33,6 +33,22 @@ const [Form, formApi] = useAppForm({
       componentProps: {
         placeholder: '请输入用户名',
       },
+    },
+    {
+      component: 'InputPassword',
+      fieldName: 'password',
+      label: '密码',
+      componentProps: {
+        autocomplete: 'new-password',
+        placeholder: '请输入密码',
+      },
+      dependencies: {
+        if: ({ id }) => !id,
+        triggerFields: ['id'],
+      },
+      rules: z
+        .string({ required_error: '请输入密码' })
+        .refine((value) => value.trim().length > 0, '请输入密码'),
     },
     {
       component: 'Input',
@@ -78,20 +94,20 @@ const [Modal, modalApi] = useVbenModal({
     try {
       const { valid } = await formApi.validate();
       if (!valid) return;
-      const values = await formApi.getValues();
+      const { password, ...values } = await formApi.getValues();
       try {
         if (isUpdate.value) {
           if (!values.id) return;
           await updateUserApi({ ...values, id: values.id });
           message.success('修改成功');
         } else {
-          await addUserApi(values);
+          await addUserApi({ ...values, password });
           message.success('新增成功');
         }
         modalApi.close();
         emit('reload');
-      } catch (error) {
-        console.error(error);
+      } catch {
+        // 请求层已提示错误，异常对象可能包含密码。
       }
     } finally {
       modalApi.unlock();
@@ -101,10 +117,9 @@ const [Modal, modalApi] = useVbenModal({
     if (isOpen) {
       const data = modalApi.getData<Record<string, any>>();
       isUpdate.value = !!data?.values?.id;
+      formApi.resetForm();
       if (data?.values) {
         formApi.setValues(data.values);
-      } else {
-        formApi.resetForm();
       }
     }
   },

@@ -1174,7 +1174,7 @@ export interface UpdateUserReq {
 
 export interface UserCreateReq {
   username?: null | string;
-  password?: null | string;
+  password: string;
   nickname?: null | string;
   avatarFileId?: null | string;
   email?: null | string;
