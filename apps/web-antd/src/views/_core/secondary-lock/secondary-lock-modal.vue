@@ -34,7 +34,7 @@ onBeforeUnmount(() => {
 async function handleSubmit() {
   const menuPath = store.pendingTargetPath;
   if (loading.value || !menuPath || !/^\d{4,}$/.test(password.value)) return;
-  const navigate = store.navigateAfterUnlock;
+  const destination = store.pendingDestination;
   const version = revision;
   loading.value = true;
   try {
@@ -42,7 +42,7 @@ async function handleSubmit() {
     if (version !== revision || !store.showModal) return;
     store.unlock(menuPath);
     password.value = '';
-    if (navigate) await router.push(menuPath);
+    if (destination) await router.push(destination);
   } catch {
     /* 由请求客户端提示；失败时保留输入。 */
   } finally {

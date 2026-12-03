@@ -13,6 +13,7 @@ import { startProgress, stopProgress } from '@vben/utils';
 import { accessRoutes, coreRouteNames } from '#/router/routes';
 import { useAuthStore } from '#/store';
 import { useSecondaryLockStore } from '#/store/secondary-lock';
+import { lockedMenuForRoute } from '#/utils/menu-chain';
 
 import { refreshNavigation } from './navigation';
 
@@ -96,17 +97,13 @@ function setupAccessGuard(router: Router) {
     if (accessStore.isAccessChecked) {
       // 二级锁检查
       const secondaryLockStore = useSecondaryLockStore();
-      const menuId = to.meta.menuId;
-      if (menuId != null && secondaryLockStore.isMenuLocked(menuId)) {
-        const menuPath = to.path;
-        if (!secondaryLockStore.isUnlocked(menuPath)) {
-          secondaryLockStore.triggerUnlock(menuPath);
-          // 硬刷新直接访问被锁菜单时不能 return false（会停在无匹配路由导致白屏），
-          // 跳默认首页，正常渲染并弹出解锁弹窗。
-          return from.fullPath
-            ? false
-            : { path: preferences.app.defaultHomePath };
-        }
+      if (to.path === preferences.app.defaultHomePath) return true;
+      const menuPath = lockedMenuForRoute(to, secondaryLockStore);
+      if (menuPath) {
+        secondaryLockStore.triggerUnlock(menuPath, true, to.fullPath);
+        return from.fullPath
+          ? false
+          : { path: preferences.app.defaultHomePath };
       }
       return true;
     }
@@ -126,9 +123,9 @@ function setupAccessGuard(router: Router) {
     // 目标菜单被二级锁锁定：先弹出解锁弹窗，并跳默认首页。
     // 不能把被锁目标作为守卫返回的 location —— 会先路由到该目标再触发二级锁的二次递归导航，导致白屏卡死。
     const target = router.resolve(decodeURIComponent(redirectPath));
-    const targetMenuId = target.meta?.menuId;
-    if (targetMenuId != null && secondaryLockStore.isMenuLocked(targetMenuId)) {
-      secondaryLockStore.triggerUnlock(target.path);
+    const menuPath = lockedMenuForRoute(target, secondaryLockStore);
+    if (menuPath && target.path !== preferences.app.defaultHomePath) {
+      secondaryLockStore.triggerUnlock(menuPath, true, target.fullPath);
       return { path: preferences.app.defaultHomePath };
     }
 

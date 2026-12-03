@@ -110,14 +110,9 @@ function createRequestClient(
     fulfilled: (response) => response,
     rejected: (error) => {
       const responseData = error?.response?.data ?? {};
-      if (
-        responseData?.code === 2001 ||
-        (queryProtocol && responseData?.rscode === 'SECONDARY_LOCK_REQUIRED')
-      ) {
+      if (!queryProtocol && responseData?.code === 2001) {
         const requestUrl = error?.config?.url ?? '';
-        const lockedMenuPath = queryProtocol
-          ? responseData?.menuPath
-          : responseData?.data?.menuPath;
+        const lockedMenuPath = responseData?.data?.menuPath;
         const menuPath =
           typeof lockedMenuPath === 'string' && lockedMenuPath.startsWith('/')
             ? lockedMenuPath
@@ -144,10 +139,7 @@ function createRequestClient(
       }
       // 二级锁错误不弹 error message，由二级锁弹窗处理
       const responseData = error?.response?.data ?? {};
-      if (
-        responseData?.code === 2001 ||
-        (queryProtocol && responseData?.rscode === 'SECONDARY_LOCK_REQUIRED')
-      ) {
+      if (!queryProtocol && responseData?.code === 2001) {
         return;
       }
       // 这里可以根据业务进行定制,你可以拿到 error 内的信息进行定制化处理，根据不同的 code 做不同的提示，而不是直接使用 message.error 提示 msg
@@ -173,7 +165,7 @@ export const requestClient = createRequestClient(apiURL, {
 
 export const baseRequestClient = new RequestClient({ baseURL: apiURL });
 
-/** 独立 Query 服务使用 rscode 协议，仍复用登录刷新与二级锁处理。 */
+/** 独立 Query 服务使用 rscode 协议，复用登录刷新。 */
 export const queryRequestClient = createRequestClient(
   import.meta.env.VITE_GLOB_QUERY_URL || '/query-api',
   { responseReturn: 'data', timeout: 20_000 },

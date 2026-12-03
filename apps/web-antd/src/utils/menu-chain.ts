@@ -1,4 +1,5 @@
 import type { Component } from 'vue';
+import type { RouteLocationNormalized } from 'vue-router';
 
 export interface MenuChainItem {
   icon?: Component | string;
@@ -21,4 +22,27 @@ export function findMenuChain(
     if (nested.length > 0) return nested;
   }
   return [];
+}
+
+export function lockedMenuForRoute(
+  route: Pick<RouteLocationNormalized, 'matched' | 'meta' | 'path'>,
+  locks: {
+    isMenuLocked: (id: string) => boolean;
+    isUnlocked: (path: string) => boolean;
+  },
+): string | undefined {
+  const record = route.matched.find(
+    ({ meta, path }) =>
+      meta.menuId != null &&
+      locks.isMenuLocked(meta.menuId) &&
+      !locks.isUnlocked(path),
+  );
+  if (record) return record.path;
+  if (
+    route.meta.menuId != null &&
+    !route.matched.some(({ meta }) => meta.menuId === route.meta.menuId) &&
+    locks.isMenuLocked(route.meta.menuId) &&
+    !locks.isUnlocked(route.path)
+  )
+    return route.path;
 }

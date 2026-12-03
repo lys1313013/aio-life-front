@@ -1,5 +1,6 @@
-import { onScopeDispose, ref } from 'vue';
+import { onScopeDispose, ref, watch } from 'vue';
 
+import { useAccessStore } from '@vben/stores';
 import { defineStore } from 'pinia';
 
 import {
@@ -14,6 +15,8 @@ const UNLOCK_TTL_MS = 29 * 60 * 1000;
  * 用户级二级锁状态管理。
  */
 export const useSecondaryLockStore = defineStore('secondary-lock', () => {
+  const access = useAccessStore();
+  let generation = 0;
   /** 用户锁定的菜单 ID 集合（从后端加载） */
   const lockedMenuIds = ref<Set<string>>(new Set());
 
@@ -37,29 +40,35 @@ export const useSecondaryLockStore = defineStore('secondary-lock', () => {
 
   /** 待解锁后跳转的目标路径 */
   const pendingTargetPath = ref<null | string>(null);
-
-  /** 路由守卫触发时跳转；接口触发时保留当前页面。 */
-  const navigateAfterUnlock = ref(true);
+  const pendingDestination = ref<null | string>(null);
 
   /** 是否显示解锁弹窗 */
   const showModal = ref(false);
 
   async function loadLockedMenus() {
     if (loaded.value) return;
+    const version = generation;
     try {
       const ids = await getSecondaryLockMenusApi();
+      if (
+        version !== generation ||
+        !Array.isArray(ids) ||
+        ids.some((id) => typeof id !== 'string')
+      )
+        return;
       // 后端 Long 序列化为字符串，保留完整 ID。
       lockedMenuIds.value = new Set(ids);
       loaded.value = true;
     } catch {
-      // ignore
+      // 配置加载失败时由页面保留锁态并提供重试。
     }
   }
 
   async function saveLockedMenus(ids: string[], secondaryPassword: string) {
     const uniqueIds = [...new Set(ids.map(String))];
+    const version = generation;
     await saveSecondaryLockMenusApi({ menuIds: uniqueIds, secondaryPassword });
-    lockedMenuIds.value = new Set(uniqueIds);
+    if (version === generation) lockedMenuIds.value = new Set(uniqueIds);
   }
 
   function isMenuLocked(menuId: string): boolean {
@@ -89,26 +98,41 @@ export const useSecondaryLockStore = defineStore('secondary-lock', () => {
     showModal.value = false;
   }
 
-  function triggerUnlock(targetPath: string, navigate = true) {
+  function triggerUnlock(
+    targetPath: string,
+    navigate = true,
+    destination = targetPath,
+  ) {
     if (showModal.value) return;
-    navigateAfterUnlock.value = navigate;
     pendingTargetPath.value = targetPath;
+    pendingDestination.value = navigate ? destination : null;
     showModal.value = true;
   }
 
   function cancelUnlock() {
     showModal.value = false;
     pendingTargetPath.value = null;
+    pendingDestination.value = null;
   }
 
   function $reset() {
+    generation++;
     lockedMenuIds.value = new Set();
     loaded.value = false;
     clearUnlockedPaths();
-    navigateAfterUnlock.value = true;
     pendingTargetPath.value = null;
+    pendingDestination.value = null;
     showModal.value = false;
   }
+
+  watch(
+    () => access.accessToken,
+    (token) => {
+      $reset();
+      if (token) void loadLockedMenus();
+    },
+    { flush: 'sync' },
+  );
 
   return {
     $reset,
@@ -119,7 +143,7 @@ export const useSecondaryLockStore = defineStore('secondary-lock', () => {
     lockedMenuIds,
     loaded,
     pendingTargetPath,
-    navigateAfterUnlock,
+    pendingDestination,
     saveLockedMenus,
     showModal,
     triggerUnlock,

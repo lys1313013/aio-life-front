@@ -39,12 +39,20 @@ vi.mock('#/store/quick-nav', () => ({
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('#/store/menu-visuals', () => ({
   useMenuVisualsStore: () => ({
+    cardMenu: vi.fn(),
     load: vi.fn(),
     loading: false,
     visual: () => ({ icon: 'lucide:layout-dashboard' }),
   }),
 }));
+vi.mock('#/store/secondary-lock', () => ({
+  useSecondaryLockStore: () => ({
+    isMenuLocked: () => false,
+    isUnlocked: () => false,
+  }),
+}));
 vi.mock('@vben/stores', () => ({
+  useAccessStore: () => ({ accessMenus: [] }),
   useUserStore: () => ({ userInfo: { id: 'fixture' } }),
 }));
 vi.mock('@vben/common-ui', () => ({ VbenIcon: { template: '<i />' } }));

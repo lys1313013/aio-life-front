@@ -137,8 +137,12 @@ describe('根路径首页', () => {
     state.lockedIds.add('9007199254740993');
     const router = makeRouter();
     await router.push('/');
-    await router.push('/locked');
-    expect(state.triggerUnlock).toHaveBeenCalledWith('/locked');
+    await router.push('/locked?view=goals');
+    expect(state.triggerUnlock).toHaveBeenCalledWith(
+      '/locked',
+      true,
+      '/locked?view=goals',
+    );
     expect(router.currentRoute.value.path).toBe('/');
   });
 
@@ -146,8 +150,12 @@ describe('根路径首页', () => {
     state.access.accessToken = 'test-token';
     state.lockedIds.add('9007199254740993');
     const router = makeRouter();
-    await router.push('/locked');
-    expect(state.triggerUnlock).toHaveBeenCalledWith('/locked');
+    await router.push('/locked?view=goals');
+    expect(state.triggerUnlock).toHaveBeenCalledWith(
+      '/locked',
+      true,
+      '/locked?view=goals',
+    );
     expect(router.currentRoute.value.path).toBe('/');
   });
 });

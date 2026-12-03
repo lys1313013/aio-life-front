@@ -11,11 +11,12 @@ import {
   onMounted,
   onUnmounted,
   ref,
+  watch,
 } from 'vue';
 import { useRouter } from 'vue-router';
 
 import { VbenIcon } from '@vben/common-ui';
-import { useUserStore } from '@vben/stores';
+import { useAccessStore, useUserStore } from '@vben/stores';
 import { openWindow } from '@vben/utils';
 
 import { PushpinOutlined } from '@ant-design/icons-vue';
@@ -40,6 +41,8 @@ import {
 import { useHomeCardsStore } from '#/store/home-cards';
 import { useMenuVisualsStore } from '#/store/menu-visuals';
 import { useQuickNavStore } from '#/store/quick-nav';
+import { useSecondaryLockStore } from '#/store/secondary-lock';
+import { findMenuChain } from '#/utils/menu-chain';
 
 import ExerciseAddModal from '../../my-hub/exercise/components/ExerciseAddModal.vue';
 import ThinkModal from '../../my-hub/think/ThinkModal.vue';
@@ -81,9 +84,44 @@ function sectionKind(key: string): HomeSectionKind {
 
 const homeCards = useHomeCardsStore();
 const menuVisuals = useMenuVisualsStore();
+const menuAccess = useAccessStore();
+const locks = useSecondaryLockStore();
+const sectionMenus: Record<string, string[]> = {
+  'section.exercise': ['/record/exercise', '/my-hub/exercise'],
+  'section.github': ['/coding/github'],
+  'section.thoughts': ['/record/think', '/my-hub/think'],
+  'section.time': ['/time/time-tracker', '/time/dashboard'],
+  'section.watched': ['/task/todo', '/task-center/todo'],
+};
+function lockedCardMenu(key: string) {
+  const paths = sectionMenus[key] ?? [];
+  const source = menuVisuals.cardMenu(key);
+  const chains = paths.map((path) =>
+    findMenuChain(menuAccess.accessMenus, [path]),
+  );
+  if (source?.menuId)
+    chains.push(findMenuChain(menuAccess.accessMenus, [], [], source.menuId));
+  const hiddenMenus =
+    menuVisuals.snapshot?.menus.flatMap(({ menuId, path }) =>
+      path && (paths.includes(path) || (menuId && source?.menuId === menuId))
+        ? [{ menuId: menuId ?? undefined, path }]
+        : [],
+    ) ?? [];
+  return chains
+    .flat()
+    .concat(hiddenMenus)
+    .find(
+      (menu) =>
+        menu.menuId != null &&
+        locks.isMenuLocked(menu.menuId) &&
+        !locks.isUnlocked(menu.path),
+    )?.path;
+}
 onMounted(() => menuVisuals.load());
 const sectionVisibility = ref<Record<string, boolean>>({});
 function sectionVisible(section: { cardKey: string }) {
+  if (sectionMenus[section.cardKey] && lockedCardMenu(section.cardKey))
+    return true;
   if (section.cardKey === 'section.watched')
     return (
       !watchedLoaded.value ||
@@ -108,9 +146,12 @@ const overviewCards = computed<OverviewItem[]>(() => {
   return overviewItems.value
     .filter(
       (item) =>
-        item.loading ||
-        item.error ||
-        (item.value !== undefined && item.value !== null && item.value !== ''),
+        !lockedCardMenu(item.cardKey) &&
+        (item.loading ||
+          item.error ||
+          (item.value !== undefined &&
+            item.value !== null &&
+            item.value !== '')),
     )
     .sort((a, b) => homeCards.order(a.cardKey) - homeCards.order(b.cardKey));
 });
@@ -123,7 +164,8 @@ const overviewItems = ref<OverviewItem[]>([]);
 const watchedTasks = ref<WatchedTaskDetail[]>([]);
 const watchedRequest = useActiveRequest({
   fetch: getWatchedTaskDetails,
-  enabled: () => homeCards.enabled('section.watched'),
+  enabled: () =>
+    homeCards.enabled('section.watched') && !lockedCardMenu('section.watched'),
   apply: (data) => {
     watchedTasks.value = data;
   },
@@ -137,7 +179,9 @@ const {
 const pinnedThoughts = ref<any[]>([]);
 const thoughtsRequest = useActiveRequest({
   fetch: getPinnedThoughts,
-  enabled: () => homeCards.enabled('section.thoughts'),
+  enabled: () =>
+    homeCards.enabled('section.thoughts') &&
+    !lockedCardMenu('section.thoughts'),
   apply: (data) => {
     pinnedThoughts.value = data || [];
   },
@@ -248,7 +292,7 @@ function restoreGithubCache() {
 // 并行校验 GitHub 绑定状态：刷新用户名并回写缓存，不阻塞首页渲染
 async function verifyGithub() {
   try {
-    const binds = await getUserBindListApi(true);
+    const binds = await getUserBindListApi();
     if (!active) return;
     const githubBind = binds.find(
       (item) => item.platform === 'github' && item.platformUsername,
@@ -604,6 +648,7 @@ async function refreshCard(item: OverviewItem, force = false) {
 }
 
 async function loadCard(item: OverviewItem) {
+  if (lockedCardMenu(item.cardKey)) return;
   const generation = dataGeneration;
   const type = item.type!;
   const version = (cardVersions.get(type) || 0) + 1;
@@ -611,6 +656,7 @@ async function loadCard(item: OverviewItem) {
   const current = () =>
     active &&
     generation === dataGeneration &&
+    !lockedCardMenu(item.cardKey) &&
     cardVersions.get(type) === version &&
     overviewItems.value.includes(item);
   try {
@@ -692,6 +738,47 @@ function navTo(nav: { url?: string }) {
     router.push(nav.url);
   }
 }
+watch(
+  () => lockedCardMenu('section.watched'),
+  (path) => {
+    if (!path) {
+      void loadWatchedTasks();
+      return;
+    }
+    watchedRequest.invalidate();
+    watchedTasks.value = [];
+    editTaskModalVisible.value = false;
+  },
+);
+watch(
+  () => lockedCardMenu('section.thoughts'),
+  (path) => {
+    if (!path) {
+      void loadPinnedThoughts();
+      return;
+    }
+    thoughtsRequest.invalidate();
+    pinnedThoughts.value = [];
+    thinkModalVisible.value = false;
+  },
+);
+watch(
+  () => overviewItems.value.map((item) => lockedCardMenu(item.cardKey)),
+  (paths, previous) => {
+    for (const [index, item] of overviewItems.value.entries()) {
+      if (!item.type || paths[index] === previous[index]) continue;
+      if (paths[index]) {
+        clearCardTimer(item.type);
+        item.value = undefined;
+        item.totalValue = undefined;
+        item.loading = false;
+        item.refreshing = false;
+      } else {
+        void refreshCard(item, true);
+      }
+    }
+  },
+);
 </script>
 
 <template>
@@ -743,9 +830,23 @@ function navTo(nav: { url?: string }) {
       class="mt-2 grid items-stretch gap-2 sm:mt-3 sm:gap-3 md:grid-cols-2 lg:grid-cols-3"
     >
       <template #default="{ item: section }">
+        <button
+          v-if="
+            sectionMenus[section.cardKey] && lockedCardMenu(section.cardKey)
+          "
+          type="button"
+          class="dashboard-section flex min-h-20 items-center justify-center gap-2 rounded-xl bg-card text-card-foreground"
+          @click="locks.triggerUnlock(lockedCardMenu(section.cardKey)!, false)"
+        >
+          <VbenIcon icon="lucide:lock" />
+          解锁{{ section.title }}
+        </button>
         <!-- 时迹统计 -->
         <div
-          v-if="section.cardKey === 'section.time'"
+          v-if="
+            section.cardKey === 'section.time' &&
+            !lockedCardMenu(section.cardKey)
+          "
           class="dashboard-section flex h-[240px] min-w-0 flex-col rounded-xl border border-border bg-card text-card-foreground transition-all sm:h-[250px] lg:h-[280px]"
         >
           <RefreshableCardHeader
@@ -807,6 +908,7 @@ function navTo(nav: { url?: string }) {
         <div
           v-if="
             section.cardKey === 'section.watched' &&
+            !lockedCardMenu(section.cardKey) &&
             (!watchedLoaded || watchedError || watchedTasks.length > 0)
           "
           class="dashboard-section relative flex h-auto min-w-0 flex-col rounded-xl border border-border bg-card text-card-foreground transition-all md:h-[250px] lg:h-[280px]"
@@ -946,7 +1048,10 @@ function navTo(nav: { url?: string }) {
 
         <!-- 固定闪念：单列布局按内容自适应，双列及以上保持统一卡片高度。 -->
         <div
-          v-if="section.cardKey === 'section.thoughts'"
+          v-if="
+            section.cardKey === 'section.thoughts' &&
+            !lockedCardMenu(section.cardKey)
+          "
           class="dashboard-section relative flex h-auto min-w-0 flex-col rounded-xl border border-border bg-card text-card-foreground transition-all md:h-[250px] lg:h-[280px]"
         >
           <RefreshableCardHeader
@@ -1087,7 +1192,10 @@ function navTo(nav: { url?: string }) {
 
         <!-- 运动：单列布局按内容自适应，双列及以上保持统一卡片高度。 -->
         <div
-          v-if="section.cardKey === 'section.exercise'"
+          v-if="
+            section.cardKey === 'section.exercise' &&
+            !lockedCardMenu(section.cardKey)
+          "
           v-show="exerciseLoading || !exerciseEmpty"
           class="dashboard-section relative flex h-auto min-w-0 flex-col rounded-xl border border-border bg-card text-card-foreground transition-all md:h-[250px] lg:h-[280px]"
         >
@@ -1131,7 +1239,11 @@ function navTo(nav: { url?: string }) {
 
         <!-- GitHub 最近提交：未绑定时不渲染。注意：移动端下不要写死固定高度，使用 min-h-0 让其根据内容自适应高度，避免内容较少时出现大量留白。PC 端可使用 sm:min-h-[xxx] 等固定高度。 -->
         <div
-          v-if="section.cardKey === 'section.github' && githubBound"
+          v-if="
+            section.cardKey === 'section.github' &&
+            githubBound &&
+            !lockedCardMenu(section.cardKey)
+          "
           class="dashboard-section flex h-[240px] min-w-0 flex-col rounded-xl border border-border bg-card text-card-foreground transition-all sm:h-[250px] lg:h-[280px]"
         >
           <RefreshableCardHeader
@@ -1183,10 +1295,15 @@ function navTo(nav: { url?: string }) {
       </template>
     </HomeCardSortGrid>
     <TimeTrackerModal
+      v-if="!lockedCardMenu('section.time')"
       ref="timeTrackerModalRef"
       @success="handleTimeTrackerSuccess"
     />
-    <ExerciseAddModal ref="exerciseModalRef" @success="handleExerciseSuccess" />
+    <ExerciseAddModal
+      v-if="!lockedCardMenu('section.exercise')"
+      ref="exerciseModalRef"
+      @success="handleExerciseSuccess"
+    />
     <ThinkModal
       v-model:visible="thinkModalVisible"
       :thought-id="editingThoughtId"

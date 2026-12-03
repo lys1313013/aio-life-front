@@ -17,7 +17,7 @@ Web 菜单位于「AI 接入」分组，由业务后端 `/menu/all` 下发：
 3. Vite 默认将 `/query-api` 代理到本机 `127.0.0.1:45680`。`VITE_GLOB_QUERY_URL` 是构建时配置，默认 `/query-api`。
 4. 标准 Nginx 镜像只将 `/query-api/api/v1/` 代理到 `aio-life-query:45680`；Web 容器必须与 Query Compose 的 `aio-life-query` 服务加入同一可访问网络。Nginx 使用 Docker DNS 延迟解析，缺少 Query 网关时不阻止 Web 镜像启动。其他代理部署需提供等价的同源转发；不代理网关内部接口。
 
-请求使用当前登录 Bearer，Query 的 `rscode: "0"` 与业务后端 `code: 0` 分别解包。沿用现有 Token 刷新和二级锁弹窗；REST 锁错误携带 `menuPath`，解锁后可重试。查询工作台、数据模型、MCP 入口与对应业务模块的二级锁共同保护只读查询，锁定任一查询页面会阻止通过其他查询入口绕过。
+请求使用当前登录 Bearer，Query 的 `rscode: "0"` 与业务后端 `code: 0` 分别解包。沿用现有 Token 刷新。查询工作台和数据模型页面可分别设置展示锁。Query API 及独立 Query MCP 核验 Bearer 凭据和账号归属，向当前账号提供已发布模型。
 
 字段类型以实际 SDL 为准，例如日期和 ID 的 GraphQL 类型为 `String`，不虚构 `Date` / `ID` 标量；字段可空性和单位来自服务端模型。数据模型的关联只展示对外公开的 GraphQL 字段。查询结果中的 ID、金额和汇总字符串保持原值，不转为 JavaScript 数字。
 

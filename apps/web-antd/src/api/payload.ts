@@ -5170,7 +5170,6 @@ export interface QueryAccessModels_TokenDecision {
   role: null | string;
   scopes: null | unknown;
   expiresAt: string;
-  allowedDatasets: Array<string> | null;
 }
 
 export interface QuerySchemaVO {

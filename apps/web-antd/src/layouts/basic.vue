@@ -2,7 +2,7 @@
 import type { NotificationItem } from '@vben/layouts';
 
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 
 import { AuthenticationLoginExpiredModal } from '@vben/common-ui';
 import { useWatermark } from '@vben/hooks';
@@ -28,12 +28,18 @@ import {
 import { getUserBasicInfoApi } from '#/api/core/user';
 import { $t } from '#/locales';
 import { useAuthStore } from '#/store';
+import { useSecondaryLockStore } from '#/store/secondary-lock';
+import { lockedMenuForRoute } from '#/utils/menu-chain';
 import LoginForm from '#/views/_core/authentication/login.vue';
 import SecondaryLockModal from '#/views/_core/secondary-lock/secondary-lock-modal.vue';
 
 const notifications = ref<NotificationItem[]>([]);
 
 const router = useRouter();
+const route = useRoute();
+const pageLocks = useSecondaryLockStore();
+const lockedPage = computed(() => lockedMenuForRoute(route, pageLocks));
+const hidePage = computed(() => !pageLocks.loaded || Boolean(lockedPage.value));
 const userStore = useUserStore();
 const authStore = useAuthStore();
 const accessStore = useAccessStore();
@@ -246,7 +252,25 @@ watch(
 </script>
 
 <template>
-  <BasicLayout @clear-preferences-and-logout="handleLogout">
+  <BasicLayout
+    :hide-page="hidePage"
+    @clear-preferences-and-logout="handleLogout"
+  >
+    <template #hidden-page>
+      <div class="flex h-full items-center justify-center p-4">
+        <button
+          v-if="lockedPage"
+          type="button"
+          class="rounded-md bg-secondary px-4 py-2 text-secondary-foreground"
+          @click="pageLocks.triggerUnlock(lockedPage, false)"
+        >
+          解锁页面
+        </button>
+        <button v-else type="button" @click="pageLocks.loadLockedMenus()">
+          重新加载菜单锁
+        </button>
+      </div>
+    </template>
     <template #user-dropdown>
       <UserDropdown
         :avatar

@@ -36,6 +36,8 @@ import { LayoutTabbar } from './tabbar';
 
 defineOptions({ name: 'BasicLayout' });
 
+defineProps<{ hidePage?: boolean }>();
+
 const emit = defineEmits<{ clearPreferencesAndLogout: []; clickLogo: [] }>();
 
 const {
@@ -372,7 +374,8 @@ const headerSlots = computed(() => {
 
     <!-- 主体内容 -->
     <template #content>
-      <LayoutContent />
+      <slot v-if="hidePage" name="hidden-page" />
+      <LayoutContent v-else />
     </template>
 
     <template v-if="preferences.transition.loading" #content-overlay>
