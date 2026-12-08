@@ -1,17 +1,39 @@
+import { useAppConfig } from '@vben/hooks';
 import { useAccessStore } from '@vben/stores';
 
+const ATTACHMENT_KEY =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
 export function isSharedWorkCoverPath(path: string) {
-  return /^\/creative-works\/\d+\/(?:ranking-)?cover$/.test(path);
+  return (
+    typeof path === 'string' &&
+    /^\/creative-works\/\d+\/(?:ranking-)?cover$/.test(path)
+  );
 }
 
-export const getFilePreviewUrl = (fileId?: null | string) => {
-  if (!fileId) return '';
-  const baseUrl = import.meta.env.VITE_GLOB_API_URL || '';
-  if (isSharedWorkCoverPath(fileId)) {
-    return baseUrl + fileId;
+function filePreviewPath(fileId: string) {
+  if (isSharedWorkCoverPath(fileId)) return fileId;
+  if (typeof fileId === 'string' && ATTACHMENT_KEY.test(fileId))
+    return `/file/preview/${fileId}`;
+  throw new Error('图片附件标识无效');
+}
+
+function imageApiUrl(path: string) {
+  const { apiURL } = useAppConfig(import.meta.env, import.meta.env.PROD);
+  const base = (apiURL || '/api').replace(/\/+$/, '');
+  if (!base || /^\/(?!\/)[\w/-]*$/.test(base)) return base + path;
+  const url = new URL(base);
+  if (
+    !['http:', 'https:'].includes(url.protocol) ||
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash
+  ) {
+    throw new Error('图片接口地址无效');
   }
-  return `${baseUrl}/file/preview/${encodeURIComponent(fileId)}`;
-};
+  return base + path;
+}
 
 const MAX_IMAGE_CACHE_SIZE = 100;
 const imageCache = new Map<string, string>();
@@ -44,10 +66,44 @@ class FilePreviewError extends Error {
   }
 }
 
+async function fetchInternalImage(path: string, signal?: AbortSignal) {
+  const token = useAccessStore().accessToken;
+  if (!token) throw new FilePreviewError(401);
+
+  const response = await fetch(imageApiUrl(path), {
+    cache: 'no-store',
+    credentials: 'omit',
+    headers: { Authorization: `Bearer ${token}` },
+    redirect: 'error',
+    referrerPolicy: 'no-referrer',
+    signal,
+  });
+  if (token !== useAccessStore().accessToken) throw new FilePreviewError(401);
+  if (!response.ok) throw new FilePreviewError(response.status);
+  const blob = await response.blob();
+  if (token !== useAccessStore().accessToken) throw new FilePreviewError(401);
+  if (!blob.type.startsWith('image/')) throw new Error('图片响应格式无效');
+  return blob;
+}
+
+export function fetchStorageImage(key: string, signal?: AbortSignal) {
+  const timeout = AbortSignal.timeout(120_000);
+  return fetchInternalImage(
+    `/system/storage/preview?key=${encodeURIComponent(key)}`,
+    signal ? AbortSignal.any([signal, timeout]) : timeout,
+  );
+}
+
+export function fetchAttachmentImage(fileId: string, signal?: AbortSignal) {
+  return fetchInternalImage(filePreviewPath(fileId), signal);
+}
+
 export async function fetchAuthImageUrl(
   fileId?: null | string,
   fallbackFileId?: null | string,
 ): Promise<string> {
+  if (!fileId && !fallbackFileId) return '';
+  const token = useAccessStore().accessToken;
   try {
     return await loadAuthImageUrl(fileId || fallbackFileId);
   } catch (error) {
@@ -55,6 +111,7 @@ export async function fetchAuthImageUrl(
       fileId &&
       fallbackFileId &&
       fileId !== fallbackFileId &&
+      token === useAccessStore().accessToken &&
       error instanceof FilePreviewError &&
       error.status === 404
     ) {
@@ -66,6 +123,7 @@ export async function fetchAuthImageUrl(
 
 async function loadAuthImageUrl(fileId?: null | string): Promise<string> {
   if (!fileId) return '';
+  syncImageCache();
   const key = fileId;
   const cached = getCachedImage(key);
   if (cached) return cached;
@@ -73,22 +131,10 @@ async function loadAuthImageUrl(fileId?: null | string): Promise<string> {
   const pending = pendingImages.get(key);
   if (pending) return pending;
 
-  const url = getFilePreviewUrl(fileId);
-  if (!url) return '';
-
   const version = cacheVersions.get(key) ?? 0;
   activeImageRequests.set(key, (activeImageRequests.get(key) ?? 0) + 1);
   const request = (async () => {
-    const token = useAccessStore().accessToken;
-    const response = await fetch(url, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    });
-
-    if (!response.ok) {
-      throw new FilePreviewError(response.status);
-    }
-
-    const blobUrl = URL.createObjectURL(await response.blob());
+    const blobUrl = URL.createObjectURL(await fetchAttachmentImage(fileId));
     if ((cacheVersions.get(key) ?? 0) !== version) {
       URL.revokeObjectURL(blobUrl);
       return '';
@@ -110,6 +156,14 @@ async function loadAuthImageUrl(fileId?: null | string): Promise<string> {
       activeImageRequests.set(key, activeCount - 1);
     }
   }
+}
+
+let cacheToken: null | string | undefined;
+function syncImageCache() {
+  const token = useAccessStore().accessToken;
+  if (token === cacheToken) return;
+  cacheToken = token;
+  clearImageCache();
 }
 
 export function clearImageCache(fileId?: null | string) {

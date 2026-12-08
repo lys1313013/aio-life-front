@@ -1,4 +1,5 @@
 import { requestClient } from '#/api/request';
+import { fetchStorageImage } from '#/utils/file';
 
 export interface StorageObject {
   directory: boolean;
@@ -34,21 +35,16 @@ export async function readStorageObject(
   download = false,
   signal?: AbortSignal,
 ) {
-  const blob = await requestClient.get<Blob>(
-    `/system/storage/${download ? 'download' : 'preview'}`,
-    {
-      params: { key },
-      responseReturn: 'body',
-      responseType: 'blob',
-      signal,
-      timeout: 120_000,
-    },
-  );
-  if (
-    download
-      ? blob.type !== 'application/octet-stream'
-      : !blob.type.startsWith('image/')
-  ) {
+  if (!download) return fetchStorageImage(key, signal);
+
+  const blob = await requestClient.get<Blob>('/system/storage/download', {
+    params: { key },
+    responseReturn: 'body',
+    responseType: 'blob',
+    signal,
+    timeout: 120_000,
+  });
+  if (blob.type !== 'application/octet-stream') {
     throw new Error('文件读取失败');
   }
   return blob;

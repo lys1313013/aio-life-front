@@ -1,15 +1,19 @@
 <script setup lang="ts">
-import { ref, watch, onUnmounted } from 'vue';
+import { onUnmounted, ref, watch } from 'vue';
+
 import { useAccessStore } from '@vben/stores';
+
 import { ReloadOutlined, VideoCameraOutlined } from '@ant-design/icons-vue';
-import { getFilePreviewUrl } from '#/utils/file';
+
+import { fetchAttachmentImage } from '#/utils/file';
+
 const props = defineProps<{ fileId?: string; state?: string; title: string }>();
 const emit = defineEmits<{ retry: [] }>();
 const access = useAccessStore();
-const source = ref(''),
-  loading = ref(false),
-  failed = ref(false),
-  revision = ref(0);
+const failed = ref(false);
+const loading = ref(false);
+const revision = ref(0);
+const source = ref('');
 let generation = 0;
 let controller: AbortController | undefined;
 function release() {
@@ -24,15 +28,10 @@ watch(
     release();
     failed.value = false;
     loading.value = !!props.fileId && !!access.accessToken;
-    if (!loading.value) return;
+    if (!props.fileId || !loading.value) return;
     controller = new AbortController();
     try {
-      const response = await fetch(getFilePreviewUrl(props.fileId), {
-        headers: { Authorization: `Bearer ${access.accessToken}` },
-        signal: controller.signal,
-      });
-      if (!response.ok) throw new Error('封面加载失败');
-      const blob = await response.blob();
+      const blob = await fetchAttachmentImage(props.fileId, controller.signal);
       if (current !== generation) return;
       source.value = URL.createObjectURL(blob);
     } catch {

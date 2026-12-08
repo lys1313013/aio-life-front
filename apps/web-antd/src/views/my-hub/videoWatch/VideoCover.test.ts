@@ -1,36 +1,40 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { reactive } from 'vue';
+
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
 import VideoCover from './VideoCover.vue';
 
 const mocks = vi.hoisted(() => ({ access: { accessToken: 'fixture-token' } }));
 vi.mock('@vben/stores', () => ({ useAccessStore: () => mocks.access }));
-vi.mock('#/utils/file', () => ({
-  getFilePreviewUrl: (id: string) => '/api/file/preview/' + id,
-}));
+const fileId = '6da4db50-aec4-4ded-b776-0d71567e3584';
 const wrappers: ReturnType<typeof mount>[] = [];
 beforeEach(() => {
   mocks.access = reactive({ accessToken: 'fixture-token' });
+  vi.stubEnv('VITE_GLOB_API_URL', '/api');
   vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:fixture');
   vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
 });
 afterEach(() => {
   wrappers.splice(0).forEach((w) => w.unmount());
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
 it('封面通过内部文件接口携带鉴权加载，卸载释放图片', async () => {
   const fetch = vi
     .fn()
-    .mockResolvedValue({ ok: true, blob: async () => new Blob(['fixture']) });
+    .mockResolvedValue(
+      new Response(new Blob(['fixture'], { type: 'image/png' })),
+    );
   vi.stubGlobal('fetch', fetch);
   const wrapper = mount(VideoCover, {
-    props: { fileId: 'file-a', state: 'READY', title: '合成视频' },
+    props: { fileId, state: 'READY', title: '合成视频' },
   });
   wrappers.push(wrapper);
   await flushPromises();
   expect(fetch).toHaveBeenCalledWith(
-    '/api/file/preview/file-a',
+    `/api/file/preview/${fileId}`,
     expect.objectContaining({
       headers: { Authorization: 'Bearer fixture-token' },
     }),
@@ -52,7 +56,7 @@ it('切换账号时丢弃旧响应，不生成可继续展示的旧图片', asyn
     ),
   );
   const wrapper = mount(VideoCover, {
-    props: { fileId: 'file-a', title: '合成视频' },
+    props: { fileId, title: '合成视频' },
   });
   wrappers.push(wrapper);
   mocks.access.accessToken = '';
@@ -66,7 +70,7 @@ it('失败可重试，导入失败走重试事件而不是第三方外链', asyn
   const fetch = vi.fn().mockRejectedValue(new Error('503'));
   vi.stubGlobal('fetch', fetch);
   const wrapper = mount(VideoCover, {
-    props: { fileId: 'file-a', title: '合成视频' },
+    props: { fileId, title: '合成视频' },
   });
   wrappers.push(wrapper);
   await flushPromises();

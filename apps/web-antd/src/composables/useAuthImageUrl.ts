@@ -1,12 +1,16 @@
 import { ref, watchEffect } from 'vue';
 
+import { useAccessStore } from '@vben/stores';
+
 import { fetchAuthImageUrl } from '#/utils/file';
+import { createPublicImage } from '#/utils/public-image';
 
 export function useAuthImageUrl(
   source: () => null | string | undefined,
   publicSource?: () => null | string | undefined,
   fallbackSource?: () => null | string | undefined,
 ) {
+  const access = useAccessStore();
   const blobUrl = ref('');
   const loading = ref(false);
   const error = ref(false);
@@ -23,11 +27,17 @@ export function useAuthImageUrl(
     blobUrl.value = '';
     error.value = false;
     if (publicUrl) {
+      const source = createPublicImage(publicUrl);
+      if (!source) {
+        error.value = true;
+        loading.value = false;
+        return;
+      }
       loading.value = true;
-      const image = new Image();
+      const { image, url } = source;
       image.onload = () => {
         if (!cancelled) {
-          blobUrl.value = publicUrl;
+          blobUrl.value = url;
           loading.value = false;
         }
       };
@@ -37,7 +47,7 @@ export function useAuthImageUrl(
           loading.value = false;
         }
       };
-      image.src = publicUrl;
+      image.src = url;
       onCleanup(() => {
         cancelled = true;
         image.onload = null;
@@ -45,7 +55,7 @@ export function useAuthImageUrl(
       });
       return;
     }
-    if (!id && !fallbackId) {
+    if ((!id && !fallbackId) || !access.accessToken) {
       blobUrl.value = '';
       loading.value = false;
       error.value = false;

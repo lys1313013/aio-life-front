@@ -8,9 +8,13 @@ import { fetchAuthImageUrl } from '#/utils/file';
 import { useAuthImageUrl } from './useAuthImageUrl';
 
 vi.mock('#/utils/file', () => ({ fetchAuthImageUrl: vi.fn() }));
+vi.mock('@vben/stores', () => ({
+  useAccessStore: () => ({ accessToken: 'test-token' }),
+}));
 const images: Array<{
   onerror: (() => void) | null;
   onload: (() => void) | null;
+  referrerPolicy: string;
   src: string;
 }> = [];
 const wrappers: Array<ReturnType<typeof mount>> = [];
@@ -22,6 +26,7 @@ beforeEach(() => {
     class {
       onerror = null;
       onload = null;
+      referrerPolicy = '';
       src = '';
       constructor() {
         images.push(this);
@@ -56,11 +61,21 @@ it('公共图片直接使用服务端URL且加载期间保留loading，不下载
   const url = 'https://example.test/api/public/images/a.png';
   const result = render(ref('a'), ref(url));
   expect(images[0]?.src).toBe(url);
+  expect(images[0]?.referrerPolicy).toBe('no-referrer');
   expect(result.loading.value).toBe(true);
   expect(fetchAuthImageUrl).not.toHaveBeenCalled();
   images[0]?.onload?.();
   expect(result.blobUrl.value).toBe(url);
   expect(result.loading.value).toBe(false);
+});
+it('拒绝带内嵌凭据的外链，既不加载也不尝试鉴权', () => {
+  const result = render(
+    ref('a'),
+    ref('https://name:secret@example.test/a.png'),
+  );
+  expect(result.error.value).toBe(true);
+  expect(images).toHaveLength(0);
+  expect(fetchAuthImageUrl).not.toHaveBeenCalled();
 });
 it('临时上传和私人图片继续鉴权加载', async () => {
   vi.mocked(fetchAuthImageUrl).mockResolvedValue('blob:private');
