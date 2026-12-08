@@ -10,8 +10,10 @@ import { EchartsUI, useEcharts } from '@vben/plugins/echarts';
 import { DatePicker, Empty, Segmented, Spin } from 'ant-design-vue';
 import dayjs from 'dayjs';
 
+import PublicImage from '#/components/PublicImage.vue';
+
 import BookLink from './book-link.vue';
-import { readingTime, safeLink } from './format';
+import { readingTime } from './format';
 
 const props = defineProps<{
   baseTime: number;
@@ -146,9 +148,8 @@ watch(() => [props.stats, props.mode], draw);
           :book="row.book"
         >
           <span>{{ String(i + 1).padStart(2, '0') }}</span>
-          <img
-            v-if="safeLink(row.book?.cover ?? row.albumInfo?.cover)"
-            :src="safeLink(row.book?.cover ?? row.albumInfo?.cover)"
+          <PublicImage
+            :src="row.book?.cover ?? row.albumInfo?.cover"
             alt="封面"
           />
           <div>

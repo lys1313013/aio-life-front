@@ -13,6 +13,7 @@ import { Button, message, Radio, RadioGroup, Slider } from 'ant-design-vue';
 import { uploadCover } from '#/api/bank-card';
 import { AppModal as Modal } from '#/components/app-modal';
 import { fetchAuthImageUrl } from '#/utils/file';
+import { createPublicImage, getPublicImageUrl } from '#/utils/public-image';
 
 const props = defineProps<{
   active: boolean;
@@ -111,7 +112,9 @@ async function editExisting() {
   loadingExisting.value = true;
   emit('pending', true);
   try {
-    const url = props.publicUrl || (await fetchAuthImageUrl(props.fileId));
+    const url = props.publicUrl
+      ? getPublicImageUrl(props.publicUrl)
+      : await fetchAuthImageUrl(props.fileId);
     if (request !== generation) return;
     if (!url) throw new Error('卡面加载失败');
     // 鉴权图片 URL 由共享缓存管理，关闭调整窗不能撤销它。
@@ -158,9 +161,11 @@ async function confirm() {
   emit('pending', true);
   let file: File;
   try {
-    const img = new Image();
-    if (props.publicUrl && source.value === props.publicUrl)
-      img.crossOrigin = 'anonymous';
+    const img =
+      source.value === getPublicImageUrl(props.publicUrl)
+        ? createPublicImage(source.value, true)?.image
+        : new Image();
+    if (!img) throw new Error('图片地址无效');
     img.src = source.value;
     await img.decode();
     if (img.naturalWidth * img.naturalHeight > 16_000_000)

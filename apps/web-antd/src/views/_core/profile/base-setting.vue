@@ -13,6 +13,7 @@ import {
   uploadAvatarApi,
 } from '#/api/core/user';
 import { useAuthStore } from '#/store/auth';
+import { fetchAuthImageUrl } from '#/utils/file';
 
 import { avatarFileList, avatarProfilePayload } from './avatar-settings';
 
@@ -35,14 +36,15 @@ const handlePaste = async (e: ClipboardEvent) => {
       uploading.value++;
       try {
         const uploaded = await uploadAvatarApi(file);
+        const preview = await fetchAuthImageUrl(uploaded.id).catch(() => '');
         profileBaseSettingRef.value
           .getFormApi()
           .setFieldValue(
             'avatarFiles',
-            avatarFileList({
-              avatarFileId: uploaded.id,
-              avatarUrl: uploaded.fileUrl,
-            }),
+            avatarFileList(
+              { avatarFileId: uploaded.id, avatarUrl: uploaded.fileUrl },
+              preview,
+            ),
           );
       } catch {
         // 请求错误由全局拦截器提示，保留原表单。
@@ -64,8 +66,7 @@ const formSchema = computed((): VbenFormSchema[] => {
           uploading.value++;
           try {
             const uploaded = await uploadAvatarApi(file);
-            const url = uploaded.fileUrl;
-            file.url = url;
+            file.url = await fetchAuthImageUrl(uploaded.id).catch(() => '');
             onSuccess(uploaded, file);
           } catch (error) {
             onError(error);

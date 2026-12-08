@@ -33,10 +33,11 @@ import {
   syncWeread,
 } from '#/api/core/weread';
 import { AppModal as Modal } from '#/components/app-modal';
+import PublicImage from '#/components/PublicImage.vue';
 
 import BookLink from './book-link.vue';
 import Dashboard from './dashboard.vue';
-import { readingDate, readingTime, safeLink } from './format';
+import { readingDate, readingTime } from './format';
 import Notes from './notes.vue';
 import Shelf from './shelf.vue';
 
@@ -334,11 +335,7 @@ onBeforeUnmount(() => {
     <Modal v-model:open="detailOpen" title="书籍详情" centered :footer="null">
       <template v-if="detailBook">
         <div class="wr-detail-head">
-          <img
-            v-if="safeLink(detailBook.cover)"
-            :src="safeLink(detailBook.cover)"
-            alt="封面"
-          />
+          <PublicImage :src="detailBook.cover" alt="封面" />
           <div>
             <h3>{{ detailBook.title }}</h3>
             <p class="text-muted-foreground">{{ detailBook.author }}</p>

@@ -3,6 +3,7 @@ import type { RankingMedia } from '#/api/rankings';
 
 import { computed, ref } from 'vue';
 
+import { useAppConfig } from '@vben/hooks';
 import { IconifyIcon } from '@vben/icons';
 
 import { useIntersectionObserver } from '@vueuse/core';
@@ -17,7 +18,8 @@ const props = defineProps<{
 
 const host = ref<HTMLElement>();
 const visible = ref(false);
-const apiBase = import.meta.env.VITE_GLOB_API_URL || '';
+const { apiURL } = useAppConfig(import.meta.env, import.meta.env.PROD);
+const apiBase = (apiURL || '/api').replace(/\/+$/, '');
 const { isSupported, stop } = useIntersectionObserver(host, ([entry]) => {
   if (!entry?.isIntersecting) return;
   visible.value = true;

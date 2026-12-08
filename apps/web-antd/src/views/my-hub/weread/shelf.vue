@@ -5,7 +5,7 @@ import { computed, ref } from 'vue';
 
 import { Empty, Input, Select } from 'ant-design-vue';
 
-import { safeLink } from './format';
+import PublicImage from '#/components/PublicImage.vue';
 
 const props = defineProps<{
   books: WereadBook[];
@@ -78,13 +78,13 @@ const filtered = computed(() =>
         <span class="wr-book-status">{{
           book.finishReading === 1 ? '已读完' : '未读完'
         }}</span>
-        <img
-          v-if="safeLink(book.cover)"
-          :src="safeLink(book.cover)"
+        <PublicImage
+          :src="book.cover"
           :alt="`${book.title}封面`"
           loading="lazy"
-        />
-        <span v-else class="wr-muted">暂无封面</span>
+        >
+          <template #fallback><span class="wr-muted">暂无封面</span></template>
+        </PublicImage>
       </div>
       <div class="wr-book-body">
         <h3 class="wr-clamp" :title="book.title">{{ book.title }}</h3>

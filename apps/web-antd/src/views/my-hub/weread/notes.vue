@@ -14,8 +14,9 @@ import {
 } from 'ant-design-vue';
 
 import { getWereadNotes } from '#/api/core/weread';
+import PublicImage from '#/components/PublicImage.vue';
 
-import { readingDate, safeLink } from './format';
+import { readingDate } from './format';
 
 const props = defineProps<{
   initialBookId?: string;
@@ -152,11 +153,7 @@ onBeforeUnmount(() => {
           :class="{ active: n.bookId === selected }"
           @click="selectBook(n.bookId)"
         >
-          <img
-            v-if="safeLink(n.book.cover)"
-            :src="safeLink(n.book.cover)"
-            alt="封面"
-          />
+          <PublicImage :src="n.book.cover" alt="封面" />
           <div>
             <h3 class="wr-clamp">{{ n.book.title }}</h3>
             <small
@@ -172,11 +169,7 @@ onBeforeUnmount(() => {
       <Spin :spinning="loading">
         <template v-if="current">
           <div class="wr-detail-head">
-            <img
-              v-if="safeLink(current.book.cover)"
-              :src="safeLink(current.book.cover)"
-              alt="封面"
-            />
+            <PublicImage :src="current.book.cover" alt="封面" />
             <div>
               <h3>{{ current.book.title }}</h3>
               <p class="wr-muted">{{ current.book.author }}</p>

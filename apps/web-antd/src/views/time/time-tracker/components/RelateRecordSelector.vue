@@ -247,29 +247,15 @@ onBeforeUnmount(() => {
     >
       <div class="card-content">
         <AuthImage
-          v-if="selectedItem.fileId"
+          v-if="selectedItem.fileId || selectedItem.coverImgUrl"
           :file-id="selectedItem.fileId"
+          :fallback-file-id="selectedItem.coverImgUrl"
           :width="60"
           :height="80"
-          style="object-fit: cover; border-radius: 4px"
+          alt=""
+          class="block shrink-0 rounded object-cover"
+          style="width: 60px; height: 80px"
         />
-        <span
-          v-else-if="selectedItem.coverImgUrl"
-          class="cover-img-cell"
-          style="width: 60px; height: 80px; border-radius: 4px"
-        >
-          <span class="cover-img-placeholder"></span>
-          <img
-            :src="selectedItem.coverImgUrl"
-            :width="60"
-            :height="80"
-            class="cover-img-fade"
-            referrerpolicy="no-referrer"
-            @load="
-              (e) => (e.target as HTMLImageElement).classList.add('loaded')
-            "
-          />
-        </span>
         <div class="info">
           <div class="title">{{ selectedItem.title }}</div>
           <div class="progress">
@@ -358,39 +344,19 @@ onBeforeUnmount(() => {
           >
             <div class="card-inner aspect-[3/4]">
               <AuthImage
-                v-if="item.fileId"
                 :file-id="item.fileId"
-                style="
-                  width: 100%;
-                  height: 100%;
-                  object-fit: cover;
-                  display: block;
-                  border-radius: 4px;
-                "
-              />
-              <span
-                v-else-if="item.coverImgUrl"
-                class="cover-img-cell"
-                style="width: 100%; height: 100%; border-radius: 4px"
+                :fallback-file-id="item.coverImgUrl"
+                alt=""
+                class="block h-full w-full object-cover"
               >
-                <span class="cover-img-placeholder"></span>
-                <img
-                  :src="item.coverImgUrl"
-                  class="cover-img-fade"
-                  style="
-                    width: 100%;
-                    height: 100%;
-                    object-fit: cover;
-                    display: block;
-                    border-radius: 4px;
-                  "
-                  referrerpolicy="no-referrer"
-                  @load="
-                    (e) =>
-                      (e.target as HTMLImageElement).classList.add('loaded')
-                  "
-                />
-              </span>
+                <template #fallback>
+                  <span
+                    class="flex h-full items-center justify-center bg-secondary px-2 text-center text-xs text-muted-foreground"
+                  >
+                    <span class="line-clamp-3">{{ item.title }}</span>
+                  </span>
+                </template>
+              </AuthImage>
             </div>
             <div class="record-status">
               <Tag :color="getStatusColor(item.status)">
@@ -585,18 +551,6 @@ onBeforeUnmount(() => {
   height: 100%;
   background: var(--color-fill-tertiary, #f5f5f5);
   animation: cover-pulse 1.5s ease-in-out infinite;
-}
-
-.cover-img-fade {
-  position: absolute;
-  top: 0;
-  left: 0;
-  opacity: 0;
-  transition: opacity 0.3s ease;
-}
-
-.cover-img-fade.loaded {
-  opacity: 1;
 }
 
 .selected-card-skeleton {

@@ -79,6 +79,7 @@ vi.mock('#/api/membership/providers', () => ({
   membershipProviderIconUrl: (key: string, dark = false) =>
     `/api/membership/provider-icons/${key}${dark ? '?dark=true' : ''}`,
 }));
+vi.mock('#/api/rankings', () => ({ retryWorkCover: vi.fn() }));
 vi.mock('ant-design-vue', () => {
   const wrapper = { template: '<div><slot /></div>' };
   return {

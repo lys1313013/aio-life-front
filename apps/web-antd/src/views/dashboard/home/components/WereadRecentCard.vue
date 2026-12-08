@@ -426,7 +426,7 @@ function readingDate(value: string) {
               <BusinessCardCover
                 class="weread-cover"
                 natural-ratio
-                :url="book.cover"
+                :public-url="book.cover"
                 :icon="visuals.visual('section.weread').icon"
               />
               <span class="weread-content">

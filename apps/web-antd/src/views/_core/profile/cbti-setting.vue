@@ -48,6 +48,8 @@ import {
   uploadCbtiPersonalityImageApi,
 } from '#/api/core/cbti';
 import { AppModalFooter, AppModal as Modal } from '#/components/app-modal';
+import PublicImage from '#/components/PublicImage.vue';
+import { createPublicImage } from '#/utils/public-image';
 
 import CbtiRadarChart from './cbti/components/CbtiRadarChart.vue';
 import CbtiVectorEditor from './cbti/components/CbtiVectorEditor.vue';
@@ -121,12 +123,16 @@ const savePoster = () => {
   downloadPoster(posterUrl.value, `CBTI-${result.value.personality.code}.png`);
 };
 
-const loadImage = async (src: string) => {
-  const img = new Image();
+const loadImage = async (src: string, publicImage = false) => {
+  const source = publicImage
+    ? createPublicImage(src, true)
+    : { image: new Image(), url: src };
+  if (!source) throw new Error('图片地址无效');
+  const img = source.image;
   await new Promise<void>((resolve, reject) => {
     img.onload = () => resolve();
     img.onerror = () => reject(new Error('image load failed'));
-    img.src = src;
+    img.src = source.url;
   });
   return img;
 };
@@ -186,7 +192,7 @@ const generatePoster = async () => {
 
     try {
       if (p.imageUrl) {
-        const charImg = await loadImage(p.imageUrl);
+        const charImg = await loadImage(p.imageUrl, true);
         const imgH = f(300);
         const imgW = imgH * (charImg.width / charImg.height);
         ctx.drawImage(charImg, (W - imgW) / 2, f(110), imgW, imgH);
@@ -1109,12 +1115,14 @@ onMounted(() => {
             <div
               class="mx-auto mb-6 flex h-40 w-40 items-center justify-center overflow-hidden rounded-2xl border border-orange-100 bg-white/70"
             >
-              <img
-                v-if="result.personality.imageUrl"
+              <PublicImage
                 :src="result.personality.imageUrl"
                 class="h-full w-full object-contain"
-              />
-              <span v-else class="font-mono text-stone-300">NO IMG</span>
+              >
+                <template #fallback>
+                  <span class="font-mono text-stone-300">NO IMG</span>
+                </template>
+              </PublicImage>
             </div>
             <div
               class="font-mono text-5xl font-black tracking-wider md:text-7xl"
@@ -1427,8 +1435,7 @@ onMounted(() => {
             <div
               class="mx-auto mb-2 flex h-14 w-14 items-center justify-center overflow-hidden rounded-lg border border-orange-100 bg-orange-50"
             >
-              <img
-                v-if="p.imageUrl"
+              <PublicImage
                 :src="p.imageUrl"
                 class="h-full w-full object-contain"
               />
@@ -1459,8 +1466,7 @@ onMounted(() => {
             <div
               class="flex h-24 w-24 items-center justify-center overflow-hidden rounded-2xl border border-orange-100 bg-orange-50"
             >
-              <img
-                v-if="currentTypeDetail.imageUrl"
+              <PublicImage
                 :src="currentTypeDetail.imageUrl"
                 class="h-full w-full object-contain"
               />
@@ -1551,8 +1557,7 @@ onMounted(() => {
                   <div
                     class="flex h-7 w-7 items-center justify-center overflow-hidden rounded-lg border border-orange-100 bg-orange-50"
                   >
-                    <img
-                      v-if="record.imageUrl"
+                    <PublicImage
                       :src="record.imageUrl"
                       class="h-full w-full object-contain"
                     />
@@ -1657,12 +1662,14 @@ onMounted(() => {
                     "
                     @click="openAdminImagePreview(record)"
                   >
-                    <img
-                      v-if="record.imageUrl"
+                    <PublicImage
                       :src="record.imageUrl"
                       class="h-full w-full object-contain"
-                    />
-                    <span v-else class="text-xs text-stone-400">无图</span>
+                    >
+                      <template #fallback>
+                        <span class="text-xs text-stone-400">无图</span>
+                      </template>
+                    </PublicImage>
                   </button>
                 </template>
                 <template v-else-if="column.key === 'code'">
@@ -1748,8 +1755,7 @@ onMounted(() => {
           <div
             class="flex h-[70vh] w-full items-center justify-center overflow-hidden rounded-xl border border-stone-200 bg-stone-50"
           >
-            <img
-              v-if="adminImagePreviewUrl"
+            <PublicImage
               :src="adminImagePreviewUrl"
               class="max-h-[70vh] max-w-full object-contain"
             />

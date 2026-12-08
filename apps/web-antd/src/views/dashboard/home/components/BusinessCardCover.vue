@@ -8,19 +8,16 @@ import { VbenIcon } from '@vben/common-ui';
 import { useAuthImageUrl } from '#/composables/useAuthImageUrl';
 
 const props = defineProps<{
-  fileId?: string;
+  fallbackFileId?: null | string;
+  fileId?: null | string;
   icon: Component | string;
   naturalRatio?: boolean;
-  url?: string;
+  publicUrl?: string;
 }>();
-const sharedCover = () =>
-  props.url && /^\/creative-works\/\d+\/cover$/.test(props.url)
-    ? props.url
-    : undefined;
 const { blobUrl, loading } = useAuthImageUrl(
   () => props.fileId,
-  () => (props.fileId || sharedCover() ? undefined : props.url),
-  sharedCover,
+  () => props.publicUrl,
+  () => props.fallbackFileId,
 );
 const failed = ref(false);
 const loaded = ref(false);

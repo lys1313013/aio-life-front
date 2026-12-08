@@ -1,19 +1,21 @@
 import type { UpdateUserParams } from '#/api/core/user';
 
-type UploadedAvatar = { id: string; fileUrl: string };
-type AvatarItem = { status?: string; response?: UploadedAvatar };
+import { getPublicImageUrl } from '#/utils/public-image';
 
-export function avatarFileList(data: {
-  avatarFileId?: string | null;
-  avatarUrl?: string | null;
-}) {
+type UploadedAvatar = { fileUrl: string; id: string };
+type AvatarItem = { response?: UploadedAvatar; status?: string };
+
+export function avatarFileList(
+  data: { avatarFileId?: null | string; avatarUrl?: null | string },
+  previewUrl = getPublicImageUrl(data.avatarUrl) || '',
+) {
   return data.avatarFileId
     ? [
         {
           name: 'avatar.png',
           status: 'done',
           uid: data.avatarFileId,
-          url: data.avatarUrl || '',
+          url: previewUrl,
           response: { id: data.avatarFileId, fileUrl: data.avatarUrl || '' },
         },
       ]
@@ -22,9 +24,9 @@ export function avatarFileList(data: {
 
 /** 上传项只用于展示，提交只取服务端返回的文件 ID；空列表显式清除。 */
 export function avatarProfilePayload(values: {
-  nickname: string;
-  introduction: string;
   avatarFiles?: AvatarItem[];
+  introduction: string;
+  nickname: string;
 }): UpdateUserParams {
   const result: UpdateUserParams = {
     nickname: values.nickname,

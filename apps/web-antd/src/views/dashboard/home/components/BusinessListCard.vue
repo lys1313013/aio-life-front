@@ -482,7 +482,7 @@ defineExpose({ reload: () => load(true) });
               v-else-if="item.media"
               class="media-cover"
               :file-id="item.fileId"
-              :url="item.coverUrl"
+              :fallback-file-id="item.coverUrl"
               :icon="icon"
             />
             <span

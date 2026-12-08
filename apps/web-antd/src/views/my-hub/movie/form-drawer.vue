@@ -8,10 +8,9 @@ import { Button, Input, message, Tooltip, Upload } from 'ant-design-vue';
 import { useAppForm } from '#/adapter/form';
 import { PROGRESS_STATUS } from '#/api/core/progress-status';
 import { MovieApi } from '#/api/movie';
+import { retryWorkCover } from '#/api/rankings';
 import { AppModalDelete, AppModalFooter } from '#/components/app-modal';
 import { fetchAuthImageUrl } from '#/utils/file';
-
-import { retryWorkCover } from '#/api/rankings';
 
 const props = defineProps<{
   values?: any;
@@ -183,11 +182,12 @@ watch(
     if (newVal) {
       formApi.setValues(newVal);
       previewImg.value = '';
-      const image = newVal.fileId || newVal.coverImgUrl;
-      if (image) {
-        fetchAuthImageUrl(image).then((url) => {
-          if (props.values === newVal) previewImg.value = url;
-        }).catch(() => {});
+      if (newVal.fileId || newVal.coverImgUrl) {
+        fetchAuthImageUrl(newVal.fileId, newVal.coverImgUrl)
+          .then((url) => {
+            if (props.values === newVal) previewImg.value = url;
+          })
+          .catch(() => {});
       }
       doubanUrl.value = newVal.url || '';
     } else {
@@ -219,16 +219,14 @@ const handleParseDouban = async () => {
       if (res.type) parsedValues.type = res.type;
       // 用户选择的附件优先于共享作品封面。
       parsedValues.coverImgUrl = res.coverImgUrl || null;
-      const selectedFile = (await formApi.getValues()).fileId || res.fileId || null;
+      const { fileId } = await formApi.getValues();
+      const selectedFile = fileId || res.fileId || null;
       parsedValues.fileId = selectedFile;
       retryCoverWorkId.value = res.retryCoverWorkId;
-      if (selectedFile) {
-        previewImg.value = await fetchAuthImageUrl(selectedFile);
-      } else if (res.coverImgUrl) {
-        previewImg.value = await fetchAuthImageUrl(res.coverImgUrl).catch(() => '');
-      } else {
-        previewImg.value = '';
-      }
+      previewImg.value = await fetchAuthImageUrl(
+        selectedFile,
+        res.coverImgUrl,
+      ).catch(() => '');
       if (res.totalProgress) parsedValues.totalProgress = res.totalProgress;
 
       // 自动将链接填入表单的 url 字段
@@ -368,7 +366,15 @@ const handleDelete = async () => {
               </div>
             </div>
           </Upload>
-          <Button v-if="retryCoverWorkId && !previewImg" type="link" size="small" :loading="retrying" @click="retryCover">重试封面</Button>
+          <Button
+            v-if="retryCoverWorkId && !previewImg"
+            type="link"
+            size="small"
+            :loading="retrying"
+            @click="retryCover"
+          >
+            重试封面
+          </Button>
         </div>
 
         <div class="min-w-0 flex-1 self-center">

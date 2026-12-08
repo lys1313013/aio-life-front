@@ -1,4 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils';
+
 import { beforeEach, expect, it, vi } from 'vitest';
 
 import BaseSetting from './base-setting.vue';
@@ -7,17 +8,19 @@ const state = vi.hoisted(() => ({
   getUserInfoApi: vi.fn(),
   updateUserInfoApi: vi.fn(),
   uploadAvatarApi: vi.fn(),
+  fetchAuthImageUrl: vi.fn(),
   fetchUserInfo: vi.fn(),
   form: { setValues: vi.fn(), setFieldValue: vi.fn() },
 }));
 vi.mock('#/api/core/user', () => state);
 vi.mock('#/store/auth', () => ({ useAuthStore: () => state }));
+vi.mock('#/utils/file', () => ({ fetchAuthImageUrl: state.fetchAuthImageUrl }));
 vi.mock('@vben/common-ui', async () => {
   const { defineComponent, h } = await import('vue');
   return {
     ProfileBaseSetting: defineComponent({
       name: 'ProfileBaseSetting',
-      props: ['formSchema', 'loading'],
+      props: { formSchema: { type: Array, required: true }, loading: Boolean },
       emits: ['submit'],
       setup(_, { expose }) {
         expose({ getFormApi: () => state.form });
@@ -29,7 +32,7 @@ vi.mock('@vben/common-ui', async () => {
 vi.mock('ant-design-vue', () => ({ message: { error: vi.fn() } }));
 
 const id = 'a1b2c3d4-1234-4abc-8def-1234567890ab';
-const url = 'https://example.test/api/file/preview/' + id;
+const url = `https://example.test/api/file/preview/${id}`;
 const profile = {
   nickname: '测试用户',
   introduction: '简介',
@@ -42,6 +45,7 @@ beforeEach(() => {
   state.fetchUserInfo.mockResolvedValue(profile);
   state.updateUserInfoApi.mockResolvedValue(null);
   state.uploadAvatarApi.mockResolvedValue({ id, fileUrl: url });
+  state.fetchAuthImageUrl.mockResolvedValue('blob:avatar-preview');
 });
 
 it('上传响应保留文件 ID，保存只提交 avatarFileId，移除项发送 null', async () => {
@@ -58,6 +62,7 @@ it('上传响应保留文件 ID，保存只提交 avatarFileId，移除项发送
     onError: vi.fn(),
   });
   expect(success.mock.calls[0]?.[0]).toEqual({ id, fileUrl: url });
+  expect(state.fetchAuthImageUrl).toHaveBeenCalledWith(id);
   form.vm.$emit('submit', {
     nickname: '新昵称',
     introduction: '新简介',
@@ -101,7 +106,10 @@ it('粘贴图片仅更新头像上传项，不重载覆盖尚未保存的昵称�
   expect(state.form.setFieldValue).toHaveBeenCalledWith(
     'avatarFiles',
     expect.arrayContaining([
-      expect.objectContaining({ response: { id, fileUrl: url } }),
+      expect.objectContaining({
+        response: { id, fileUrl: url },
+        url: 'blob:avatar-preview',
+      }),
     ]),
   );
   expect(state.fetchUserInfo).not.toHaveBeenCalled();

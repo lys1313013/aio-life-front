@@ -93,7 +93,7 @@ defineExpose({
               class="shelf-cover"
               natural-ratio
               :file-id="item.fileId"
-              :url="item.coverUrl"
+              :fallback-file-id="item.coverUrl"
               :icon="icon"
             />
           </button>
