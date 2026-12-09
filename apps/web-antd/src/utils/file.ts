@@ -18,7 +18,7 @@ function filePreviewPath(fileId: string) {
   throw new Error('图片附件标识无效');
 }
 
-function imageApiUrl(path: string) {
+export function imageApiUrl(path: string) {
   const { apiURL } = useAppConfig(import.meta.env, import.meta.env.PROD);
   const base = (apiURL || '/api').replace(/\/+$/, '');
   if (!base || /^\/(?!\/)[\w/-]*$/.test(base)) return base + path;
@@ -84,14 +84,6 @@ async function fetchInternalImage(path: string, signal?: AbortSignal) {
   if (token !== useAccessStore().accessToken) throw new FilePreviewError(401);
   if (!blob.type.startsWith('image/')) throw new Error('图片响应格式无效');
   return blob;
-}
-
-export function fetchStorageImage(key: string, signal?: AbortSignal) {
-  const timeout = AbortSignal.timeout(120_000);
-  return fetchInternalImage(
-    `/system/storage/preview?key=${encodeURIComponent(key)}`,
-    signal ? AbortSignal.any([signal, timeout]) : timeout,
-  );
 }
 
 export function fetchAttachmentImage(fileId: string, signal?: AbortSignal) {

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { clearImageCache, fetchAuthImageUrl, fetchStorageImage } from './file';
+import { clearImageCache, fetchAuthImageUrl } from './file';
 
 const access = vi.hoisted(() => ({ accessToken: 'test-token' }));
 vi.mock('@vben/stores', () => ({
@@ -92,19 +92,6 @@ describe('attachment preview with a shared cover', () => {
       'redirect blocked',
     );
     expect(fetchImage.mock.calls).toEqual([[attachmentUrl, options]]);
-  });
-
-  it('keeps storage preview keys in the query and uses the internal transport', async () => {
-    fetchImage.mockResolvedValueOnce(image());
-    await expect(
-      fetchStorageImage('https://external.example/a b.png'),
-    ).resolves.toBeInstanceOf(Blob);
-    expect(fetchImage.mock.calls).toEqual([
-      [
-        '/api/system/storage/preview?key=https%3A%2F%2Fexternal.example%2Fa%20b.png',
-        options,
-      ],
-    ]);
   });
 
   it('never reuses images from the previous account or fetches after logout', async () => {

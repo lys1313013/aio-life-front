@@ -1,23 +1,37 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { requestClient } from './request';
+import { readStorageObject } from './system/storage';
 
 const mocks = vi.hoisted(() => ({
+  accessToken: 'fixture-token',
+  isAccessChecked: false,
   error: vi.fn(),
   logout: vi.fn(),
   setAccessToken: vi.fn(),
+  setLoginExpired: vi.fn(),
   triggerUnlock: vi.fn(),
 }));
 
 vi.mock('@vben/hooks', () => ({ useAppConfig: () => ({ apiURL: '/api' }) }));
 vi.mock('@vben/locales', () => ({ $t: (key: string) => key }));
 vi.mock('@vben/preferences', () => ({
-  preferences: { app: { enableRefreshToken: false, locale: 'zh-CN' } },
+  preferences: {
+    app: {
+      enableRefreshToken: false,
+      locale: 'zh-CN',
+      loginExpiredMode: 'modal',
+    },
+  },
 }));
 vi.mock('@vben/stores', () => ({
   useAccessStore: () => ({
-    accessToken: 'fixture-token',
+    get accessToken() {
+      return mocks.accessToken;
+    },
+    isAccessChecked: mocks.isAccessChecked,
     setAccessToken: mocks.setAccessToken,
+    setLoginExpired: mocks.setLoginExpired,
   }),
 }));
 vi.mock('ant-design-vue', () => ({ message: { error: mocks.error } }));
@@ -92,5 +106,62 @@ describe('统一响应协议', () => {
     await expect(requestClient.get('/user/info')).rejects.toBeDefined();
     expect(mocks.setAccessToken).toHaveBeenCalledWith(null);
     expect(mocks.logout).toHaveBeenCalledOnce();
+  });
+});
+
+describe('管理员存储预览', () => {
+  const fetchImage = vi.fn<typeof fetch>();
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.accessToken = 'fixture-token';
+    mocks.isAccessChecked = true;
+    fetchImage.mockReset();
+    vi.stubGlobal('fetch', fetchImage);
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('只请求内部图片接口，不带 Cookie，不跟随重定向', async () => {
+    const key = 'https://external.example/a b&c.png';
+    fetchImage.mockResolvedValueOnce(
+      new Response('image', { headers: { 'Content-Type': 'image/png' } }),
+    );
+    await expect(readStorageObject(key)).resolves.toMatchObject({
+      type: 'image/png',
+    });
+    expect(fetchImage).toHaveBeenCalledOnce();
+    const request = fetchImage.mock.calls[0]![0] as Request;
+    const url = new URL(request.url);
+    expect(url.origin).toBe(window.location.origin);
+    expect(url.pathname).toBe('/api/system/storage/preview');
+    expect([...url.searchParams]).toEqual([['key', key]]);
+    expect(request.headers.get('Authorization')).toBe('Bearer fixture-token');
+    expect(request.credentials).toBe('omit');
+    expect(request.redirect).toBe('error');
+    expect(request.referrerPolicy).toBe('no-referrer');
+    expect(mocks.logout).not.toHaveBeenCalled();
+  });
+
+  it('当前会话的 HTTP 401 触发统一重新登录弹窗', async () => {
+    fetchImage.mockResolvedValueOnce(
+      new Response('登录已过期', { status: 401 }),
+    );
+    await expect(readStorageObject('assets/a.png')).rejects.toBeDefined();
+    expect(mocks.setAccessToken).toHaveBeenCalledExactlyOnceWith(null);
+    expect(mocks.setLoginExpired).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
+  it('切换账号后才收到的旧 401 不会退出当前账号', async () => {
+    fetchImage.mockImplementationOnce(async () => {
+      mocks.accessToken = 'next-account';
+      return new Response(null, { status: 401 });
+    });
+    await expect(readStorageObject('assets/a.png')).rejects.toThrow(
+      '登录状态已变化',
+    );
+    expect(mocks.setAccessToken).not.toHaveBeenCalled();
+    expect(mocks.setLoginExpired).not.toHaveBeenCalled();
+    expect(mocks.logout).not.toHaveBeenCalled();
   });
 });
