@@ -84,9 +84,14 @@ async function mountPage() {
           template: '<div><slot /></div>',
         },
         ATable: {
-          props: ['dataSource', 'expandedRowKeys'],
+          props: ['customRow', 'dataSource', 'expandedRowKeys'],
           template: `<div>
-            <div v-for="record in dataSource" :key="record.id">
+            <div
+              v-for="record in dataSource.flatMap(node => [node, ...(expandedRowKeys.includes(node.id) ? (node.children || []) : [])])"
+              :key="record.id"
+              v-bind="customRow(record)"
+            >
+              <slot name="bodyCell" :column="{ key: 'title' }" :record="record" />
               <slot name="bodyCell" :column="{ key: 'visibleClients' }" :record="record" />
               <slot name="bodyCell" :column="{ key: 'action' }" :record="record" />
             </div>
@@ -97,16 +102,16 @@ async function mountPage() {
           template: '<button @click="$emit(\'click\')"><slot /></button>',
         },
         ATree: {
-          inheritAttrs: false,
-          props: [
-            'treeData',
-            'selectedKeys',
-            'expandedKeys',
-            'draggable',
-            'allowDrop',
-          ],
-          emits: ['select', 'drop', 'update:expandedKeys'],
-          template: '<div />',
+          props: ['treeData', 'selectedKeys', 'expandedKeys'],
+          emits: ['select', 'update:expandedKeys'],
+          template: `<div>
+            <div v-for="node in treeData.flatMap(node => [node, ...(node.children || [])])"
+              :key="node.key" class="ant-tree-treenode">
+              <span class="ant-tree-node-content-wrapper" @click="$emit('select', [node.key], { node })">
+                <slot name="title" v-bind="node" />
+              </span>
+            </div>
+          </div>`,
         },
       },
     },
@@ -119,13 +124,32 @@ async function select(wrapper: ReturnType<typeof shallowMount>, id: string) {
   wrapper.findComponent(Tree).vm.$emit('select', [id], { node: { key: id } });
   await wrapper.vm.$nextTick();
 }
-function drop(wrapper: ReturnType<typeof shallowMount>, target = 'child-a') {
-  wrapper.findComponent(Tree).vm.$emit('drop', {
-    dragNode: { key: 'child-b' },
-    node: { key: target, pos: '0-0-0' },
-    dropPosition: -1,
-    dropToGap: true,
-  });
+async function drag(
+  wrapper: ReturnType<typeof shallowMount>,
+  { area = 'tree', hold = true, target = 'child-a' } = {},
+) {
+  const region = wrapper.get(`.menu-${area}`);
+  const source = region.get(
+    area === 'tree'
+      ? '[data-menu-id="child-b"]'
+      : '[data-menu-id="child-b"] [data-menu-drag-handle]',
+  );
+  const destination = region.get(`[data-menu-id="${target}"]`);
+  const hitTest = vi
+    .spyOn(document, 'elementFromPoint')
+    .mockReturnValue(destination.element);
+  vi.useFakeTimers({ toFake: ['clearTimeout', 'setTimeout'] });
+  try {
+    await source.trigger('mousedown', { button: 0, clientY: 20 });
+    if (hold) vi.advanceTimersByTime(300);
+    window.dispatchEvent(
+      new MouseEvent('mousemove', { buttons: 1, clientY: -10 }),
+    );
+    window.dispatchEvent(new MouseEvent('mouseup', { clientY: -10 }));
+  } finally {
+    vi.useRealTimers();
+    hitTest.mockRestore();
+  }
 }
 
 beforeEach(() => {
@@ -178,8 +202,11 @@ describe('菜单树与明细联动', () => {
   it('同级节点排序值重复时仍能交换，并保留后代和选中状态', async () => {
     const wrapper = await mountPage();
     await select(wrapper, parentId);
-    drop(wrapper);
+    await drag(wrapper);
     await flushPromises();
+    await wrapper
+      .get('.menu-tree [data-menu-id="child-b"]')
+      .trigger('click', { detail: 1 });
     expect(api.updateMenuSortApi).toHaveBeenCalledWith('child-a', 4);
     const parent = wrapper.findComponent(Table).props('dataSource')?.[0];
     expect(parent?.children?.map((item: SysMenuAdminItem) => item.id)).toEqual([
@@ -195,9 +222,42 @@ describe('菜单树与明细联动', () => {
 
   it('拒绝跨父节点拖动，不发送排序请求', async () => {
     const wrapper = await mountPage();
-    drop(wrapper, 'other-root');
+    await drag(wrapper, { target: 'other-root' });
     await flushPromises();
     expect(api.updateMenuSortApi).not.toHaveBeenCalled();
+  });
+
+  it('移除排序开关，快速经过其他菜单不排序，普通点击仍可选中', async () => {
+    const wrapper = await mountPage();
+    expect(wrapper.find('[aria-label="拖拽排序"]').exists()).toBe(false);
+    await drag(wrapper, { hold: false });
+    await wrapper
+      .get('.menu-tree [data-menu-id="child-b"]')
+      .trigger('click', { detail: 1 });
+    expect(api.updateMenuSortApi).not.toHaveBeenCalled();
+    expect(wrapper.findComponent(Tree).props('selectedKeys')).toEqual([
+      'child-b',
+    ]);
+  });
+
+  it('明细中的同级行可长按排序，并同步菜单树顺序', async () => {
+    const wrapper = await mountPage();
+    await select(wrapper, parentId);
+    await drag(wrapper, { area: 'table', hold: false });
+    await drag(wrapper, { area: 'table', target: parentId });
+    expect(api.updateMenuSortApi).not.toHaveBeenCalled();
+
+    await drag(wrapper, { area: 'table' });
+    await flushPromises();
+    expect(api.updateMenuSortApi).toHaveBeenCalledExactlyOnceWith('child-a', 4);
+    for (const area of ['table', 'tree']) {
+      expect(
+        wrapper
+          .findAll(`.menu-${area} [data-menu-id^="child-"]`)
+          .map((row) => row.attributes('data-menu-id')),
+      ).toEqual(['child-b', 'child-a']);
+    }
+    expect(api.getMenuAdminTreeApi).toHaveBeenCalledTimes(1);
   });
 
   it('单字段切换展示端并局部更新，不丢失子菜单', async () => {
@@ -274,7 +334,7 @@ describe('菜单树与明细联动', () => {
     });
     const wrapper = await mountPage();
     await select(wrapper, parentId);
-    drop(wrapper);
+    await drag(wrapper);
     await flushPromises();
     expect(api.getMenuAdminTreeApi).toHaveBeenCalledTimes(1);
     finish?.();

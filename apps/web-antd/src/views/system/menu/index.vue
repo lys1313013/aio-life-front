@@ -40,10 +40,13 @@ import { refreshNavigation } from '#/router/navigation';
 import { accessRoutes } from '#/router/routes';
 import { useAuthStore } from '#/store';
 
+import { useMenuDrag } from './use-menu-drag';
+
 const loading = ref(false);
 const list = ref<SysMenuAdminItem[]>([]);
 
-const isDragSortEnabled = ref(false);
+const menuTreeScroll = ref<HTMLElement>();
+const menuTableArea = ref<HTMLElement>();
 const expandedRowKeys = ref<string[]>([]);
 const expandedTreeKeys = ref<string[]>([]);
 const selectedId = ref<null | string>(null);
@@ -432,48 +435,33 @@ const updateVisibleClients = async (row: Record<string, any>, bits: (string | nu
   }
 };
 
-const allowDrop: TreeProps['allowDrop'] = ({
-  dragNode,
-  dropNode,
-  dropPosition,
-}) => {
-  const source = findMenu(String(dragNode.key));
-  const target = findMenu(String(dropNode.key));
-  return (
-    sortingIds.value.length === 0 &&
-    dropPosition !== 0 &&
-    !!source &&
-    !!target &&
-    source.id !== target.id &&
-    source.parentId === target.parentId
-  );
+const getSortableSiblings = (id: string) => {
+  if (loading.value || sortingIds.value.length > 0) return;
+  const source = findMenu(id);
+  if (!source) return;
+  const siblings = source.parentId
+    ? findMenu(source.parentId)?.children
+    : list.value;
+  if (
+    siblings &&
+    siblings.length > 1 &&
+    !siblings.some((item) => isBusy(item.id))
+  )
+    return siblings;
 };
 
-const handleDrop: TreeProps['onDrop'] = async ({
-  dragNode,
-  node,
-  dropPosition,
-  dropToGap,
-}) => {
-  const source = findMenu(String(dragNode.key));
-  const target = findMenu(String(node.key));
-  if (
-    !dropToGap ||
-    !node.pos ||
-    !source ||
-    !target ||
-    source.id === target.id ||
-    source.parentId !== target.parentId ||
-    sortingIds.value.length > 0
-  )
-    return;
-  const siblings =
-    source.parentId ? findMenu(source.parentId)?.children : list.value;
-  if (!siblings || siblings.some((item) => isBusy(item.id))) return;
-  const ordered = siblings.filter((item) => item.id !== source.id);
-  const targetIndex = ordered.findIndex((item) => item.id === target.id);
-  const position = dropPosition - Number(node.pos?.split('-').at(-1));
-  ordered.splice(targetIndex + (position > 0 ? 1 : 0), 0, source);
+const handleDrop = async (
+  sourceId: string,
+  targetId: string,
+  after: boolean,
+) => {
+  const siblings = getSortableSiblings(sourceId);
+  const source = siblings?.find((item) => item.id === sourceId);
+  if (!siblings || !source || sourceId === targetId) return;
+  const ordered = siblings.filter((item) => item.id !== sourceId);
+  const targetIndex = ordered.findIndex((item) => item.id === targetId);
+  if (targetIndex === -1) return;
+  ordered.splice(targetIndex + (after ? 1 : 0), 0, source);
   if (ordered.every((item, index) => item.id === siblings[index]?.id)) return;
   const firstSort = Math.min(...siblings.map((item) => item.sortOrder ?? 0));
   const changes = ordered
@@ -483,7 +471,9 @@ const handleDrop: TreeProps['onDrop'] = async ({
   try {
     // Wait for every request before recovering from a partially failed reorder.
     const results = await Promise.allSettled(
-      changes.map(({ item, sortOrder }) => updateMenuSortApi(item.id, sortOrder)),
+      changes.map(({ item, sortOrder }) =>
+        updateMenuSortApi(item.id, sortOrder),
+      ),
     );
     if (results.some((result) => result.status === 'rejected')) {
       await load();
@@ -500,6 +490,23 @@ const handleDrop: TreeProps['onDrop'] = async ({
     sortingIds.value = [];
   }
 };
+
+const menuDrag = useMenuDrag({
+  canStart: (id) => !!getSortableSiblings(id),
+  canDrop: (sourceId, targetId) =>
+    sourceId !== targetId &&
+    getSortableSiblings(sourceId)?.some((item) => item.id === targetId) ===
+      true,
+  drop: handleDrop,
+});
+
+const menuTableRow = (record: SysMenuAdminItem) => ({
+  'data-menu-id': record.id,
+  class: [
+    record.id === selectedId.value ? 'menu-selected-row' : '',
+    menuDrag.rowClass(record.id, menuTableArea.value),
+  ].join(' '),
+});
 
 const handleDelete = async (id: string) => {
   const row = findMenu(id);
@@ -536,19 +543,6 @@ onMounted(() => {
         <aside class="menu-sidebar min-w-0" aria-label="菜单导航">
           <div class="menu-toolbar justify-start">
             <Button
-              :type="isDragSortEnabled ? 'primary' : 'text'"
-              shape="circle"
-              :aria-pressed="isDragSortEnabled"
-              aria-label="拖拽排序"
-              :title="isDragSortEnabled ? '关闭拖拽排序' : '开启拖拽排序'"
-              :disabled="loading || sortingIds.length > 0"
-              @click="isDragSortEnabled = !isDragSortEnabled"
-            >
-              <template #icon>
-                <VbenIcon icon="lucide:grip-vertical" class="size-4" />
-              </template>
-            </Button>
-            <Button
               type="text"
               shape="circle"
               :aria-label="isAllExpanded ? '全部折叠' : '全部展开'"
@@ -582,23 +576,34 @@ onMounted(() => {
             </Button>
           </div>
 
-          <div class="menu-tree-scroll">
+          <div
+            ref="menuTreeScroll"
+            class="menu-tree-scroll"
+            @click.capture="menuDrag.guardClick"
+            @contextmenu="menuDrag.guardContextMenu"
+            @mousedown="menuDrag.start"
+            @pointerdown.capture="menuDrag.resetClick"
+            @touchmove="menuDrag.moveTouch"
+            @touchstart.passive="menuDrag.start"
+          >
             <Tree
               v-if="treeData.length > 0"
               class="menu-tree"
               :tree-data="treeData"
               :selected-keys="selectedId ? [selectedId] : []"
               v-model:expanded-keys="expandedTreeKeys"
-              :draggable="isDragSortEnabled && sortingIds.length === 0"
-              :allow-drop="allowDrop"
               block-node
               @select="handleSelect"
-              @drop="handleDrop"
             >
               <template #title="{ key, title, iconName, iconColor, inactive }">
                 <span
-                  class="inline-flex max-w-full items-center gap-2"
-                  :class="{ 'text-muted-foreground': inactive }"
+                  class="flex w-full items-center gap-2"
+                  data-menu-drag-handle
+                  :data-menu-id="key"
+                  :class="[
+                    { 'text-muted-foreground': inactive },
+                    menuDrag.rowClass(String(key), menuTreeScroll),
+                  ]"
                 >
                   <Spin v-if="isBusy(String(key))" size="small" />
                   <VbenIcon
@@ -618,7 +623,17 @@ onMounted(() => {
             />
           </div>
         </aside>
-        <section class="menu-detail min-w-0" aria-label="菜单明细">
+        <section
+          ref="menuTableArea"
+          class="menu-detail min-w-0"
+          aria-label="菜单明细"
+          @click.capture="menuDrag.guardClick"
+          @contextmenu="menuDrag.guardContextMenu"
+          @mousedown="menuDrag.start"
+          @pointerdown.capture="menuDrag.resetClick"
+          @touchmove="menuDrag.moveTouch"
+          @touchstart.passive="menuDrag.start"
+        >
           <div class="menu-toolbar justify-end">
             <Button
               type="text"
@@ -654,10 +669,7 @@ onMounted(() => {
             v-model:expanded-row-keys="expandedRowKeys"
             table-layout="fixed"
             :scroll="{ x: 920 }"
-            :row-class-name="
-              (record: SysMenuAdminItem) =>
-                record.id === selectedId ? 'menu-selected-row' : ''
-            "
+            :custom-row="menuTableRow"
           >
             <template #emptyText>
               <Empty
@@ -687,7 +699,14 @@ onMounted(() => {
             </template>
             <template #bodyCell="{ column, record }">
               <template v-if="column.key === 'title'">
-                <div class="flex items-center gap-2">
+                <div
+                  class="flex items-center gap-2"
+                  :data-menu-drag-handle="
+                    record.id !== selectedId && getSortableSiblings(record.id)
+                      ? ''
+                      : undefined
+                  "
+                >
                   <VbenIcon
                     v-if="record.meta?.icon"
                     :icon="record.meta.icon"
@@ -926,6 +945,8 @@ onMounted(() => {
 
 .menu-tree {
   background: transparent;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .menu-tree :deep(.ant-tree-node-content-wrapper) {
@@ -937,6 +958,21 @@ onMounted(() => {
 
 .menu-tree :deep(.ant-tree-title) {
   display: block;
+}
+
+.menu-tree .menu-drag-grabbed {
+  cursor: grabbing;
+  opacity: 0.55;
+}
+
+.menu-tree .menu-drag-before,
+.menu-table :deep(.menu-drag-before > td) {
+  box-shadow: inset 0 2px hsl(var(--primary));
+}
+
+.menu-tree .menu-drag-after,
+.menu-table :deep(.menu-drag-after > td) {
+  box-shadow: inset 0 -2px hsl(var(--primary));
 }
 
 .menu-tree :deep(.ant-tree-treenode) {
@@ -955,6 +991,20 @@ onMounted(() => {
 
 .menu-table :deep(.menu-selected-row > td) {
   background: hsl(var(--primary) / 4%);
+}
+
+.menu-table [data-menu-drag-handle] {
+  cursor: grab;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.menu-table :deep(.menu-drag-grabbed > td) {
+  background: hsl(var(--primary) / 10%);
+}
+
+.menu-table :deep(.menu-drag-grabbed [data-menu-drag-handle]) {
+  cursor: grabbing;
 }
 
 .menu-table :deep(.ant-table-placeholder .ant-empty) {
