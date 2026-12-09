@@ -123,7 +123,7 @@ async function keyboard(item: T, direction: number) {
         @keydown.alt.up.prevent.self="keyboard(item, -1)"
         @keydown.alt.down.prevent.self="keyboard(item, 1)"
       >
-        <slot :item="item"></slot>
+        <slot :item="item" :dragging="dragging"></slot>
       </div>
     </template>
   </draggable>

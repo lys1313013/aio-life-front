@@ -5,42 +5,37 @@ import { createTimeCardSwipe } from './time-card-swipe';
 function fixture() {
   let date = 0;
   let now = 1000;
-  const changed = vi.fn((step: number) => {
+  const release = vi.fn((step: number) => {
     date += step;
   });
   const drag = vi.fn();
   const swipe = createTimeCardSwipe(
-    () => true,
-    changed,
-    (step) => date + step <= 0,
-    drag,
+    {
+      canChange: (step) => date + step <= 0,
+      enabled: () => true,
+      onDrag: drag,
+      onRelease: release,
+      width: () => 360,
+    },
     () => now,
   );
   return {
     swipe,
-    changed,
+    release,
     drag,
-    advance: () => {
-      now += 250;
+    advance: (ms: number) => {
+      now += ms;
     },
   };
 }
-const mouse = (x: number, extra: MouseEventInit = {}) =>
-  Object.assign(
-    new MouseEvent('mousemove', {
-      clientX: x,
-      clientY: 50,
-      button: 0,
-      buttons: 1,
-      ...extra,
-    }),
-    { preventDefault: vi.fn() },
-  );
-function drag(swipe: ReturnType<typeof createTimeCardSwipe>, dx: number) {
-  swipe.mouseStart(mouse(200));
-  swipe.mouseMove(mouse(200 + dx));
-  swipe.mouseEnd(mouse(200 + dx, { buttons: 0 }));
-}
+const point = (x: number, y = 50) =>
+  new PointerEvent('pointermove', {
+    button: 0,
+    clientX: x,
+    clientY: y,
+    isPrimary: true,
+    pointerId: 1,
+  });
 const wheel = (x: number, y = 0) =>
   ({
     deltaX: x,
@@ -50,33 +45,67 @@ const wheel = (x: number, y = 0) =>
     preventDefault: vi.fn(),
   }) as unknown as WheelEvent;
 
-describe('首页时迹桌面手势', () => {
-  it('右拖前一天、左拖回今天，未来不偏移、不翻日', () => {
+describe('首页时迹横滑', () => {
+  it('今天边界逐渐增加阻力并回弹', () => {
     const f = fixture();
-    drag(f.swipe, -120);
-    expect(f.changed).not.toHaveBeenCalled();
-    expect(f.drag).not.toHaveBeenCalledWith(expect.any(Number), true);
-    drag(f.swipe, 120);
-    expect(f.changed).toHaveBeenLastCalledWith(-1);
+    f.swipe.pointerStart(point(240));
+    f.swipe.pointerMove(point(160));
+    const first = f.drag.mock.lastCall![0];
+    f.swipe.pointerMove(point(80));
+    const second = f.drag.mock.lastCall![0];
+    expect(second).toBeLessThan(first);
+    expect(second).toBeGreaterThan(first * 2);
+    f.swipe.pointerEnd(point(80));
+    expect(f.release).toHaveBeenCalledExactlyOnceWith(0);
     expect(f.swipe.ignoreClick()).toBe(true);
-    drag(f.swipe, -120);
-    expect(f.changed).toHaveBeenLastCalledWith(1);
   });
-  it('触控板达到阈值才切日，同一串惯性只触发一次', () => {
+
+  it('正常跟手，慢速短拖回弹，快速轻甩或长拖翻日', () => {
+    const f = fixture();
+    f.swipe.pointerStart(point(140));
+    f.advance(180);
+    f.swipe.pointerMove(point(180));
+    expect(f.drag).toHaveBeenLastCalledWith(40);
+    f.swipe.pointerEnd(point(180));
+    expect(f.release).toHaveBeenLastCalledWith(0);
+
+    f.swipe.pointerStart(point(140));
+    f.advance(40);
+    f.swipe.pointerMove(point(180));
+    f.swipe.pointerEnd(point(180));
+    expect(f.release).toHaveBeenLastCalledWith(-1);
+
+    f.swipe.pointerStart(point(220));
+    f.advance(400);
+    f.swipe.pointerMove(point(80));
+    f.swipe.pointerEnd(point(80));
+    expect(f.release).toHaveBeenLastCalledWith(1);
+  });
+
+  it('最近的快速位移停顿后不再翻日', () => {
+    const f = fixture();
+    f.swipe.pointerStart(point(140));
+    f.advance(30);
+    f.swipe.pointerMove(point(190));
+    f.advance(120);
+    f.swipe.pointerEnd(point(190));
+    expect(f.release).toHaveBeenCalledExactlyOnceWith(0);
+  });
+
+  it('触控板先跟手，再吸附，同一串惯性只翻一次', () => {
     const f = fixture();
     f.swipe.wheel(wheel(-30));
-    expect(f.changed).not.toHaveBeenCalled();
+    expect(f.drag).toHaveBeenLastCalledWith(30);
+    expect(f.release).not.toHaveBeenCalled();
     f.swipe.wheel(wheel(-30));
     f.swipe.wheel(wheel(-150));
-    expect(f.changed).toHaveBeenCalledExactlyOnceWith(-1);
-    f.advance();
+    expect(f.release).toHaveBeenCalledExactlyOnceWith(-1);
+    f.advance(250);
     f.swipe.wheel(wheel(100));
-    expect(f.changed).toHaveBeenLastCalledWith(1);
-    f.advance();
-    f.swipe.wheel(wheel(100));
-    expect(f.changed).toHaveBeenCalledTimes(2);
+    expect(f.release).toHaveBeenLastCalledWith(1);
   });
-  it('纵向滚动与缩放保留原生行为；取消鼠标拖动不翻日', () => {
+
+  it('保留纵向滚动与缩放，指针取消时回弹', () => {
     const f = fixture();
     const vertical = wheel(3, 100);
     expect(f.swipe.wheel(vertical)).toBe(false);
@@ -84,10 +113,16 @@ describe('首页时迹桌面手势', () => {
     expect(f.swipe.wheel({ ...wheel(100), ctrlKey: true } as WheelEvent)).toBe(
       false,
     );
-    f.swipe.mouseStart(mouse(200));
-    f.swipe.mouseMove(mouse(320));
-    f.swipe.cancel();
-    f.swipe.mouseEnd(mouse(320));
-    expect(f.changed).not.toHaveBeenCalled();
+
+    f.swipe.pointerStart(point(140));
+    f.swipe.pointerMove(point(141, 90));
+    f.swipe.pointerEnd(point(280, 90));
+    expect(f.release).not.toHaveBeenCalled();
+
+    f.swipe.pointerStart(point(140));
+    f.swipe.pointerMove(point(280));
+    f.swipe.pointerCancel(point(280));
+    f.swipe.pointerEnd(point(280));
+    expect(f.release).toHaveBeenCalledExactlyOnceWith(0);
   });
 });

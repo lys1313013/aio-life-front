@@ -10,36 +10,46 @@ const mocks = vi.hoisted(() => ({
   categories: vi.fn(),
   render: vi.fn(),
 }));
-vi.mock('#/api/core/time-tracker', () => ({ query: mocks.records }));
+vi.mock('#/api/core/time-tracker', () => ({ queryByDateRange: mocks.records }));
 vi.mock('#/api/core/time-tracker-category', () => ({
   listCategories: mocks.categories,
 }));
 vi.mock('@vben/plugins/echarts', () => ({
   EchartsUI: { template: '<div />' },
-  useEcharts: () => ({ renderEcharts: mocks.render }),
+  useEcharts: () => ({
+    getChartInstance: () => null,
+    renderEcharts: mocks.render,
+  }),
 }));
 vi.mock('#/views/time/time-tracker/components/TimeTrackerModal.vue', () => ({
   default: { template: '<div />' },
 }));
-enableAutoUnmount(afterEach);
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.categories.mockResolvedValue([
     { id: 'category', name: '工作', color: '#5879ce', isTrackTime: 1 },
   ]);
-  mocks.records.mockResolvedValue([
+  mocks.records.mockImplementation(async ({ condition }) => [
     {
       id: '9223372036854775807',
+      date: condition.startDate,
+      categoryId: 'category',
+      startMinute: 60,
+      endMinute: 65,
+    },
+    {
+      id: '9223372036854775806',
+      date: condition.endDate,
       categoryId: 'category',
       startMinute: 60,
       endMinute: 90,
     },
   ]);
 });
+enableAutoUnmount(afterEach);
+afterEach(() => vi.useRealTimers());
 it('刷新失败保留时迹、图表和上次记录边界，重试成功才更新', async () => {
-  const wrapper = mount(TimeTracker, {
-    global: { directives: { loading: {} } },
-  });
+  const wrapper = mountCard();
   await flushPromises();
   expect(wrapper.emitted('update:last-end')?.at(-1)).toEqual([91]);
   const renders = mocks.render.mock.calls.length;
@@ -61,25 +71,29 @@ it('保存后查询使旧响应失效，明细和边界一起使用最新结果'
         finish = resolve;
       }),
   );
-  const wrapper = mount(TimeTracker, {
-    global: { directives: { loading: {} } },
-  });
+  const wrapper = mountCard();
   await flushPromises();
   mocks.records.mockResolvedValueOnce([
-    { id: 'new', categoryId: 'category', startMinute: 100, endMinute: 120 },
+    {
+      id: 'new',
+      categoryId: 'category',
+      date: dayjs().format('YYYY-MM-DD'),
+      startMinute: 100,
+      endMinute: 120,
+    },
   ]);
   await wrapper.vm.loadData(true);
-  finish([{ id: 'old', categoryId: 'category', startMinute: 60, endMinute: 90 }]);
+  finish([
+    { id: 'old', categoryId: 'category', startMinute: 60, endMinute: 90 },
+  ]);
   await flushPromises();
   expect(wrapper.emitted('update:last-end')?.at(-1)).toEqual([121]);
-  expect(mocks.render).toHaveBeenCalledTimes(1);
+  expect(mocks.render).toHaveBeenCalledTimes(2);
 });
 
 it('首次加载失败提供重试，不显示成功空态', async () => {
   mocks.records.mockRejectedValueOnce(new Error('offline'));
-  const wrapper = mount(TimeTracker, {
-    global: { directives: { loading: {} } },
-  });
+  const wrapper = mountCard();
   await flushPromises();
   expect(wrapper.text()).not.toContain('今日暂无记录');
   await wrapper.get('button[aria-label="时迹加载失败，重试"]').trigger('click');
@@ -88,47 +102,70 @@ it('首次加载失败提供重试，不显示成功空态', async () => {
   expect(wrapper.text()).toContain('工作');
 });
 
-async function swipe(wrapper: ReturnType<typeof mount>, dx: number) {
+function mountCard() {
+  const wrapper = mount(TimeTracker, {
+    props: { today: dayjs().format('YYYY-MM-DD') },
+    global: { directives: { loading: {} } },
+  });
   const surface = wrapper.get('.time-day-swipe');
-  const point = (x: number) => ({ clientX: x, clientY: 100 });
-  await surface.trigger('touchstart', {
-    touches: [point(200)],
-    changedTouches: [],
+  Object.defineProperty(surface.element, 'clientWidth', { value: 360 });
+  return wrapper;
+}
+
+function pointer(type: string, x: number) {
+  return new PointerEvent(type, {
+    bubbles: true,
+    clientX: x,
+    clientY: 100,
+    isPrimary: true,
+    pointerId: 1,
+    pointerType: 'touch',
   });
-  await surface.trigger('touchmove', {
-    touches: [point(200 + dx)],
-    changedTouches: [],
-  });
-  await surface.trigger('touchend', {
-    touches: [],
-    changedTouches: [point(200 + dx)],
-  });
+}
+
+async function drag(wrapper: ReturnType<typeof mountCard>, dx: number) {
+  wrapper
+    .get('.time-day-swipe')
+    .element.dispatchEvent(pointer('pointerdown', 200));
+  window.dispatchEvent(pointer('pointermove', 200 + dx));
+  await wrapper.vm.$nextTick();
+  window.dispatchEvent(pointer('pointerup', 200 + dx));
   await flushPromises();
 }
 
 it('右滑前一天、左滑后一天；跨月刷新保留浏览日期且不进入未来', async () => {
-  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
   vi.setSystemTime(new Date('2026-03-01T12:00:00'));
   try {
-    const wrapper = mount(TimeTracker, {
-      global: { directives: { loading: {} } },
-    });
+    const wrapper = mountCard();
     await flushPromises();
-    await swipe(wrapper, -120);
+    await drag(wrapper, -130);
+    vi.advanceTimersByTime(360);
+    await flushPromises();
     expect(mocks.records).toHaveBeenCalledTimes(1);
-    await swipe(wrapper, 120);
+    await drag(wrapper, 130);
+    expect(wrapper.vm.date).toBe('2026-03-01');
+    expect(wrapper.get('.time-day-track').attributes('style')).toContain(
+      '100%',
+    );
+    vi.advanceTimersByTime(360);
+    await flushPromises();
     expect(wrapper.vm.date).toBe('2026-02-28');
     expect(mocks.records).toHaveBeenLastCalledWith({
-      condition: { date: '2026-02-28' },
+      condition: { startDate: '2026-02-27', endDate: '2026-03-01' },
     });
-    expect(wrapper.get('[role="region"]').attributes('aria-label')).toBe(
-      '2026-02-28时迹明细',
-    );
+    expect(
+      wrapper
+        .get('.time-day-page-active [role="region"]')
+        .attributes('aria-label'),
+    ).toBe('2026-02-28时迹明细');
     await wrapper.vm.loadData();
     expect(mocks.records).toHaveBeenLastCalledWith({
-      condition: { date: '2026-02-28' },
+      condition: { startDate: '2026-02-27', endDate: '2026-03-01' },
     });
-    await swipe(wrapper, -120);
+    await drag(wrapper, -130);
+    vi.advanceTimersByTime(360);
+    await flushPromises();
     expect(wrapper.vm.date).toBe('2026-03-01');
   } finally {
     vi.useRealTimers();
@@ -136,13 +173,14 @@ it('右滑前一天、左滑后一天；跨月刷新保留浏览日期且不进�
 });
 
 it('翻日失败保留已显示日期和记录，重试加载原目标日期', async () => {
-  const wrapper = mount(TimeTracker, {
-    global: { directives: { loading: {} } },
-  });
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const wrapper = mountCard();
   await flushPromises();
   const today = dayjs().format('YYYY-MM-DD');
   mocks.records.mockRejectedValueOnce(new Error('offline'));
-  await swipe(wrapper, 120);
+  await drag(wrapper, 130);
+  vi.advanceTimersByTime(620);
+  await flushPromises();
   expect(wrapper.vm.failed).toBe(true);
   expect(wrapper.vm.date).toBe(today);
   expect(wrapper.text()).toContain('工作');

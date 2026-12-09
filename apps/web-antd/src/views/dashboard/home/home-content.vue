@@ -829,7 +829,7 @@ watch(
       :visible="sectionVisible"
       class="mt-2 grid items-stretch gap-2 sm:mt-3 sm:gap-3 md:grid-cols-2 lg:grid-cols-3"
     >
-      <template #default="{ item: section }">
+      <template #default="{ dragging, item: section }">
         <button
           v-if="
             sectionMenus[section.cardKey] && lockedCardMenu(section.cardKey)
@@ -891,6 +891,8 @@ watch(
                   timeTrackerCardRef = el;
                 }
               "
+              :sorting="dragging"
+              :today="timeTrackerToday"
               @success="handleTimeTrackerSuccess"
               @update:last-end="(v) => (timeTrackerLastEnd = v)"
               @update:date="(v) => (timeTrackerDate = v)"
