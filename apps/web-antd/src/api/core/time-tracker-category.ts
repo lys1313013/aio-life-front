@@ -1,4 +1,4 @@
-import type { ApiRequests } from '#/api/payload';
+import type { ApiRequests, TimeTrackerCategoryOrderVO } from '#/api/payload';
 
 import { pickPayload, pickPayloadList } from '#/api/payload';
 import { requestClient } from '#/api/request';
@@ -107,6 +107,15 @@ export async function adminSaveCategory(
   return await requestClient.post(
     '/timeTrackerCategory/admin',
     pickPayload('TimeTrackerCategoryAdminCreateReq', normalizeParent(data)),
+  );
+}
+
+export async function adminMoveCategory(
+  data: ApiRequests['TimeTrackerCategoryAdminMoveReq'],
+): Promise<TimeTrackerCategoryOrderVO[]> {
+  return await requestClient.put(
+    '/timeTrackerCategory/admin/order',
+    pickPayload('TimeTrackerCategoryAdminMoveReq', data),
   );
 }
 

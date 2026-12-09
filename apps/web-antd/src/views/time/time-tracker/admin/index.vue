@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import type { TimeTrackerCategoryEntity } from '#/api/core/time-tracker-category';
 
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 
 import { IconPicker, Page } from '@vben/common-ui';
+import { useSortable } from '@vben/hooks';
 import { iconCollectionOptions } from '@vben/icons';
 
 import {
   DeleteOutlined,
   DownOutlined,
   EditOutlined,
+  HolderOutlined,
   InfoCircleOutlined,
   PlusOutlined,
   RightOutlined,
@@ -31,10 +33,12 @@ import {
 import {
   adminDeleteCategory,
   adminListCategories,
+  adminMoveCategory,
   adminSaveCategory,
   adminUpdateCategory,
 } from '#/api/core/time-tracker-category';
 import { AppModal as Modal } from '#/components/app-modal';
+import GlobalFloatBtn from '#/components/global-float-btn/index.vue';
 
 import { isRootCategory, orderCategoryTree } from '../category-tree';
 import {
@@ -46,7 +50,11 @@ import {
 const loading = ref(false);
 const submitting = ref(false);
 const loadingCategoryId = ref<null | string>(null);
+const sortingCategory = ref<TimeTrackerCategoryEntity>();
 const publicCategories = ref<TimeTrackerCategoryEntity[]>([]);
+const tableContainer = ref<HTMLElement>();
+let listRequest = 0;
+let sortRevision = 0;
 
 const collapsedParents = ref<string[]>([]);
 const hasChildren = (id: string) =>
@@ -63,42 +71,50 @@ const visibleCategories = computed(() =>
   ),
 );
 const columns = [
-  { title: '排序', dataIndex: 'sortOrder', key: 'sortOrder', width: 80 },
-  { title: '图标', dataIndex: 'icon', key: 'icon', width: 80, align: 'center' },
+  { key: 'drag', width: 48, align: 'center' },
+  { title: '排序', dataIndex: 'sortOrder', key: 'sortOrder', width: 64 },
+  { title: '图标', dataIndex: 'icon', key: 'icon', width: 64, align: 'center' },
   {
     title: '名称',
     dataIndex: 'name',
     key: 'name',
-    width: 160,
+    width: 140,
     align: 'left',
   },
   {
     title: '卡片统计',
     dataIndex: 'isTrackTime',
     key: 'isTrackTime',
-    width: 100,
+    width: 110,
     align: 'center',
   },
   {
     title: '是否启用',
     dataIndex: 'isEnabled',
     key: 'isEnabled',
-    width: 100,
+    width: 92,
     align: 'center',
   },
-  { title: '操作', key: 'action', width: 150, align: 'center' },
+  { title: '操作', key: 'action', width: 140, align: 'center' },
 ];
 
 const fetchCategories = async () => {
+  const request = ++listRequest;
+  const revision = sortRevision;
   loading.value = true;
   try {
     const list = await adminListCategories();
+    if (request !== listRequest) return;
+    if (revision !== sortRevision) {
+      await fetchCategories();
+      return;
+    }
     publicCategories.value = orderCategoryTree(list);
   } catch (error) {
     console.error('Failed to fetch categories:', error);
     // 全局拦截器已提示
   } finally {
-    loading.value = false;
+    if (request === listRequest) loading.value = false;
   }
 };
 
@@ -106,10 +122,116 @@ onMounted(() => {
   fetchCategories();
 });
 
+async function moveCategory(
+  source: TimeTrackerCategoryEntity,
+  target: TimeTrackerCategoryEntity,
+  after: boolean,
+) {
+  if (sortingCategory.value || loading.value || !source.id || !target.id)
+    return;
+  if (source.id === target.id || source.parentId !== target.parentId) return;
+
+  sortingCategory.value = source;
+  try {
+    const order = await adminMoveCategory({
+      id: source.id,
+      targetId: target.id,
+      after,
+    });
+    const ranks = new Map(order.map(({ id, sortOrder }) => [id, sortOrder]));
+    sortRevision += 1;
+    for (const category of publicCategories.value) {
+      const rank = category.id && ranks.get(category.id);
+      if (typeof rank === 'number') category.sortOrder = rank;
+    }
+  } catch {
+    // 顺序仍沿用当前列表，错误由请求拦截器提示。
+  } finally {
+    sortingCategory.value = undefined;
+  }
+}
+
+function moveWithKeyboard(id: string, direction: -1 | 1) {
+  const source = visibleCategories.value.find((row) => row.id === id);
+  if (!source) return;
+  const siblings = visibleCategories.value.filter(
+    (row) => row.parentId === source.parentId,
+  );
+  const target = siblings[siblings.indexOf(source) + direction];
+  if (target) void moveCategory(source, target, direction > 0);
+}
+
+watch(
+  tableContainer,
+  async (container, _, onCleanup) => {
+    const body = container?.querySelector<HTMLElement>('.ant-table-tbody');
+    if (!body) return;
+
+    let cancelled = false;
+    let destroy: (() => void) | undefined;
+    let draggedRows: TimeTrackerCategoryEntity[] = [];
+    let originalNextSibling: ChildNode | null = null;
+    onCleanup(() => {
+      cancelled = true;
+      destroy?.();
+    });
+
+    const sortable = await useSortable(body, {
+      draggable: 'tr[data-row-key]',
+      handle: '.category-drag-handle',
+      animation: 150,
+      delay: 200,
+      touchStartThreshold: 5,
+      ghostClass: 'opacity-40',
+      onChoose({ item }) {
+        draggedRows = visibleCategories.value;
+        originalNextSibling = item.nextSibling;
+      },
+      onMove({ dragged, related }) {
+        if (loading.value || sortingCategory.value) return false;
+        const source = draggedRows.find(
+          (row) => row.id === dragged.dataset.rowKey,
+        );
+        const target = draggedRows.find(
+          (row) => row.id === related.dataset.rowKey,
+        );
+        return !!source && !!target && source.parentId === target.parentId;
+      },
+      onEnd({ item, oldDraggableIndex, newDraggableIndex }) {
+        if (oldDraggableIndex === newDraggableIndex) return;
+        // 恢复 Sortable 移动过的 DOM，随后由 Vue 按保存结果更新整棵树。
+        if (originalNextSibling?.parentNode === body) {
+          originalNextSibling.before(item);
+        } else if (!originalNextSibling) {
+          body.append(item);
+        }
+        if (
+          oldDraggableIndex === undefined ||
+          newDraggableIndex === undefined ||
+          draggedRows !== visibleCategories.value
+        )
+          return;
+        const source = draggedRows[oldDraggableIndex];
+        const target = draggedRows[newDraggableIndex];
+        if (source && target)
+          void moveCategory(
+            source,
+            target,
+            newDraggableIndex > oldDraggableIndex,
+          );
+      },
+    }).initializeSortable();
+    if (cancelled) sortable?.destroy();
+    else destroy = () => sortable?.destroy();
+  },
+  { flush: 'post' },
+);
+
 const editModalVisible = ref(false);
 const showIconPickerModal = ref(false);
 const formRef = ref();
 const isEdit = ref(false);
+const originalSortOrder = ref<number>();
 const selectedIconSet = ref('lucide');
 
 const handleIconSelect = (icon: string) => {
@@ -160,13 +282,6 @@ const modalTitle = computed(() =>
 const handleAddCategory = (parentId = '') => {
   isEdit.value = false;
   selectedIconSet.value = 'lucide';
-  const nextSort =
-    Math.max(
-      -10,
-      ...publicCategories.value
-        .filter((item) => (item.parentId ?? '') === parentId)
-        .map((item) => item.sortOrder ?? -10),
-    ) + 10;
   formState.value = {
     parentId,
     name: '',
@@ -175,13 +290,13 @@ const handleAddCategory = (parentId = '') => {
     description: '',
     isTrackTime: 0,
     isEnabled: 1,
-    sortOrder: nextSort,
   };
   editModalVisible.value = true;
 };
 
 const handleEditCategory = (record: any) => {
   isEdit.value = true;
+  originalSortOrder.value = record.sortOrder;
   if (record.icon?.includes(':')) {
     const parts = record.icon.split(':');
     selectedIconSet.value = parts[0] || 'lucide';
@@ -209,7 +324,7 @@ const handleToggleEnable = async (record: any, checked: any) => {
   try {
     loadingCategoryId.value = record.id;
     const newVal = checked ? 1 : 0;
-    await adminUpdateCategory({ ...record, isEnabled: newVal });
+    await adminUpdateCategory({ id: record.id, isEnabled: newVal });
     fetchCategories();
   } catch (error) {
     console.error('Failed to toggle enable:', error);
@@ -224,7 +339,7 @@ const handleToggleTrackTime = async (record: any, checked: any) => {
   try {
     loadingCategoryId.value = record.id;
     const newVal = checked ? 1 : 0;
-    await adminUpdateCategory({ ...record, isTrackTime: newVal });
+    await adminUpdateCategory({ id: record.id, isTrackTime: newVal });
     fetchCategories();
   } catch (error) {
     console.error('Failed to toggle track time:', error);
@@ -240,7 +355,13 @@ const handleSubmitCategory = async () => {
 
     if (isEdit.value) {
       if (!formState.value.id) return;
-      await adminUpdateCategory({ ...formState.value, id: formState.value.id });
+      const sortOrder = formState.value.sortOrder;
+      await adminUpdateCategory({
+        ...formState.value,
+        id: formState.value.id,
+        sortOrder:
+          sortOrder === originalSortOrder.value ? undefined : sortOrder,
+      });
     } else {
       await adminSaveCategory(formState.value);
     }
@@ -261,25 +382,19 @@ const handleSubmitCategory = async () => {
       <span class="text-lg font-bold">时迹分类</span>
     </template>
 
-    <div class="space-y-4">
+    <div ref="tableContainer" class="pb-16">
       <Card title="公共分类列表" :bordered="false">
-        <template #extra>
-          <Button type="primary" @click="handleAddCategory()">
-            <template #icon><PlusOutlined /></template>
-            新增公共分类
-          </Button>
-        </template>
-
         <Table
           :data-source="visibleCategories"
           :columns="columns as any"
           :loading="loading"
           :pagination="false"
+          :scroll="{ x: 658 }"
           row-key="id"
         >
           <template #headerCell="{ column }">
             <template v-if="column.key === 'isTrackTime'">
-              <span>
+              <span class="whitespace-nowrap">
                 卡片统计
                 <Tooltip title="开启后，将在卡片上展示统计数据">
                   <InfoCircleOutlined class="ml-1 cursor-help text-gray-400" />
@@ -291,7 +406,25 @@ const handleSubmitCategory = async () => {
             </template>
           </template>
           <template #bodyCell="{ column, record }">
-            <template v-if="column.key === 'icon'">
+            <template v-if="column.key === 'drag'">
+              <Button
+                type="text"
+                size="small"
+                class="category-drag-handle cursor-grab touch-none select-none text-muted-foreground active:cursor-grabbing"
+                :aria-label="`调整${record.name}的排序`"
+                aria-keyshortcuts="ArrowUp ArrowDown"
+                :disabled="
+                  loading ||
+                  (!!sortingCategory && sortingCategory.id !== record.id)
+                "
+                :loading="sortingCategory?.id === record.id"
+                @keydown.up.prevent="moveWithKeyboard(record.id, -1)"
+                @keydown.down.prevent="moveWithKeyboard(record.id, 1)"
+              >
+                <template #icon><HolderOutlined /></template>
+              </Button>
+            </template>
+            <template v-else-if="column.key === 'icon'">
               <div class="flex items-center justify-center">
                 <component
                   v-if="record.icon"
@@ -367,6 +500,10 @@ const handleSubmitCategory = async () => {
                   <Button
                     type="link"
                     size="small"
+                    :disabled="
+                      !!sortingCategory &&
+                      sortingCategory.parentId === record.parentId
+                    "
                     @click="handleEditCategory(record)"
                   >
                     <template #icon><EditOutlined /></template>
@@ -388,6 +525,12 @@ const handleSubmitCategory = async () => {
         </Table>
       </Card>
     </div>
+
+    <GlobalFloatBtn
+      aria-label="新增公共分类"
+      :disabled="loading && publicCategories.length === 0"
+      @click="handleAddCategory()"
+    />
 
     <!-- 分类编辑模态框 -->
     <Modal
@@ -538,9 +681,13 @@ const handleSubmitCategory = async () => {
         </Form.Item>
 
         <Form.Item label="排序" name="sortOrder">
-          <InputNumber v-model:value="formState.sortOrder" :min="0" class="w-full" />
+          <InputNumber
+            v-model:value="formState.sortOrder"
+            :min="0"
+            placeholder="默认排在同组末尾"
+            class="w-full"
+          />
         </Form.Item>
-
       </Form>
     </Modal>
 
