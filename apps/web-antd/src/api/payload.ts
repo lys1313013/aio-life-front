@@ -1117,6 +1117,12 @@ export interface TimeTrackerCategoryAdminCreateReq {
   isEnabled?: null | number;
 }
 
+export interface TimeTrackerCategoryAdminMoveReq {
+  id: string;
+  targetId: string;
+  after: boolean;
+}
+
 export interface TimeTrackerCategoryAdminUpdateReq {
   parentId?: null | string;
   name?: null | string;
@@ -1465,6 +1471,7 @@ export interface ApiRequests {
   TimeRecordSaveReq: TimeRecordSaveReq;
   TimeRecordUpdateReq: TimeRecordUpdateReq;
   TimeTrackerCategoryAdminCreateReq: TimeTrackerCategoryAdminCreateReq;
+  TimeTrackerCategoryAdminMoveReq: TimeTrackerCategoryAdminMoveReq;
   TimeTrackerCategoryAdminUpdateReq: TimeTrackerCategoryAdminUpdateReq;
   TimeTrackerCategoryCreateReq: TimeTrackerCategoryCreateReq;
   TimeTrackerCategorySortReq: TimeTrackerCategorySortReq;
@@ -2490,6 +2497,11 @@ const fields: Record<string, Record<string, null | string>> = {
     isTrackTime: null,
     sortOrder: null,
     isEnabled: null,
+  },
+  TimeTrackerCategoryAdminMoveReq: {
+    id: null,
+    targetId: null,
+    after: null,
   },
   TimeTrackerCategoryAdminUpdateReq: {
     parentId: null,
@@ -3555,6 +3567,12 @@ const requestModels: Array<{
     method: 'POST',
     path: '/timeTrackerCategory/admin',
     model: 'TimeTrackerCategoryAdminCreateReq',
+    list: false,
+  },
+  {
+    method: 'PUT',
+    path: '/timeTrackerCategory/admin/order',
+    model: 'TimeTrackerCategoryAdminMoveReq',
     list: false,
   },
   {
@@ -4753,6 +4771,23 @@ export interface HomeCardPreferenceVO {
   sortOrder: number;
 }
 
+export interface HomeSectionVO_Device {
+  id: null | string;
+  fileId: null | string;
+  name: null | string;
+  typeIcon: null | string;
+  typeColor: null | string;
+  purchaseDate: null | string;
+  purchasePrice: null | number | string;
+  usageDays: null | number;
+  dailyCost: null | number | string;
+}
+
+export interface HomeSectionVO_Devices {
+  items: Array<HomeSectionVO_Device> | null;
+  refreshInterval: number;
+}
+
 export interface HomeSectionVO_Items {
   items: Array<unknown> | null;
   refreshInterval: number;
@@ -5469,6 +5504,11 @@ export interface TimeRecordVO {
   isManual?: number;
   id?: string;
   exercises?: Array<ExerciseRecordVO>;
+}
+
+export interface TimeTrackerCategoryOrderVO {
+  id: string;
+  sortOrder: number;
 }
 
 export interface TimeTrackerCategoryVO {
