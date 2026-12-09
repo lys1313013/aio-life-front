@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {
+  computed,
   onActivated,
   onDeactivated,
   onMounted,
@@ -8,12 +9,14 @@ import {
   watch,
 } from 'vue';
 
+import { VbenIcon } from '@vben/common-ui';
 import { useAccessStore } from '@vben/stores';
 
-import { DesktopOutlined, ReloadOutlined } from '@ant-design/icons-vue';
+import { ReloadOutlined } from '@ant-design/icons-vue';
 
 import { queryVideoCovers, retryVideoCover } from '#/api/core/bilibili-video';
 import { useAuthImageUrl } from '#/composables/useAuthImageUrl';
+import { deviceTypeVisual } from '#/utils/device-type-visual';
 import { clearImageCache } from '#/utils/file';
 import VideoCover from '#/views/my-hub/videoWatch/VideoCover.vue';
 
@@ -23,7 +26,12 @@ const props = defineProps<{
   recordId: string;
   state?: null | string;
   title: string;
+  typeColor?: null | string;
+  typeIcon?: null | string;
 }>();
+const deviceVisual = computed(() =>
+  deviceTypeVisual(props.typeIcon, props.typeColor),
+);
 const access = useAccessStore();
 const active = ref(true);
 const localFileId = ref(props.fileId);
@@ -31,13 +39,11 @@ const localState = ref(props.state);
 const retrying = ref(false);
 const pollFailed = ref(false);
 const imageFailed = ref(false);
-const imageRevision = ref(0);
 let timer: ReturnType<typeof setTimeout> | undefined;
 let generation = 0;
 let attempts = 0;
 
-const { blobUrl, loading, error } = useAuthImageUrl(() => {
-  void imageRevision.value;
+const { blobUrl, loading } = useAuthImageUrl(() => {
   return active.value && access.accessToken && props.kind === 'device'
     ? props.fileId
     : undefined;
@@ -102,13 +108,6 @@ async function retryVideo() {
   } finally {
     if (current === generation) retrying.value = false;
   }
-}
-
-function retryDevice() {
-  if (loading.value) return;
-  clearImageCache(props.fileId);
-  imageFailed.value = false;
-  imageRevision.value++;
 }
 
 watch(
@@ -211,16 +210,13 @@ onUnmounted(() => {
         class="absolute inset-0 flex items-center justify-center text-muted-foreground"
         :class="{ 'image-loading-shimmer': loading }"
       >
-        <DesktopOutlined v-if="!error && !imageFailed" />
-        <button
-          v-else
-          type="button"
-          aria-label="重试设备图片"
-          class="flex h-full w-full items-center justify-center"
-          @click.stop="retryDevice"
-        >
-          <ReloadOutlined />
-        </button>
+        <VbenIcon
+          v-if="!loading"
+          :icon="deviceVisual.icon"
+          :style="{ color: deviceVisual.color }"
+          class="size-5"
+          aria-hidden="true"
+        />
       </div>
     </template>
   </div>

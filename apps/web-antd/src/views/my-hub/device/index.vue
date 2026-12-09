@@ -13,6 +13,7 @@ import { getByDictType as getUserDictType } from '#/api/core/userDictType';
 import { fetchAllPages } from '#/api/pagination';
 import { AppModal as Modal } from '#/components/app-modal';
 import GlobalFloatBtn from '#/components/global-float-btn/index.vue';
+import { deviceTypeVisual } from '#/utils/device-type-visual';
 import { fetchAuthImageUrl } from '#/utils/file';
 
 import { useRecordDeepLink } from '../composables/useRecordDeepLink';
@@ -93,12 +94,7 @@ export default {
       return Object.fromEntries(
         this.typeOptions.map((type) => [
           type.value,
-          {
-            icon: type.icon?.trim() || 'solar:devices-line-duotone',
-            color: /^#[\da-f]{6}$/i.test(type.color || '')
-              ? type.color
-              : undefined,
-          },
+          deviceTypeVisual(type.icon, type.color),
         ]),
       );
     },
@@ -128,11 +124,7 @@ export default {
   },
   methods: {
     deviceVisual(type) {
-      return (
-        this.deviceTypeVisuals[type] || {
-          icon: 'solar:devices-line-duotone',
-        }
-      );
+      return this.deviceTypeVisuals[type] || deviceTypeVisual();
     },
     onImageError(fileId) {
       if (fileId in this.authImageUrls) {

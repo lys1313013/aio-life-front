@@ -370,6 +370,8 @@ function resumeUrl(url: null | string) {
             kind="device"
             :record-id="item.id"
             :file-id="item.fileId"
+            :type-icon="item.typeIcon"
+            :type-color="item.typeColor"
             :title="item.name || '未命名设备'"
           />
           <button

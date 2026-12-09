@@ -16,6 +16,12 @@ try {
       });
       const page = await context.newPage();
       const id = '9223372036854775807';
+      const deviceType = {
+        id: '81',
+        dictLabel: '电脑',
+        icon: 'svg:ipad',
+        color: '#6381a1',
+      };
       let detail = {
         id,
         name: '模拟电脑',
@@ -89,13 +95,13 @@ try {
             cardKey: 'section.device',
             title: '我的设备',
             group: 'section',
-            enabled: true,
+            isEnabled: 1,
             sortOrder: 0,
           },
         ],
         '/quick-nav/candidates': [{ path: '/my-hub/device' }],
         '/userDictType/getByDictType': {
-          dictDetailList: [{ id: '81', dictLabel: '电脑' }],
+          dictDetailList: [deviceType],
         },
         '/sysDictType/getByDictType': {
           dictDetailList: [{ value: '1', label: '使用中' }],
@@ -127,7 +133,17 @@ try {
           data = {
             items: deleted
               ? []
-              : [{ id, name: detail.name, usageDays: null, dailyCost: null }],
+              : [
+                  {
+                    id,
+                    name: detail.name,
+                    fileId: detail.fileId,
+                    typeIcon: deviceType.icon,
+                    typeColor: deviceType.color,
+                    usageDays: null,
+                    dailyCost: null,
+                  },
+                ],
             refreshInterval: 600,
           };
         } else if (path === '/device/query') {
@@ -180,6 +196,16 @@ try {
         .click()
         .catch(() => {});
       const homeUrl = page.url();
+      await expect(card.locator('svg.size-5[aria-hidden="true"]')).toHaveCSS(
+        'color',
+        'rgb(99, 129, 161)',
+      );
+      await expect(
+        card.getByRole('button', { name: '重试设备图片' }),
+      ).toHaveCount(0);
+      await card.screenshot({
+        path: `${output}/fallback-${width}-${dark ? 'dark' : 'light'}.png`,
+      });
       await card.getByRole('button', { name: /模拟电脑/ }).click();
       const editor = page.getByRole('dialog', {
         name: '编辑设备',

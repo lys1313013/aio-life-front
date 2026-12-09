@@ -13,6 +13,9 @@ const mocks = vi.hoisted(() => ({
   clearImage: vi.fn(),
 }));
 vi.mock('@vben/stores', () => ({ useAccessStore: () => mocks.access }));
+vi.mock('@vben/common-ui', () => ({
+  VbenIcon: { props: ['icon'], template: '<i :data-icon="icon" />' },
+}));
 vi.mock('#/api/core/bilibili-video', () => ({
   queryVideoCovers: mocks.query,
   retryVideoCover: mocks.retry,
@@ -40,17 +43,33 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 const id = '9007199254740993';
 
-it('设备授权图片失败后可重试，所有状态保留 44×44 占位', async () => {
+it('设备下载失败、解码失败与无图直接展示分类图标，保留 44×44 占位', async () => {
   mocks.image.mockRejectedValueOnce(new Error('network'));
   const wrapper = mount(SummaryMediaThumbnail, {
-    props: { kind: 'device', fileId: 'image-a', recordId: id, title: '设备' },
+    props: {
+      kind: 'device',
+      fileId: 'image-a',
+      recordId: id,
+      title: '设备',
+      typeIcon: 'svg:ipad',
+      typeColor: '#6381a1',
+    },
   });
   expect(wrapper.attributes('style')).toContain('width: 44px; height: 44px');
   await flushPromises();
-  await wrapper.get('[aria-label="重试设备图片"]').trigger('click');
+  expect(wrapper.get('[data-icon="svg:ipad"]').attributes('style')).toContain(
+    '#6381a1',
+  );
+  expect(wrapper.find('button').exists()).toBe(false);
+  await wrapper.setProps({ fileId: 'image-b' });
   await flushPromises();
-  expect(mocks.clearImage).toHaveBeenCalledWith('image-a');
   expect(wrapper.get('img').attributes('src')).toBe('blob:device');
+  await wrapper.get('img').trigger('error');
+  expect(wrapper.find('[data-icon="svg:ipad"]').exists()).toBe(true);
+  await wrapper.setProps({ fileId: null, typeIcon: null, typeColor: null });
+  expect(
+    wrapper.find('[data-icon="solar:devices-line-duotone"]').exists(),
+  ).toBe(true);
   expect(wrapper.attributes('style')).toContain('width: 44px; height: 44px');
 });
 

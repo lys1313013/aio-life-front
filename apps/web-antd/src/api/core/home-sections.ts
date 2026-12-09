@@ -1,3 +1,5 @@
+import type { HomeSectionVO_Device } from '#/api/payload';
+
 import { requestClient } from '#/api/request';
 
 export interface RecentMemo {
@@ -19,15 +21,11 @@ export interface ContinuingVideo {
   resumeUrl: null | string;
   lastWatched: null | string;
 }
-export interface CurrentDevice {
-  fileId: null | string;
-  id: string;
-  name: null | string;
-  purchaseDate: null | string;
-  purchasePrice: null | number;
-  usageDays: null | number;
+export type CurrentDevice = HomeSectionVO_Device & {
   dailyCost: null | number;
-}
+  id: string;
+  purchasePrice: null | number;
+};
 interface SectionData {
   refreshInterval: number;
 }
