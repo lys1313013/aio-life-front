@@ -9,6 +9,7 @@ export interface MenuVisual {
 
 export interface MenuVisuals {
   menus: MenuVisual[];
+  bindingRequiredPaths?: string[];
   cards: Record<string, MenuVisual>;
 }
 

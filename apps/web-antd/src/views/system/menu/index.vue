@@ -39,6 +39,7 @@ import { router } from '#/router';
 import { refreshNavigation } from '#/router/navigation';
 import { accessRoutes } from '#/router/routes';
 import { useAuthStore } from '#/store';
+import { platformOptions } from '#/utils/binding-platforms';
 
 import { useMenuDrag } from './use-menu-drag';
 
@@ -157,6 +158,11 @@ const selectedClients = computed<number[]>({
 
 const metaTitle = ref('');
 const metaIcon = ref('');
+const requiredBindingPlatform = ref<string>();
+const bindingOptions = platformOptions.map(({ label, value }) => ({
+  label,
+  value,
+}));
 const metaText = ref('{}');
 
 const protectedPaths = new Set(['/system', '/system/menu']);
@@ -316,6 +322,7 @@ const openCreate = (parentId = '') => {
   selectedRoles.value = [];
   metaTitle.value = '';
   metaIcon.value = '';
+  requiredBindingPlatform.value = undefined;
   metaText.value = '{}';
   editVisible.value = true;
 };
@@ -342,6 +349,8 @@ const openEdit = (row: any) => {
   metaIcon.value = metaObj.icon || '';
   delete metaObj.title;
   delete metaObj.icon;
+  requiredBindingPlatform.value = metaObj.requiredBindingPlatform;
+  delete metaObj.requiredBindingPlatform;
   metaText.value =
     Object.keys(metaObj).length > 0 ? JSON.stringify(metaObj, null, 2) : '{}';
 
@@ -374,6 +383,10 @@ const save = async () => {
     const parsedMeta = parseMeta();
     if (metaTitle.value) parsedMeta.title = metaTitle.value.trim();
     if (metaIcon.value) parsedMeta.icon = metaIcon.value.trim();
+    delete parsedMeta.requiredBindingPlatform;
+    if (requiredBindingPlatform.value) {
+      parsedMeta.requiredBindingPlatform = requiredBindingPlatform.value;
+    }
 
     const payload: SysMenuSaveReq = {
       ...form.value,
@@ -816,6 +829,14 @@ onMounted(() => {
             <Input
               v-model:value="form.component"
               placeholder="例如 BasicLayout 或 system/menu/index"
+            />
+          </Form.Item>
+          <Form.Item label="显示所需账号">
+            <Select
+              v-model:value="requiredBindingPlatform"
+              :options="bindingOptions"
+              placeholder="不限制"
+              allow-clear
             />
           </Form.Item>
           <div class="grid grid-cols-1 gap-x-4 sm:grid-cols-2">

@@ -26,6 +26,7 @@ import {
 } from '#/api/core/user-bind';
 import csdnIcon from '#/assets/platforms/csdn.png';
 import { AppModal as Modal } from '#/components/app-modal';
+import { platformOptions } from '#/utils/binding-platforms';
 
 type UserBindForm = UserThirdPartyAccountVO & {
   accessToken?: string;
@@ -46,41 +47,6 @@ const formState = ref<UserBindForm>({
   platformUsername: '',
   accessToken: '',
 });
-
-const platformOptions = [
-  { label: 'GitHub', value: 'github', icon: 'simple-icons:github', color: '' },
-  {
-    label: 'LeetCode',
-    value: 'leetcode',
-    icon: 'devicon:leetcode',
-    color: '',
-  },
-  { label: 'CSDN', value: 'csdn', icon: '', color: '' },
-  {
-    label: '扇贝单词',
-    value: 'shanbay',
-    icon: 'svg:shanbay',
-    color: '#28b78d',
-  },
-  {
-    label: '多邻国',
-    value: 'duolingo',
-    icon: 'svg:duolingo',
-    color: '',
-  },
-  {
-    label: '豆瓣',
-    value: 'douban',
-    icon: 'simple-icons:douban',
-    color: '',
-  },
-  {
-    label: '微信读书',
-    value: 'weread',
-    icon: 'simple-icons:weread',
-    color: '#37a7ff',
-  },
-];
 
 function getPlatform(platform = '') {
   return (

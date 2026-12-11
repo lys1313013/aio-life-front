@@ -61,7 +61,12 @@ export const useMenuVisualsStore = defineStore('menu-visuals', () => {
         if (
           !Array.isArray(data?.menus) ||
           !data?.cards ||
-          typeof data.cards !== 'object'
+          typeof data.cards !== 'object' ||
+          (data.bindingRequiredPaths !== undefined &&
+            (!Array.isArray(data.bindingRequiredPaths) ||
+              data.bindingRequiredPaths.some(
+                (path) => typeof path !== 'string',
+              )))
         )
           throw new Error('菜单配置异常，请重试');
         snapshot.value = data;
@@ -106,6 +111,7 @@ export const useMenuVisualsStore = defineStore('menu-visuals', () => {
     flatten(nodes);
     const byId = new Map(menus.map((menu) => [menu.menuId, menu]));
     snapshot.value = {
+      ...snapshot.value,
       menus,
       cards: Object.fromEntries(
         Object.entries(snapshot.value.cards).map(([key, source]) => [
@@ -125,6 +131,15 @@ export const useMenuVisualsStore = defineStore('menu-visuals', () => {
     visual,
     menuVisual,
     syncMenus,
+    requiresBinding: (path: string) => {
+      const normalize = (value: string) =>
+        value.replace(/\/+$/, '').toLowerCase();
+      return (
+        snapshot.value.bindingRequiredPaths?.some(
+          (value) => normalize(value) === normalize(path),
+        ) ?? false
+      );
+    },
     cardMenu: (key: string) => snapshot.value.cards[key],
   };
 });

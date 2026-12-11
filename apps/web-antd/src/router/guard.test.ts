@@ -5,7 +5,7 @@ import { createMemoryHistory, createRouter } from 'vue-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createRouterGuard } from './guard';
-import { coreRoutes } from './routes/core';
+import { coreRoutes, fallbackNotFoundRoute } from './routes/core';
 
 const state = vi.hoisted(() => ({
   access: {
@@ -20,6 +20,7 @@ const state = vi.hoisted(() => ({
   user: { userInfo: { roles: [], homePath: '/' } },
   generateAccess: vi.fn(),
   lockedIds: new Set<string>(),
+  bindingPaths: new Set<string>(),
   triggerUnlock: vi.fn(),
 }));
 
@@ -49,6 +50,11 @@ vi.mock('#/router/routes', () => ({
   coreRouteNames: ['Root', 'Login'],
 }));
 vi.mock('#/store', () => ({ useAuthStore: () => ({}) }));
+vi.mock('#/store/menu-visuals', () => ({
+  useMenuVisualsStore: () => ({
+    requiresBinding: (path: string) => state.bindingPaths.has(path),
+  }),
+}));
 vi.mock('#/store/secondary-lock', () => ({
   useSecondaryLockStore: () => ({
     loadLockedMenus: async () => {},
@@ -75,7 +81,9 @@ function makeRouter() {
   // 使用实际路由路径和重定向，只替换页面组件以隔离页面 API 请求。
   const router = createRouter({
     history: createMemoryHistory(),
-    routes: coreRoutes.map((route) => stubPage(route)),
+    routes: [...coreRoutes, fallbackNotFoundRoute].map((route) =>
+      stubPage(route),
+    ),
   });
   state.generateAccess.mockImplementation(async () => {
     router.addRoute('Root', {
@@ -89,6 +97,11 @@ function makeRouter() {
       path: '/locked',
       component: {},
       meta: { menuId: '9007199254740993', title: '锁定页' },
+    });
+    router.addRoute('Root', {
+      name: 'Profile',
+      path: '/profile',
+      component: {},
     });
     state.access.setIsAccessChecked(true);
     return { accessibleMenus: [], accessibleRoutes: [] };
@@ -104,6 +117,7 @@ describe('根路径首页', () => {
     state.access.isAccessChecked = false;
     state.user.userInfo.homePath = '/';
     state.lockedIds.clear();
+    state.bindingPaths.clear();
   });
 
   it('未登录访问根路径仍跳转登录，不放行基础布局', async () => {
@@ -144,6 +158,16 @@ describe('根路径首页', () => {
       '/locked?view=goals',
     );
     expect(router.currentRoute.value.path).toBe('/');
+  });
+
+  it('只有因缺少账号绑定而过滤的直达路径跳转到账号绑定', async () => {
+    state.access.accessToken = 'test-token';
+    state.bindingPaths.add('/coding/github');
+    const router = makeRouter();
+    await router.push('/coding/github');
+    expect(router.currentRoute.value.fullPath).toBe('/profile?tab=bind');
+    await router.push('/private-menu');
+    expect(router.currentRoute.value.name).toBe('FallbackNotFound');
   });
 
   it('首次直达大整数 ID 的锁页面时先回首页', async () => {

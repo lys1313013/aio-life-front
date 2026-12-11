@@ -42,6 +42,7 @@ import { useHomeCardsStore } from '#/store/home-cards';
 import { useMenuVisualsStore } from '#/store/menu-visuals';
 import { useQuickNavStore } from '#/store/quick-nav';
 import { useSecondaryLockStore } from '#/store/secondary-lock';
+import { accountBindingNavigationRevision } from '#/utils/binding-navigation';
 import { findMenuChain } from '#/utils/menu-chain';
 
 import ExerciseAddModal from '../../my-hub/exercise/components/ExerciseAddModal.vue';
@@ -292,8 +293,9 @@ function restoreGithubCache() {
 // 并行校验 GitHub 绑定状态：刷新用户名并回写缓存，不阻塞首页渲染
 async function verifyGithub() {
   try {
+    const revision = accountBindingNavigationRevision.value;
     const binds = await getUserBindListApi();
-    if (!active) return;
+    if (!active || revision !== accountBindingNavigationRevision.value) return;
     const githubBind = binds.find(
       (item) => item.platform === 'github' && item.platformUsername,
     );
@@ -555,6 +557,7 @@ onActivated(() => {
   document.addEventListener('visibilitychange', handleVisibilityChange);
   startNowTimer();
   handleVisibilityChange();
+  syncBindingCards();
 });
 
 // 每分钟更新 nowMinutes，驱动"距离上次记录已过去多久"的实时计算
@@ -624,6 +627,18 @@ const overviewRequest = useActiveRequest({
   },
 });
 const { loading, failed: overviewError } = overviewRequest;
+let bindingCardsRevision = accountBindingNavigationRevision.value;
+function syncBindingCards() {
+  if (
+    !active ||
+    bindingCardsRevision === accountBindingNavigationRevision.value
+  )
+    return;
+  bindingCardsRevision = accountBindingNavigationRevision.value;
+  if (homeCards.enabled('section.github')) void verifyGithub();
+  void overviewRequest.load(true).then(startAllSectionTimers);
+}
+watch(accountBindingNavigationRevision, syncBindingCards);
 
 onMounted(() => {
   document.addEventListener('visibilitychange', handleVisibilityChange);
@@ -1184,11 +1199,13 @@ watch(
 
         <WereadRecentCard
           v-if="section.cardKey === 'section.weread'"
+          :key="section.cardKey + accountBindingNavigationRevision"
           @visibility="sectionVisibility[section.cardKey] = $event"
         />
 
         <WereadStatsCard
           v-if="section.cardKey === 'section.weread-stats'"
+          :key="section.cardKey + accountBindingNavigationRevision"
           @visibility="sectionVisibility[section.cardKey] = $event"
         />
 

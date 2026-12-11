@@ -22,6 +22,7 @@ export async function refreshNavigation(options: GenerateMenuAndRoutesOptions) {
   const generation = (generations.get(options.router) ?? 0) + 1;
   generations.set(options.router, generation);
   const access = useAccessStore();
+  const token = access.accessToken;
   const locks = useSecondaryLockStore();
   const visuals = useMenuVisualsStore();
   const draft = createRouter({
@@ -40,7 +41,11 @@ export async function refreshNavigation(options: GenerateMenuAndRoutesOptions) {
       visuals.load(true),
     ],
   );
-  if (generations.get(options.router) !== generation) return;
+  if (
+    generations.get(options.router) !== generation ||
+    access.accessToken !== token
+  )
+    return;
   const menus = visibleNavigationMenus(
     accessibleMenus,
     preference.hiddenMenuIds,

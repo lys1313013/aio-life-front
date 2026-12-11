@@ -19,6 +19,10 @@ import { message } from 'ant-design-vue';
 
 import { useAuthStore } from '#/store';
 import { useSecondaryLockStore } from '#/store/secondary-lock';
+import {
+  accountBindingWriteRevision,
+  isAccountBindingWrite,
+} from '#/utils/binding-navigation';
 
 import { refreshTokenApi } from './core/auth';
 
@@ -84,6 +88,24 @@ function createRequestClient(
       return config;
     },
   });
+
+  if (!queryProtocol) {
+    client.addResponseInterceptor({
+      fulfilled: (response) => {
+        const token = useAccessStore().accessToken;
+        if (
+          token &&
+          response.config.headers.Authorization === formatToken(token) &&
+          response.data?.code === 0 &&
+          response.data?.data !== false &&
+          isAccountBindingWrite(response.config.url, response.config.method)
+        ) {
+          accountBindingWriteRevision.value++;
+        }
+        return response;
+      },
+    });
+  }
 
   // 处理返回的响应数据格式
   client.addResponseInterceptor(

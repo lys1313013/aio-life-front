@@ -5007,6 +5007,7 @@ export interface MenuVisualVO {
 export interface MenuVisualsVO {
   menus: Array<MenuVisualVO> | null;
   cards: null | Record<string, unknown>;
+  bindingRequiredPaths?: Array<string>;
 }
 
 export interface MessageConversationVO {

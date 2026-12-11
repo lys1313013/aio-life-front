@@ -68,6 +68,14 @@ const tabsValue = ref(
 );
 
 watch(
+  () => route.query.tab,
+  (requested) => {
+    const tab = tabs.value.find((entry) => entry.value === requested);
+    if (tab) tabsValue.value = tab.value;
+  },
+);
+
+watch(
   tabsValue,
   (val) => {
     if (route.query.tab !== val) {

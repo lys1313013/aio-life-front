@@ -15,6 +15,7 @@ export const useQuickNavStore = defineStore('quick-nav', () => {
   const saving = ref(false);
   let generation = 0;
   let pending: null | Promise<void> = null;
+  let reloadAfterSave = false;
 
   function load() {
     if (pending) return pending;
@@ -55,7 +56,24 @@ export const useQuickNavStore = defineStore('quick-nav', () => {
       loaded.value = true;
       error.value = null;
     } finally {
-      if (version === generation) saving.value = false;
+      if (version === generation) {
+        saving.value = false;
+        if (reloadAfterSave) {
+          reloadAfterSave = false;
+          void load();
+        }
+      }
+    }
+  }
+
+  function refreshAfterBinding(requiresBinding: (path: string) => boolean) {
+    items.value = items.value.filter((item) => !requiresBinding(item.path));
+    if (saving.value) {
+      reloadAfterSave = true;
+    } else if (loaded.value || pending) {
+      generation++;
+      pending = null;
+      void load();
     }
   }
 
@@ -66,6 +84,7 @@ export const useQuickNavStore = defineStore('quick-nav', () => {
   function $reset() {
     generation++;
     pending = null;
+    reloadAfterSave = false;
     items.value = [];
     loaded.value = false;
     loading.value = false;
@@ -73,5 +92,15 @@ export const useQuickNavStore = defineStore('quick-nav', () => {
     error.value = null;
   }
 
-  return { $reset, clear, error, items, load, loaded, loading, save };
+  return {
+    $reset,
+    clear,
+    error,
+    items,
+    load,
+    loaded,
+    loading,
+    refreshAfterBinding,
+    save,
+  };
 });

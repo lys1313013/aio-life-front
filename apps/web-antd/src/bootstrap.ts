@@ -14,8 +14,10 @@ import { $t, setupI18n } from '#/locales';
 import { initComponentAdapter } from './adapter/component';
 import { initSetupVbenForm } from './adapter/form';
 import App from './app.vue';
-import './assets/image-loading.css';
 import { router } from './router';
+import { installBindingNavigation } from './router/binding-navigation';
+
+import './assets/image-loading.css';
 
 async function bootstrap(namespace: string) {
   // 初始化组件适配器
@@ -55,6 +57,7 @@ async function bootstrap(namespace: string) {
   initTippy(app);
 
   // 配置路由及路由守卫
+  installBindingNavigation(router);
   app.use(router);
 
   // 配置Motion插件

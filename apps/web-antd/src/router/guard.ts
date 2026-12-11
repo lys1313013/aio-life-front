@@ -12,7 +12,9 @@ import { startProgress, stopProgress } from '@vben/utils';
 
 import { accessRoutes, coreRouteNames } from '#/router/routes';
 import { useAuthStore } from '#/store';
+import { useMenuVisualsStore } from '#/store/menu-visuals';
 import { useSecondaryLockStore } from '#/store/secondary-lock';
+import { accountBindingLocation } from '#/utils/binding-navigation';
 import { lockedMenuForRoute } from '#/utils/menu-chain';
 
 import { refreshNavigation } from './navigation';
@@ -95,6 +97,12 @@ function setupAccessGuard(router: Router) {
 
     // 是否已经生成过动态路由
     if (accessStore.isAccessChecked) {
+      if (
+        to.name === 'FallbackNotFound' &&
+        useMenuVisualsStore().requiresBinding(to.path)
+      ) {
+        return accountBindingLocation;
+      }
       // 二级锁检查
       const secondaryLockStore = useSecondaryLockStore();
       if (to.path === preferences.app.defaultHomePath) return true;
@@ -123,6 +131,12 @@ function setupAccessGuard(router: Router) {
     // 目标菜单被二级锁锁定：先弹出解锁弹窗，并跳默认首页。
     // 不能把被锁目标作为守卫返回的 location —— 会先路由到该目标再触发二级锁的二次递归导航，导致白屏卡死。
     const target = router.resolve(decodeURIComponent(redirectPath));
+    if (
+      target.name === 'FallbackNotFound' &&
+      useMenuVisualsStore().requiresBinding(target.path)
+    ) {
+      return accountBindingLocation;
+    }
     const menuPath = lockedMenuForRoute(target, secondaryLockStore);
     if (menuPath && target.path !== preferences.app.defaultHomePath) {
       secondaryLockStore.triggerUnlock(menuPath, true, target.fullPath);
