@@ -47,4 +47,7 @@ COPY scripts/deploy/nginx.conf /etc/nginx/nginx.conf
 
 EXPOSE 8080
 
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+    CMD ["curl", "--fail", "--silent", "--show-error", "--output", "/dev/null", "http://127.0.0.1:8080/index.html"]
+
 CMD ["nginx", "-g", "daemon off;"]
