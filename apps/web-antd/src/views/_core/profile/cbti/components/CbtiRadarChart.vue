@@ -6,6 +6,8 @@ import type { CbtiDimensionScore } from '#/api/core/cbti';
 import { computed, ref, watch } from 'vue';
 
 import { EchartsUI, useEcharts } from '@vben/plugins/echarts';
+import { usePreferences } from '@vben/preferences';
+import { convertToRgb } from '@vben/utils';
 
 interface Props {
   dimensions: CbtiDimensionScore[];
@@ -15,6 +17,7 @@ const props = defineProps<Props>();
 
 const chartRef = ref<EchartsUIType>();
 const { renderEcharts } = useEcharts(chartRef);
+const { isDark } = usePreferences();
 
 const modelMeta = [
   { key: 'C', name: '代码信仰' },
@@ -41,51 +44,60 @@ const modelScores = computed(() => {
   });
 });
 
-const render = () => {
-  const indicators = modelScores.value.map((m) => ({ name: m.name, max: 100 }));
-  const values = modelScores.value.map((m) => m.value);
+watch(
+  modelScores,
+  () => {
+    // useEcharts reapplies this callback when the theme changes.
+    void renderEcharts(() => {
+      const styles = getComputedStyle(document.documentElement);
+      const themeColor = (token: string) =>
+        convertToRgb(`hsl(${styles.getPropertyValue(token)})`);
+      const border = themeColor('--border');
+      const accent = isDark.value ? '#fb923c' : '#c2410c';
 
-  const option = {
-    tooltip: { trigger: 'item' as const },
-    radar: {
-      indicator: indicators,
-      radius: '70%',
-      splitNumber: 4,
-      axisName: {
-        color: '#57534e',
-        fontSize: 12,
-        fontWeight: 700,
-      },
-      splitLine: {
-        lineStyle: { color: ['#fed7aa', '#ffedd5', '#ffedd5', '#fff7ed'] },
-      },
-      splitArea: {
-        areaStyle: {
-          color: ['rgba(255, 247, 237, 0.8)', 'rgba(255, 247, 237, 0.4)'],
+      return {
+        tooltip: {
+          trigger: 'item',
+          backgroundColor: themeColor('--popover'),
+          borderColor: border,
+          textStyle: { color: themeColor('--popover-foreground') },
         },
-      },
-      axisLine: { lineStyle: { color: '#fed7aa' } },
-    },
-    series: [
-      {
-        type: 'radar' as const,
-        data: [
+        radar: {
+          indicator: modelScores.value.map(({ name }) => ({ name, max: 100 })),
+          radius: '70%',
+          splitNumber: 4,
+          axisName: {
+            color: themeColor('--foreground'),
+            fontSize: 12,
+            fontWeight: 700,
+          },
+          splitLine: { lineStyle: { color: border } },
+          splitArea: {
+            areaStyle: {
+              color: [themeColor('--card'), themeColor('--secondary')],
+            },
+          },
+          axisLine: { lineStyle: { color: border } },
+        },
+        series: [
           {
-            value: values,
-            name: 'CBTI',
-            areaStyle: { color: 'rgba(249, 115, 22, 0.25)' },
-            lineStyle: { color: '#f97316', width: 2 },
-            itemStyle: { color: '#f97316' },
+            type: 'radar',
+            data: [
+              {
+                value: modelScores.value.map(({ value }) => value),
+                name: 'CBTI',
+                areaStyle: { color: accent, opacity: 0.2 },
+                lineStyle: { color: accent, width: 2 },
+                itemStyle: { color: accent },
+              },
+            ],
           },
         ],
-      },
-    ],
-  };
-
-  renderEcharts(option as any);
-};
-
-watch(modelScores, () => render(), { immediate: true });
+      };
+    });
+  },
+  { immediate: true },
+);
 </script>
 
 <template>

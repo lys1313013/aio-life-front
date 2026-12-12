@@ -850,20 +850,24 @@ onMounted(() => {
     <Spin :spinning="initializing || calculating">
       <div v-if="phase === 'home'" class="mx-auto max-w-3xl">
         <div
-          class="overflow-hidden rounded-3xl border border-orange-100 bg-gradient-to-b from-[#fffbf5] to-[#fff7ed] shadow-sm"
+          class="overflow-hidden rounded-3xl border border-border bg-gradient-to-b from-card to-secondary shadow-sm"
         >
-          <div class="p-10 text-center">
-            <div class="mb-2 font-mono text-xs tracking-widest text-orange-500">
+          <div class="p-5 text-center sm:p-10">
+            <div
+              class="mb-2 font-mono text-xs tracking-widest text-orange-600 dark:text-orange-400"
+            >
               PROGRAMMER BEHAVIOR TEST
             </div>
             <div
-              class="mb-4 text-6xl font-black tracking-wider text-stone-900 md:text-7xl"
+              class="mb-4 text-6xl font-black tracking-wider text-foreground md:text-7xl"
               style="letter-spacing: 0.12em"
             >
               CBTI
             </div>
-            <div class="mb-2 font-bold text-stone-600">程序员行为类型测试</div>
-            <div class="mb-8 text-sm leading-relaxed text-stone-400">
+            <div class="mb-2 font-bold text-muted-foreground">
+              程序员行为类型测试
+            </div>
+            <div class="mb-8 text-sm leading-relaxed text-muted-foreground">
               你是 SUDO 还是 NULL？是 996 还是 404？<br />30
               道题，测出你的编程人格
             </div>
@@ -908,23 +912,25 @@ onMounted(() => {
         class="mx-auto max-w-2xl"
       >
         <div
-          class="sticky top-0 z-20 overflow-hidden rounded-2xl border-b border-orange-100/60 bg-white/80 backdrop-blur-lg"
+          class="sticky top-0 z-20 overflow-hidden rounded-2xl border-b border-border/60 bg-card/80 backdrop-blur-lg"
         >
           <div class="flex items-center justify-between px-4 py-3">
             <button
-              class="text-sm font-medium text-stone-400 hover:text-orange-500"
+              class="text-sm font-medium text-muted-foreground hover:text-orange-500"
               @click="resetTest"
             >
               ← 返回
             </button>
-            <span class="font-mono text-sm font-black text-orange-500">
+            <span
+              class="font-mono text-sm font-black text-orange-600 dark:text-orange-400"
+            >
               {{ currentIndex + 1 }} / {{ total }}
             </span>
-            <span class="font-mono text-[11px] text-stone-400"
+            <span class="font-mono text-[11px] text-muted-foreground"
               >{{ answeredCount }} 已答</span
             >
           </div>
-          <div class="h-1 bg-orange-100">
+          <div class="h-1 bg-orange-500/15">
             <div
               class="h-full rounded-r-full bg-gradient-to-r from-orange-400 to-amber-400"
               :style="{ width: `${progress}%` }"
@@ -939,13 +945,13 @@ onMounted(() => {
             >
               Q{{ currentQuestion.id }}
             </span>
-            <span class="font-mono text-[11px] text-stone-400">{{
+            <span class="font-mono text-[11px] text-muted-foreground">{{
               currentQuestion.dimension
             }}</span>
           </div>
 
           <h2
-            class="mb-6 text-lg font-bold leading-relaxed text-stone-800 md:text-xl"
+            class="mb-6 text-lg font-bold leading-relaxed text-foreground md:text-xl"
           >
             {{ currentQuestion.text }}
           </h2>
@@ -957,8 +963,8 @@ onMounted(() => {
               class="w-full rounded-2xl border p-3.5 text-left transition-all"
               :class="
                 answers[currentQuestion.id] === opt.value
-                  ? 'border-orange-400 bg-orange-50 shadow-sm'
-                  : 'border-orange-100 bg-white hover:bg-orange-50/60'
+                  ? 'border-orange-400 bg-orange-500/10 shadow-sm'
+                  : 'border-border bg-card hover:bg-orange-500/10'
               "
               @click="selectOption(opt.value)"
             >
@@ -968,12 +974,12 @@ onMounted(() => {
                   :class="
                     answers[currentQuestion.id] === opt.value
                       ? 'bg-orange-500 text-white'
-                      : 'bg-orange-100 text-orange-400'
+                      : 'bg-orange-500/15 text-orange-600 dark:text-orange-400'
                   "
                 >
                   {{ String.fromCharCode(65 + idx) }}
                 </span>
-                <span class="text-sm leading-relaxed text-stone-700">{{
+                <span class="text-sm leading-relaxed text-card-foreground">{{
                   opt.label
                 }}</span>
               </div>
@@ -982,7 +988,7 @@ onMounted(() => {
 
           <div class="mt-6 flex items-center justify-between">
             <button
-              class="text-xs font-medium text-stone-400 transition hover:text-orange-500 disabled:opacity-20"
+              class="text-xs font-medium text-muted-foreground transition hover:text-orange-500 disabled:opacity-20"
               :disabled="currentIndex === 0"
               @click="prevQuestion"
             >
@@ -992,17 +998,19 @@ onMounted(() => {
               v-if="
                 answers[currentQuestion.id] != null && currentIndex < total - 1
               "
-              class="text-xs font-medium text-orange-500 transition hover:text-orange-600"
+              class="text-xs font-medium text-orange-600 transition hover:text-orange-600 dark:text-orange-400"
               @click="nextQuestion"
             >
               下一题 →
             </button>
           </div>
 
-          <div class="mt-8 border-t border-orange-100/60 pt-5">
+          <div class="mt-8 border-t border-border/60 pt-5">
             <div class="mb-2.5 flex items-center justify-between">
-              <span class="text-xs font-medium text-stone-500">答题卡</span>
-              <span class="text-xs text-stone-400"
+              <span class="text-xs font-medium text-muted-foreground"
+                >答题卡</span
+              >
+              <span class="text-xs text-muted-foreground"
                 >{{ answeredCount }}/{{ total }}</span
               >
             </div>
@@ -1013,8 +1021,8 @@ onMounted(() => {
                   class="h-6 w-6 rounded text-[10px] font-bold transition-all"
                   :class="
                     i === currentIndex
-                      ? 'bg-orange-400 text-white ring-2 ring-orange-200'
-                      : 'border border-orange-200 bg-orange-50 text-orange-500 hover:bg-orange-100'
+                      ? 'bg-orange-400 text-white ring-2 ring-orange-500/30'
+                      : 'border border-orange-400/40 bg-orange-500/10 text-orange-600 hover:bg-orange-500/20 dark:text-orange-400'
                   "
                   @click="jumpTo(i)"
                 >
@@ -1022,7 +1030,7 @@ onMounted(() => {
                 </button>
                 <span
                   v-else
-                  class="flex h-6 w-6 items-center justify-center rounded bg-stone-100 text-[10px] font-medium text-stone-400"
+                  class="flex h-6 w-6 items-center justify-center rounded bg-secondary text-[10px] font-medium text-muted-foreground"
                 >
                   {{ q.id }}
                 </span>
@@ -1037,27 +1045,27 @@ onMounted(() => {
         class="mx-auto max-w-xl pt-8 text-center"
       >
         <div
-          class="mb-4 inline-block rounded-lg bg-orange-100 px-4 py-1.5 text-xs font-black text-orange-600"
+          class="mb-4 inline-block rounded-lg bg-orange-500/15 px-4 py-1.5 text-xs font-black text-orange-700 dark:text-orange-300"
         >
           彩蛋题
         </div>
-        <h2 class="mb-6 text-lg font-bold text-stone-800">
+        <h2 class="mb-6 text-lg font-bold text-foreground">
           {{ hiddenQuestions[0]?.text }}
         </h2>
         <div class="space-y-2.5">
           <button
             v-for="(opt, idx) in hiddenQuestions[0]?.options ?? []"
             :key="idx"
-            class="w-full rounded-2xl border border-orange-100 bg-white p-3.5 text-left transition-all hover:bg-orange-50/60"
+            class="w-full rounded-2xl border border-border bg-card p-3.5 text-left transition-all hover:bg-orange-500/10"
             @click="answerHidden1(opt.value)"
           >
             <div class="flex items-start gap-3">
               <span
-                class="mt-0.5 flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md bg-orange-100 text-[11px] font-black text-orange-400"
+                class="mt-0.5 flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md bg-orange-500/15 text-[11px] font-black text-orange-600 dark:text-orange-400"
               >
                 {{ String.fromCharCode(65 + idx) }}
               </span>
-              <span class="text-sm leading-relaxed text-stone-700">{{
+              <span class="text-sm leading-relaxed text-card-foreground">{{
                 opt.label
               }}</span>
             </div>
@@ -1070,27 +1078,27 @@ onMounted(() => {
         class="mx-auto max-w-xl pt-8 text-center"
       >
         <div
-          class="mb-4 inline-block rounded-lg bg-amber-100 px-4 py-1.5 text-xs font-black text-amber-700"
+          class="mb-4 inline-block rounded-lg bg-amber-500/15 px-4 py-1.5 text-xs font-black text-amber-800 dark:text-amber-300"
         >
           咖啡因检测
         </div>
-        <h2 class="mb-6 text-lg font-bold text-stone-800">
+        <h2 class="mb-6 text-lg font-bold text-foreground">
           {{ hiddenQuestions[1]?.text }}
         </h2>
         <div class="space-y-2.5">
           <button
             v-for="(opt, idx) in hiddenQuestions[1]?.options ?? []"
             :key="idx"
-            class="w-full rounded-2xl border border-orange-100 bg-white p-3.5 text-left transition-all hover:bg-orange-50/60"
+            class="w-full rounded-2xl border border-border bg-card p-3.5 text-left transition-all hover:bg-orange-500/10"
             @click="answerHidden2(opt.value)"
           >
             <div class="flex items-start gap-3">
               <span
-                class="mt-0.5 flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md bg-orange-100 text-[11px] font-black text-orange-400"
+                class="mt-0.5 flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-md bg-orange-500/15 text-[11px] font-black text-orange-600 dark:text-orange-400"
               >
                 {{ String.fromCharCode(65 + idx) }}
               </span>
-              <span class="text-sm leading-relaxed text-stone-700">{{
+              <span class="text-sm leading-relaxed text-card-foreground">{{
                 opt.label
               }}</span>
             </div>
@@ -1100,27 +1108,27 @@ onMounted(() => {
 
       <div v-else-if="phase === 'result' && result" class="mx-auto max-w-3xl">
         <div
-          class="mb-6 overflow-hidden rounded-3xl border border-orange-100 shadow-sm"
+          class="mb-6 overflow-hidden rounded-3xl border border-border shadow-sm"
           :style="{
             background: `linear-gradient(160deg, ${result.personality.color || '#f97316'}10, ${result.personality.color || '#f97316'}1f, ${result.personality.color || '#f97316'}10)`,
           }"
         >
-          <div class="p-10 text-center">
+          <div class="p-5 text-center sm:p-10">
             <div
               v-if="result.isSpecial"
-              class="mb-4 inline-block rounded-lg bg-amber-100 px-4 py-1.5 text-xs font-black text-amber-700"
+              class="mb-4 inline-block rounded-lg bg-amber-500/15 px-4 py-1.5 text-xs font-black text-amber-800 dark:text-amber-300"
             >
               隐藏人格触发
             </div>
             <div
-              class="mx-auto mb-6 flex h-40 w-40 items-center justify-center overflow-hidden rounded-2xl border border-orange-100 bg-white/70"
+              class="mx-auto mb-6 flex h-40 w-40 items-center justify-center overflow-hidden rounded-2xl border border-border bg-card/70"
             >
               <PublicImage
                 :src="result.personality.imageUrl"
                 class="h-full w-full object-contain"
               >
                 <template #fallback>
-                  <span class="font-mono text-stone-300">NO IMG</span>
+                  <span class="font-mono text-muted-foreground/75">NO IMG</span>
                 </template>
               </PublicImage>
             </div>
@@ -1130,16 +1138,16 @@ onMounted(() => {
             >
               {{ result.personality.code }}
             </div>
-            <div class="mb-2 mt-3 text-2xl font-black text-stone-800">
+            <div class="mb-2 mt-3 text-2xl font-black text-foreground">
               {{ result.personality.name }}
             </div>
-            <div class="mb-6 text-sm italic text-stone-500">
+            <div class="mb-6 text-sm italic text-muted-foreground">
               「{{ result.personality.motto }}」
             </div>
             <div
-              class="inline-flex items-center gap-2 rounded-full border border-orange-100 bg-white/70 px-5 py-2.5 backdrop-blur"
+              class="inline-flex items-center gap-2 rounded-full border border-border bg-card/70 px-5 py-2.5 backdrop-blur"
             >
-              <span class="text-xs text-stone-400">匹配度</span>
+              <span class="text-xs text-muted-foreground">匹配度</span>
               <span
                 class="text-3xl font-black"
                 :style="{ color: result.personality.color || '#f97316' }"
@@ -1149,18 +1157,20 @@ onMounted(() => {
             </div>
           </div>
           <div
-            class="border-t border-orange-50 bg-white/60 px-8 py-6 backdrop-blur"
+            class="border-t border-border bg-card/60 px-8 py-6 backdrop-blur"
           >
-            <div class="text-sm leading-relaxed text-stone-600">
+            <div class="text-sm leading-relaxed text-muted-foreground">
               {{ result.personality.description }}
             </div>
           </div>
         </div>
 
         <div
-          class="mb-5 rounded-2xl border border-orange-50 bg-white p-6 shadow-sm"
+          class="mb-5 rounded-2xl border border-border bg-card p-6 shadow-sm"
         >
-          <div class="mb-4 text-center text-base font-black text-stone-700">
+          <div
+            class="mb-4 text-center text-base font-black text-card-foreground"
+          >
             五维雷达图
           </div>
           <div class="flex justify-center">
@@ -1172,9 +1182,11 @@ onMounted(() => {
 
         <div
           v-if="result.matchDetails.length > 0"
-          class="mb-5 rounded-2xl border border-orange-50 bg-white p-6 shadow-sm"
+          class="mb-5 rounded-2xl border border-border bg-card p-6 shadow-sm"
         >
-          <div class="mb-4 text-base font-black text-stone-700">匹配排行</div>
+          <div class="mb-4 text-base font-black text-card-foreground">
+            匹配排行
+          </div>
           <div class="space-y-2.5">
             <div
               v-for="(m, i) in result.matchDetails"
@@ -1185,22 +1197,26 @@ onMounted(() => {
                 class="flex h-6 w-6 items-center justify-center rounded-lg text-xs font-black"
                 :class="
                   i === 0
-                    ? 'bg-orange-100 text-orange-600'
-                    : 'bg-stone-100 text-stone-400'
+                    ? 'bg-orange-500/15 text-orange-700 dark:text-orange-300'
+                    : 'bg-secondary text-muted-foreground'
                 "
               >
                 {{ i + 1 }}
               </span>
-              <span class="flex-1 font-mono text-sm font-bold text-stone-700"
+              <span
+                class="flex-1 font-mono text-sm font-bold text-card-foreground"
                 >{{ m.code }} · {{ m.name }}</span
               >
-              <div class="h-2 w-20 overflow-hidden rounded-full bg-orange-100">
+              <div
+                class="h-2 w-20 overflow-hidden rounded-full bg-orange-500/15"
+              >
                 <div
                   class="h-full rounded-full bg-gradient-to-r from-orange-400 to-amber-400"
                   :style="{ width: `${m.similarity}%` }"
                 ></div>
               </div>
-              <span class="w-10 text-right font-mono text-[11px] text-stone-400"
+              <span
+                class="w-10 text-right font-mono text-[11px] text-muted-foreground"
                 >{{ m.similarity }}%</span
               >
             </div>
@@ -1208,17 +1224,17 @@ onMounted(() => {
         </div>
 
         <div
-          class="mb-5 rounded-2xl border border-orange-50 bg-white p-6 shadow-sm"
+          class="mb-5 rounded-2xl border border-border bg-card p-6 shadow-sm"
         >
           <button
             class="flex w-full items-center justify-between"
             @click="showDetails = !showDetails"
           >
-            <div class="text-base font-black text-stone-700">
+            <div class="text-base font-black text-card-foreground">
               十五维度详细解读
             </div>
             <span
-              class="text-sm text-stone-300 transition-transform"
+              class="text-sm text-muted-foreground/75 transition-transform"
               :class="showDetails ? 'rotate-180' : ''"
               >▼</span
             >
@@ -1227,7 +1243,7 @@ onMounted(() => {
             <div v-for="g in groupedDimensions" :key="g.model">
               <div class="mb-3 flex items-center gap-2">
                 <Tag color="orange">{{ g.model }}</Tag>
-                <div class="text-sm font-black text-stone-700">
+                <div class="text-sm font-black text-card-foreground">
                   {{ g.modelName }}
                 </div>
               </div>
@@ -1235,26 +1251,28 @@ onMounted(() => {
                 <div
                   v-for="d in g.items"
                   :key="d.code"
-                  class="border-l-2 border-orange-100 pl-4"
+                  class="border-l-2 border-border pl-4"
                 >
                   <div class="mb-1 flex items-center justify-between">
-                    <span class="text-xs font-medium text-stone-600"
+                    <span class="text-xs font-medium text-muted-foreground"
                       >{{ d.code }} {{ d.name }}</span
                     >
                     <span
                       class="rounded-md px-2 py-0.5 text-[10px] font-black"
                       :class="
                         d.level === 'H'
-                          ? 'bg-orange-100 text-orange-600'
+                          ? 'bg-orange-500/15 text-orange-700 dark:text-orange-300'
                           : d.level === 'M'
-                            ? 'bg-amber-50 text-amber-600'
-                            : 'bg-stone-100 text-stone-400'
+                            ? 'bg-amber-500/10 text-amber-700 dark:text-amber-400'
+                            : 'bg-secondary text-muted-foreground'
                       "
                     >
                       {{ d.level }}
                     </span>
                   </div>
-                  <div class="h-1.5 overflow-hidden rounded-full bg-orange-50">
+                  <div
+                    class="h-1.5 overflow-hidden rounded-full bg-orange-500/10"
+                  >
                     <div
                       class="h-full rounded-full bg-gradient-to-r from-orange-400 to-amber-400"
                       :style="{ width: `${d.percentage}%` }"
@@ -1262,7 +1280,7 @@ onMounted(() => {
                   </div>
                   <div
                     v-if="d.levelDesc"
-                    class="mt-2 text-[11px] leading-relaxed text-stone-500"
+                    class="mt-2 text-[11px] leading-relaxed text-muted-foreground"
                   >
                     {{ d.levelDesc }}
                   </div>
@@ -1273,84 +1291,94 @@ onMounted(() => {
         </div>
 
         <div class="mb-5 grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div
-            class="rounded-2xl border border-orange-50 bg-white p-5 shadow-sm"
-          >
-            <div class="mb-3 text-sm font-black text-orange-600">优势</div>
+          <div class="rounded-2xl border border-border bg-card p-5 shadow-sm">
+            <div
+              class="mb-3 text-sm font-black text-orange-700 dark:text-orange-300"
+            >
+              优势
+            </div>
             <ul class="space-y-2">
               <li
                 v-for="(s, i) in result.personality.strengths ?? []"
                 :key="i"
-                class="flex items-start gap-2 text-xs text-stone-600"
+                class="flex items-start gap-2 text-xs text-muted-foreground"
               >
-                <span class="mt-0.5 font-bold text-orange-400">✓</span>{{ s }}
+                <span
+                  class="mt-0.5 font-bold text-orange-600 dark:text-orange-400"
+                  >✓</span
+                >{{ s }}
               </li>
             </ul>
           </div>
-          <div
-            class="rounded-2xl border border-orange-50 bg-white p-5 shadow-sm"
-          >
-            <div class="mb-3 text-sm font-black text-amber-600">注意</div>
+          <div class="rounded-2xl border border-border bg-card p-5 shadow-sm">
+            <div
+              class="mb-3 text-sm font-black text-amber-700 dark:text-amber-400"
+            >
+              注意
+            </div>
             <ul class="space-y-2">
               <li
                 v-for="(w, i) in result.personality.weaknesses ?? []"
                 :key="i"
-                class="flex items-start gap-2 text-xs text-stone-600"
+                class="flex items-start gap-2 text-xs text-muted-foreground"
               >
-                <span class="mt-0.5 font-bold text-amber-400">!</span>{{ w }}
+                <span
+                  class="mt-0.5 font-bold text-amber-600 dark:text-amber-400"
+                  >!</span
+                >{{ w }}
               </li>
             </ul>
           </div>
         </div>
 
         <div
-          class="mb-5 rounded-2xl border border-orange-50 bg-white p-6 shadow-sm"
+          class="mb-5 rounded-2xl border border-border bg-card p-6 shadow-sm"
         >
           <div class="mb-4">
             <div
-              class="mb-1 text-xs font-black uppercase tracking-wider text-stone-400"
+              class="mb-1 text-xs font-black uppercase tracking-wider text-muted-foreground"
             >
               技术栈
             </div>
-            <div class="text-sm text-stone-700">
+            <div class="text-sm text-card-foreground">
               {{ result.personality.techStack }}
             </div>
           </div>
           <div>
             <div
-              class="mb-1 text-xs font-black uppercase tracking-wider text-stone-400"
+              class="mb-1 text-xs font-black uppercase tracking-wider text-muted-foreground"
             >
               灵魂格言
             </div>
-            <div class="text-sm italic text-stone-700">
+            <div class="text-sm italic text-card-foreground">
               「{{ result.personality.spirit }}」
             </div>
           </div>
         </div>
 
         <div
-          class="mb-5 overflow-hidden rounded-3xl border border-orange-100 shadow-sm"
+          class="mb-5 overflow-hidden rounded-3xl border border-border shadow-sm"
           :style="{ background: 'linear-gradient(135deg, #f97316, #fbbf24)' }"
         >
-          <div class="p-6 text-white">
+          <div class="p-6 text-stone-950">
             <div class="mb-1 text-lg font-black">分享你的编程人格</div>
-            <div class="mb-4 text-sm text-white/80">
+            <div class="mb-4 text-sm text-stone-900">
               让更多程序员发现自己的类型
             </div>
             <div
-              class="mb-4 whitespace-pre-line rounded-2xl border border-white/20 bg-white/15 p-4 text-sm leading-relaxed"
+              class="mb-4 whitespace-pre-line rounded-2xl border border-stone-950/15 bg-white/20 p-4 text-sm leading-relaxed"
             >
               {{ shareText }}
             </div>
             <div class="flex flex-wrap gap-3">
               <button
-                class="rounded-full bg-white px-5 py-2.5 text-sm font-black text-orange-600 transition hover:bg-orange-50 disabled:opacity-60"
+                class="rounded-full bg-card px-5 py-2.5 text-sm font-black text-orange-700 transition hover:bg-orange-500/10 disabled:opacity-60 dark:text-orange-300"
                 @click="copyShareText"
               >
                 {{ shareCopied ? '已复制' : '复制文案' }}
               </button>
               <button
-                class="rounded-full border border-white/30 bg-white/20 px-5 py-2.5 text-sm font-black text-white transition hover:bg-white/25 disabled:opacity-60"
+                class="rounded-full border border-stone-950/15 bg-white/20 px-5 py-2.5 text-sm font-black text-stone-950 transition hover:bg-white/30 disabled:opacity-60"
                 :disabled="posterGenerating"
                 @click="posterUrl ? savePoster() : generatePoster()"
               >
@@ -1364,7 +1392,7 @@ onMounted(() => {
               </button>
               <button
                 v-if="posterUrl"
-                class="rounded-full border border-white/25 bg-white/10 px-5 py-2.5 text-sm font-black text-white transition hover:bg-white/15"
+                class="rounded-full border border-stone-950/15 bg-white/20 px-5 py-2.5 text-sm font-black text-stone-950 transition hover:bg-white/30"
                 @click="posterVisible = true"
               >
                 预览
@@ -1395,11 +1423,13 @@ onMounted(() => {
           :footer="null"
           :width="820"
         >
-          <div class="mb-3 text-xs text-stone-400">移动端可长按保存到相册</div>
+          <div class="mb-3 text-xs text-muted-foreground">
+            移动端可长按保存到相册
+          </div>
           <img
             v-if="posterUrl"
             :src="posterUrl"
-            class="w-full rounded-2xl border border-orange-100 bg-white"
+            class="w-full rounded-2xl border border-border bg-card"
           />
           <AppModalFooter
             cancel-text="关闭"
@@ -1417,14 +1447,16 @@ onMounted(() => {
         :footer="null"
         :width="980"
       >
-        <div class="mb-4 text-xs text-stone-400">点击人格卡片查看详情</div>
+        <div class="mb-4 text-xs text-muted-foreground">
+          点击人格卡片查看详情
+        </div>
         <div
           class="mb-6 grid grid-cols-3 gap-2.5 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-7"
         >
           <button
             v-for="p in personalities"
             :key="p.code"
-            class="rounded-xl border-2 bg-white p-3 text-center transition-all"
+            class="rounded-xl border-2 bg-card p-3 text-center transition-all"
             :class="
               selectedType === p.code
                 ? 'border-orange-400 shadow-sm shadow-orange-100'
@@ -1433,7 +1465,7 @@ onMounted(() => {
             @click="selectedType = selectedType === p.code ? null : p.code"
           >
             <div
-              class="mx-auto mb-2 flex h-14 w-14 items-center justify-center overflow-hidden rounded-lg border border-orange-100 bg-orange-50"
+              class="mx-auto mb-2 flex h-14 w-14 items-center justify-center overflow-hidden rounded-lg border border-border bg-orange-500/10"
             >
               <PublicImage
                 :src="p.imageUrl"
@@ -1446,12 +1478,12 @@ onMounted(() => {
             >
               {{ p.code }}
             </div>
-            <div class="truncate text-[10px] font-bold text-stone-600">
+            <div class="truncate text-[10px] font-bold text-muted-foreground">
               {{ p.name }}
             </div>
             <span
               v-if="p.isSpecial"
-              class="mt-0.5 inline-block rounded bg-amber-100 px-1.5 py-0.5 text-[8px] font-black text-amber-600"
+              class="mt-0.5 inline-block rounded bg-amber-500/15 px-1.5 py-0.5 text-[8px] font-black text-amber-700 dark:text-amber-400"
             >
               隐藏
             </span>
@@ -1460,11 +1492,11 @@ onMounted(() => {
 
         <div
           v-if="currentTypeDetail"
-          class="rounded-2xl border border-orange-100 bg-white p-6"
+          class="rounded-2xl border border-border bg-card p-6"
         >
           <div class="mb-5 flex items-center gap-5">
             <div
-              class="flex h-24 w-24 items-center justify-center overflow-hidden rounded-2xl border border-orange-100 bg-orange-50"
+              class="flex h-24 w-24 items-center justify-center overflow-hidden rounded-2xl border border-border bg-orange-500/10"
             >
               <PublicImage
                 :src="currentTypeDetail.imageUrl"
@@ -1478,20 +1510,20 @@ onMounted(() => {
               >
                 {{ currentTypeDetail.code }}
               </div>
-              <div class="text-xl font-black text-stone-800">
+              <div class="text-xl font-black text-foreground">
                 {{ currentTypeDetail.name }}
               </div>
-              <div class="mt-0.5 text-sm italic text-stone-400">
+              <div class="mt-0.5 text-sm italic text-muted-foreground">
                 「{{ currentTypeDetail.motto }}」
               </div>
             </div>
           </div>
-          <div class="mb-5 text-sm leading-relaxed text-stone-600">
+          <div class="mb-5 text-sm leading-relaxed text-muted-foreground">
             {{ currentTypeDetail.description }}
           </div>
 
-          <div class="mb-4 rounded-2xl border border-orange-100 bg-white p-5">
-            <div class="mb-4 text-xs font-black text-stone-700">
+          <div class="mb-4 rounded-2xl border border-border bg-card p-5">
+            <div class="mb-4 text-xs font-black text-card-foreground">
               人格向量（15维）
             </div>
             <CbtiVectorEditor
@@ -1502,36 +1534,44 @@ onMounted(() => {
           </div>
 
           <div class="mb-4 grid grid-cols-1 gap-3 md:grid-cols-2">
-            <div class="rounded-xl border border-orange-100 bg-orange-50 p-4">
-              <div class="mb-2 text-xs font-black text-orange-600">优势</div>
+            <div class="rounded-xl border border-border bg-orange-500/10 p-4">
+              <div
+                class="mb-2 text-xs font-black text-orange-700 dark:text-orange-300"
+              >
+                优势
+              </div>
               <ul class="space-y-1">
                 <li
                   v-for="(s, i) in currentTypeDetail.strengths ?? []"
                   :key="i"
-                  class="text-[11px] text-stone-600"
+                  class="text-[11px] text-muted-foreground"
                 >
                   ✓ {{ s }}
                 </li>
               </ul>
             </div>
-            <div class="rounded-xl border border-amber-100 bg-amber-50 p-4">
-              <div class="mb-2 text-xs font-black text-amber-600">注意</div>
+            <div class="rounded-xl border border-amber-100 bg-amber-500/10 p-4">
+              <div
+                class="mb-2 text-xs font-black text-amber-700 dark:text-amber-400"
+              >
+                注意
+              </div>
               <ul class="space-y-1">
                 <li
                   v-for="(w, i) in currentTypeDetail.weaknesses ?? []"
                   :key="i"
-                  class="text-[11px] text-stone-600"
+                  class="text-[11px] text-muted-foreground"
                 >
                   ! {{ w }}
                 </li>
               </ul>
             </div>
           </div>
-          <div class="rounded-xl border border-stone-100 bg-stone-50 p-4">
-            <div class="mb-1 text-[11px] text-stone-500">
+          <div class="rounded-xl border border-border bg-secondary/50 p-4">
+            <div class="mb-1 text-[11px] text-muted-foreground">
               🛠️ {{ currentTypeDetail.techStack }}
             </div>
-            <div class="text-[11px] italic text-stone-500">
+            <div class="text-[11px] italic text-muted-foreground">
               💬 「{{ currentTypeDetail.spirit }}」
             </div>
           </div>
@@ -1555,7 +1595,7 @@ onMounted(() => {
               <template v-if="column.key === 'personalityCode'">
                 <div class="flex items-center gap-2">
                   <div
-                    class="flex h-7 w-7 items-center justify-center overflow-hidden rounded-lg border border-orange-100 bg-orange-50"
+                    class="flex h-7 w-7 items-center justify-center overflow-hidden rounded-lg border border-border bg-orange-500/10"
                   >
                     <PublicImage
                       :src="record.imageUrl"
@@ -1628,7 +1668,7 @@ onMounted(() => {
               placeholder="搜索 Code / 名称"
             >
               <template #prefix>
-                <SearchOutlined class="text-stone-400" />
+                <SearchOutlined class="text-muted-foreground" />
               </template>
             </Input>
           </Space>
@@ -1638,9 +1678,7 @@ onMounted(() => {
           </Button>
         </div>
 
-        <div
-          class="overflow-hidden rounded-xl border border-stone-200 bg-white"
-        >
+        <div class="overflow-hidden rounded-xl border border-border bg-card">
           <Spin :spinning="adminLoading">
             <Table
               class="cbti-admin-table"
@@ -1654,7 +1692,7 @@ onMounted(() => {
                 <template v-if="column.key === 'image'">
                   <button
                     type="button"
-                    class="flex h-14 w-14 cursor-zoom-in items-center justify-center overflow-hidden rounded-xl border border-orange-100 bg-orange-50"
+                    class="flex h-14 w-14 cursor-zoom-in items-center justify-center overflow-hidden rounded-xl border border-border bg-orange-500/10"
                     :class="
                       record.imageUrl
                         ? 'hover:border-orange-200 hover:shadow-sm'
@@ -1667,7 +1705,7 @@ onMounted(() => {
                       class="h-full w-full object-contain"
                     >
                       <template #fallback>
-                        <span class="text-xs text-stone-400">无图</span>
+                        <span class="text-xs text-muted-foreground">无图</span>
                       </template>
                     </PublicImage>
                   </button>
@@ -1683,7 +1721,7 @@ onMounted(() => {
                   </div>
                 </template>
                 <template v-else-if="column.key === 'updateTime'">
-                  <div class="text-xs text-stone-500">
+                  <div class="text-xs text-muted-foreground">
                     <div class="leading-5">
                       {{ String(record.updateTime || '').split(' ')[0] }}
                     </div>
@@ -1695,10 +1733,10 @@ onMounted(() => {
                 <template v-else-if="column.key === 'isSpecial'">
                   <span
                     v-if="record.isSpecial"
-                    class="text-xs font-medium text-amber-600"
+                    class="text-xs font-medium text-amber-700 dark:text-amber-400"
                     >是</span
                   >
-                  <span v-else class="text-xs text-stone-400">否</span>
+                  <span v-else class="text-xs text-muted-foreground">否</span>
                 </template>
                 <template v-else-if="column.key === 'action'">
                   <Space size="small" class="whitespace-nowrap">
@@ -1753,7 +1791,7 @@ onMounted(() => {
           :body-style="{ padding: '12px' }"
         >
           <div
-            class="flex h-[70vh] w-full items-center justify-center overflow-hidden rounded-xl border border-stone-200 bg-stone-50"
+            class="flex h-[70vh] w-full items-center justify-center overflow-hidden rounded-xl border border-border bg-secondary/50"
           >
             <PublicImage
               :src="adminImagePreviewUrl"
@@ -1779,10 +1817,10 @@ onMounted(() => {
         @ok="saveAdminPersonality"
       >
         <div
-          class="mb-4 flex items-center gap-3 rounded-xl border border-stone-200 bg-stone-50 px-4 py-3"
+          class="mb-4 flex items-center gap-3 rounded-xl border border-border bg-secondary/50 px-4 py-3"
         >
           <div
-            class="flex h-11 w-11 items-center justify-center overflow-hidden rounded-xl border border-stone-200 bg-white"
+            class="flex h-11 w-11 items-center justify-center overflow-hidden rounded-xl border border-border bg-card"
           >
             <span
               class="font-mono text-[13px] font-black"
@@ -1793,17 +1831,17 @@ onMounted(() => {
           </div>
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-2">
-              <div class="truncate text-base font-semibold text-stone-900">
+              <div class="truncate text-base font-semibold text-foreground">
                 {{ adminForm.name || '未命名角色' }}
               </div>
               <Tag v-if="adminForm.isSpecial" color="gold">隐藏</Tag>
             </div>
-            <div class="truncate text-xs text-stone-500">
+            <div class="truncate text-xs text-muted-foreground">
               {{ adminForm.motto || '一句话描述…' }}
             </div>
           </div>
           <div
-            class="h-9 w-9 rounded-xl border border-stone-200 bg-white"
+            class="h-9 w-9 rounded-xl border border-border bg-card"
             :style="{ backgroundColor: adminColorPreview }"
           ></div>
         </div>
@@ -1849,7 +1887,7 @@ onMounted(() => {
                 <template #addonAfter>
                   <div class="flex items-center gap-2">
                     <div
-                      class="h-5 w-5 rounded border border-stone-200"
+                      class="h-5 w-5 rounded border border-border"
                       :style="{ backgroundColor: adminColorPreview }"
                     ></div>
                     <input
@@ -1902,13 +1940,13 @@ onMounted(() => {
 
             <Form.Item label="Vector（15维）" class="md:col-span-2">
               <div
-                class="flex items-center justify-between rounded-lg border border-stone-200 bg-white px-3 py-2"
+                class="flex items-center justify-between rounded-lg border border-border bg-card px-3 py-2"
               >
-                <span class="text-xs text-stone-500"
+                <span class="text-xs text-muted-foreground"
                   >默认可视化编辑，必要时可切换 JSON</span
                 >
                 <div class="flex items-center gap-2">
-                  <span class="text-[11px] text-stone-400">JSON</span>
+                  <span class="text-[11px] text-muted-foreground">JSON</span>
                   <Switch
                     v-model:checked="adminVectorUseJson"
                     @change="onAdminVectorUseJsonChange"
@@ -1934,9 +1972,9 @@ onMounted(() => {
 
             <Form.Item label="隐藏人格" class="md:col-span-2">
               <div
-                class="flex items-center justify-between rounded-lg border border-stone-200 bg-white px-3 py-2"
+                class="flex items-center justify-between rounded-lg border border-border bg-card px-3 py-2"
               >
-                <span class="text-xs text-stone-500"
+                <span class="text-xs text-muted-foreground"
                   >对普通用户隐藏，仅管理员可见</span
                 >
                 <Switch v-model:checked="adminForm.isSpecial" />
