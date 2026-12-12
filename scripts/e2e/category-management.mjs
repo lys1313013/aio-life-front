@@ -49,9 +49,9 @@ try {
     ],
     '/userDictType/dictTypeEnum': [{ value: 'exercise_type', label: '运动分类' }],
     '/userDictData/query': { items: [{ id: '9223372036854775807', dictType: 'exercise_type', dictLabel: '模拟通用分类', color: '#1890ff', isEnabled: 1, sortOrder: 0 }], total: 1 },
-    '/timeTrackerCategory/list': [{ id: '9223372036854775806', parentId: '0', userId: '7', name: '模拟个人时迹分类', color: '#52c41a', isEnabled: 1, isTrackTime: 1, sortOrder: 10 }],
+    '/timeTrackerCategory/list': [{ id: '9223372036854775806', parentId: null, userId: '7', name: '模拟个人时迹分类', color: '#52c41a', isEnabled: 1, isTrackTime: 1, sortOrder: 10 }],
     '/timeTrackerCategory/hidden': [],
-    '/timeTrackerCategory/admin/list': [{ id: '9223372036854775805', parentId: '0', userId: '0', name: '模拟公共时迹分类', color: '#1890ff', isEnabled: 1, isTrackTime: 1, sortOrder: 10 }],
+    '/timeTrackerCategory/admin/list': [{ id: '9223372036854775805', parentId: null, userId: '0', name: '模拟公共时迹分类', color: '#1890ff', isEnabled: 1, isTrackTime: 1, sortOrder: 10 }],
   };
   await page.route('**/api/**', async route => {
     const pathname = new URL(route.request().url()).pathname;

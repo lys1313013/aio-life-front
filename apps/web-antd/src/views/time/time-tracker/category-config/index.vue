@@ -33,7 +33,6 @@ import {
   Select,
   Switch,
   Table,
-  Tag,
   Tooltip,
 } from 'ant-design-vue';
 
@@ -62,8 +61,14 @@ const router = useRouter();
 
 // 状态
 const loading = ref(false);
+const hasLoaded = ref(false);
 const tableVersion = ref(0);
-const loadingCategoryId = ref<null | string>(null);
+const pendingTracking = ref(new Map<string, boolean>());
+const editingRows = ref(
+  new Map<string, 'delete' | 'hide' | 'restore' | 'sort'>(),
+);
+let listRequest = 0;
+let listRevision = 0;
 const categories = ref<TimeTrackerCategoryEntity[]>([]);
 const mergedCategories = ref<MergedCategory[]>([]);
 
@@ -171,12 +176,19 @@ const modalTitle = computed(() => {
 
 // 方法
 const fetchCategories = async () => {
+  const request = ++listRequest;
+  const revision = listRevision;
   loading.value = true;
   try {
     const [visibleList, hiddenList] = await Promise.all([
       listCategories(),
       listHiddenCategories(),
     ]);
+    if (request !== listRequest) return;
+    if (revision !== listRevision) {
+      await fetchCategories();
+      return;
+    }
     categories.value = visibleList;
 
     const merged: MergedCategory[] = [];
@@ -223,11 +235,12 @@ const fetchCategories = async () => {
     });
 
     mergedCategories.value = merged;
+    hasLoaded.value = true;
   } catch (error) {
     console.error('Failed to fetch categories:', error);
     // 全局拦截器已提示
   } finally {
-    loading.value = false;
+    if (request === listRequest) loading.value = false;
   }
 };
 
@@ -249,6 +262,7 @@ const handleAddCategory = (parentId = '') => {
 };
 
 const handleEditClick = (record: any) => {
+  if (isCategoryWriting(record.id)) return;
   if (record.categoryType === 'public') {
     handleOverride(record);
   } else {
@@ -295,66 +309,75 @@ const handleOverride = (record: any) => {
   showEditModal.value = true;
 };
 
-const handleHide = async (record: any) => {
-  try {
-    loadingCategoryId.value = record.realId!;
-    await updateCategory({
-      id: record.realId!,
-      templateId: record.originalId,
-      isEnabled: 0,
-    });
-    message.success('已隐藏');
-    fetchCategories();
-  } catch {
-    // 全局拦截器已提示
-  } finally {
-    loadingCategoryId.value = null;
-  }
-};
+function isCategoryWriting(id: string) {
+  return pendingTracking.value.has(id) || editingRows.value.has(id);
+}
 
-const handleToggleTrackTime = async (record: any, checked: any) => {
+async function updateCategoryVisibility(
+  record: MergedCategory,
+  hidden: boolean,
+) {
+  const id = record.realId;
+  if (!id || isCategoryWriting(record.id)) return;
+  editingRows.value.set(record.id, hidden ? 'hide' : 'restore');
   try {
-    loadingCategoryId.value = record.realId!;
     await updateCategory({
-      id: record.realId!,
+      id,
+      templateId: record.originalId,
+      isEnabled: hidden ? 0 : 1,
+    });
+    listRevision++;
+    // 父分类的状态会影响子分类，按服务端当前的分类树重新展示。
+    await fetchCategories();
+  } catch {
+    // 全局拦截器已提示。
+  } finally {
+    editingRows.value.delete(record.id);
+  }
+}
+
+async function handleToggleTrackTime(record: MergedCategory, checked: boolean) {
+  const id = record.realId;
+  if (!id || isCategoryWriting(record.id)) return;
+  pendingTracking.value.set(record.id, checked);
+  try {
+    await updateCategory({
+      id,
       templateId: record.originalId,
       isTrackTime: checked ? 1 : 0,
     });
-    fetchCategories();
+    listRevision++;
+    const category = mergedCategories.value.find((row) => row.id === record.id);
+    if (category) {
+      category.isTrackTime = checked;
+      if (category.categoryType === 'public') category.isOverridden = true;
+    }
+    const visible = categories.value.find((row) => row.id === record.id);
+    if (visible) visible.isTrackTime = checked ? 1 : 0;
   } catch {
-    // 全局拦截器已提示
+    // 清除乐观状态，恢复对应分类。
   } finally {
-    loadingCategoryId.value = null;
+    pendingTracking.value.delete(record.id);
   }
-};
+}
 
-const handleUnhide = async (record: any) => {
+async function handleDelete(record: MergedCategory) {
+  const id = record.realId;
+  if (!id || isCategoryWriting(record.id)) return;
+  editingRows.value.set(record.id, 'delete');
   try {
-    loadingCategoryId.value = record.realId!;
-    await updateCategory({
-      id: record.realId!,
-      templateId: record.originalId,
-      isEnabled: 1,
-    });
-    message.success('已恢复');
-    fetchCategories();
+    await deleteCategory(id);
+    listRevision++;
+    categories.value = categories.value.filter((row) => row.id !== record.id);
+    mergedCategories.value = mergedCategories.value.filter(
+      (row) => row.id !== record.id,
+    );
   } catch {
-    // 全局拦截器已提示
+    // 全局拦截器已提示。
   } finally {
-    loadingCategoryId.value = null;
+    editingRows.value.delete(record.id);
   }
-};
-
-const handleDelete = async (record: any) => {
-  try {
-    await deleteCategory(record.realId!);
-    message.success('删除成功');
-    fetchCategories();
-  } catch (error) {
-    console.error('Failed to delete category:', error);
-    // 全局拦截器已提示
-  }
-};
+}
 
 const handleSaveCategory = async () => {
   try {
@@ -444,9 +467,15 @@ const initSortable = () => {
           sortOrder: index * 10,
         }));
 
+        if (list.some((item) => editingRows.value.has(item.id))) {
+          await nextTick();
+          initSortable();
+          return;
+        }
+        for (const item of list) editingRows.value.set(item.id, 'sort');
         try {
-          loadingCategoryId.value = source.realId!;
           await reSortCategories(sortData);
+          listRevision++;
           for (const item of sortData) {
             const category = mergedCategories.value.find(
               (c) => c.id === item.id,
@@ -456,7 +485,7 @@ const initSortable = () => {
         } catch {
           await fetchCategories();
         } finally {
-          loadingCategoryId.value = null;
+          for (const item of list) editingRows.value.delete(item.id);
           await nextTick();
           initSortable();
         }
@@ -499,7 +528,7 @@ onMounted(() => {
           :key="tableVersion"
           :data-source="visibleCategories"
           :columns="columns as any"
-          :loading="loading"
+          :loading="loading && !hasLoaded"
           :pagination="false"
           row-key="id"
           :scroll="{ x: 560 }"
@@ -567,11 +596,16 @@ onMounted(() => {
             </template>
             <template v-else-if="column.key === 'isTrackTime'">
               <Switch
-                :checked="record.isTrackTime"
-                :loading="loadingCategoryId === record.realId"
+                :checked="pendingTracking.get(record.id) ?? record.isTrackTime"
+                :disabled="isCategoryWriting(record.id)"
+                :aria-label="`${record.name}卡片统计`"
                 size="small"
                 @change="
-                  (checked: any) => handleToggleTrackTime(record, checked)
+                  (checked) =>
+                    handleToggleTrackTime(
+                      record as MergedCategory,
+                      Boolean(checked),
+                    )
                 "
               />
             </template>
@@ -590,6 +624,8 @@ onMounted(() => {
                   <Button
                     type="link"
                     size="small"
+                    :aria-label="`编辑${record.name}`"
+                    :aria-disabled="isCategoryWriting(record.id)"
                     @click="handleEditClick(record)"
                   >
                     <template #icon><EditOutlined /></template>
@@ -600,8 +636,12 @@ onMounted(() => {
                     type="link"
                     size="small"
                     danger
-                    :loading="loadingCategoryId === record.realId"
-                    @click="handleHide(record)"
+                    :aria-label="`隐藏${record.name}`"
+                    :aria-disabled="isCategoryWriting(record.id)"
+                    :loading="editingRows.get(record.id) === 'hide'"
+                    @click="
+                      updateCategoryVisibility(record as MergedCategory, true)
+                    "
                   >
                     <template #icon><EyeInvisibleOutlined /></template>
                   </Button>
@@ -609,10 +649,18 @@ onMounted(() => {
                 <Popconfirm
                   v-if="record.categoryType !== 'public'"
                   title="确定删除分类？已有时迹记录或子分类时无法删除，可选择隐藏。"
-                  @confirm="handleDelete(record)"
+                  :disabled="isCategoryWriting(record.id)"
+                  @confirm="handleDelete(record as MergedCategory)"
                 >
                   <Tooltip title="删除">
-                    <Button type="link" size="small" danger>
+                    <Button
+                      type="link"
+                      size="small"
+                      danger
+                      :aria-label="`删除${record.name}`"
+                      :aria-disabled="isCategoryWriting(record.id)"
+                      :loading="editingRows.get(record.id) === 'delete'"
+                    >
                       <template #icon><DeleteOutlined /></template>
                     </Button>
                   </Tooltip>
@@ -630,16 +678,19 @@ onMounted(() => {
         >
           <Collapse.Panel key="1" header="已隐藏的分类">
             <div class="flex flex-wrap gap-2">
-              <Tag
+              <Button
                 v-for="cat in hiddenCategories"
                 :key="cat.id"
-                class="inline-flex cursor-pointer items-center gap-1 py-1 hover:opacity-80"
+                size="small"
+                class="inline-flex items-center gap-1"
+                :aria-label="`恢复${cat.originalName || cat.name}`"
+                :loading="editingRows.get(cat.id) === 'restore'"
                 :style="{
                   backgroundColor: cat.color ? `${cat.color}10` : undefined,
                   borderColor: cat.color ? `${cat.color}20` : undefined,
                   color: cat.color || undefined,
                 }"
-                @click="handleUnhide(cat)"
+                @click="updateCategoryVisibility(cat, false)"
               >
                 <component
                   v-if="cat.icon"
@@ -647,23 +698,15 @@ onMounted(() => {
                   class="size-3.5"
                 />
                 <span>{{ cat.originalName || cat.name }}</span>
-                <span
-                  class="ml-1 inline-flex items-center gap-0.5 text-blue-500"
-                >
-                  <UndoOutlined />恢复
-                </span>
-              </Tag>
+                <UndoOutlined class="ml-1 text-primary" />
+              </Button>
             </div>
           </Collapse.Panel>
         </Collapse>
       </Card>
     </div>
 
-    <GlobalFloatBtn
-      aria-label="添加分类"
-      :disabled="loading"
-      @click="handleAddCategory()"
-    />
+    <GlobalFloatBtn aria-label="添加分类" @click="handleAddCategory()" />
 
     <!-- 分类编辑模态框 -->
     <Modal
@@ -791,7 +834,6 @@ onMounted(() => {
             :un-checked-value="0"
           />
         </Form.Item>
-
       </Form>
     </Modal>
 

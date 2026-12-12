@@ -22,7 +22,6 @@ import {
   Form,
   Input,
   InputNumber,
-  message,
   Popconfirm,
   Select,
   Switch,
@@ -48,13 +47,18 @@ import {
 } from '../config';
 
 const loading = ref(false);
+const hasLoaded = ref(false);
 const submitting = ref(false);
-const loadingCategoryId = ref<null | string>(null);
+type CategoryOption = 'isEnabled' | 'isTrackTime';
+const pendingOptions = ref(
+  new Map<string, { field: CategoryOption; value: number }>(),
+);
+const deletingCategories = ref(new Set<string>());
 const sortingCategory = ref<TimeTrackerCategoryEntity>();
 const publicCategories = ref<TimeTrackerCategoryEntity[]>([]);
 const tableContainer = ref<HTMLElement>();
 let listRequest = 0;
-let sortRevision = 0;
+let listRevision = 0;
 
 const collapsedParents = ref<string[]>([]);
 const hasChildren = (id: string) =>
@@ -100,16 +104,17 @@ const columns = [
 
 const fetchCategories = async () => {
   const request = ++listRequest;
-  const revision = sortRevision;
+  const revision = listRevision;
   loading.value = true;
   try {
     const list = await adminListCategories();
     if (request !== listRequest) return;
-    if (revision !== sortRevision) {
+    if (revision !== listRevision) {
       await fetchCategories();
       return;
     }
     publicCategories.value = orderCategoryTree(list);
+    hasLoaded.value = true;
   } catch (error) {
     console.error('Failed to fetch categories:', error);
     // 全局拦截器已提示
@@ -139,7 +144,7 @@ async function moveCategory(
       after,
     });
     const ranks = new Map(order.map(({ id, sortOrder }) => [id, sortOrder]));
-    sortRevision += 1;
+    listRevision += 1;
     for (const category of publicCategories.value) {
       const rank = category.id && ranks.get(category.id);
       if (typeof rank === 'number') category.sortOrder = rank;
@@ -295,6 +300,7 @@ const handleAddCategory = (parentId = '') => {
 };
 
 const handleEditCategory = (record: any) => {
+  if (isCategoryWriting(record.id)) return;
   isEdit.value = true;
   originalSortOrder.value = record.sortOrder;
   if (record.icon?.includes(':')) {
@@ -307,46 +313,55 @@ const handleEditCategory = (record: any) => {
   editModalVisible.value = true;
 };
 
-const handleDeleteCategory = async (record: any) => {
-  if (!record.id) return;
+function isCategoryWriting(id: string) {
+  return pendingOptions.value.has(id) || deletingCategories.value.has(id);
+}
+
+const handleDeleteCategory = async (record: TimeTrackerCategoryEntity) => {
+  const id = record.id;
+  if (!id || isCategoryWriting(id)) return;
+  deletingCategories.value.add(id);
   try {
-    await adminDeleteCategory(record.id);
-    message.success('删除成功');
-    fetchCategories();
-  } catch (error) {
-    console.error('Failed to delete category:', error);
+    await adminDeleteCategory(id);
+    listRevision++;
+    publicCategories.value = publicCategories.value.filter(
+      (row) => row.id !== id,
+    );
+  } catch {
     // 全局拦截器已提示
+  } finally {
+    deletingCategories.value.delete(id);
   }
 };
 
-const handleToggleEnable = async (record: any, checked: any) => {
-  if (!record.id) return;
-  try {
-    loadingCategoryId.value = record.id;
-    const newVal = checked ? 1 : 0;
-    await adminUpdateCategory({ id: record.id, isEnabled: newVal });
-    fetchCategories();
-  } catch (error) {
-    console.error('Failed to toggle enable:', error);
-    // 全局拦截器已提示
-  } finally {
-    loadingCategoryId.value = null;
-  }
-};
+function isOptionChecked(
+  record: TimeTrackerCategoryEntity,
+  field: CategoryOption,
+) {
+  const pending = record.id ? pendingOptions.value.get(record.id) : undefined;
+  return (pending?.field === field ? pending.value : record[field]) === 1;
+}
 
-const handleToggleTrackTime = async (record: any, checked: any) => {
-  if (!record.id) return;
+async function updateOption(
+  record: TimeTrackerCategoryEntity,
+  field: CategoryOption,
+  checked: boolean,
+) {
+  const id = record.id;
+  if (!id || isCategoryWriting(id)) return;
+  const value = checked ? 1 : 0;
+  pendingOptions.value.set(id, { field, value });
   try {
-    loadingCategoryId.value = record.id;
-    const newVal = checked ? 1 : 0;
-    await adminUpdateCategory({ id: record.id, isTrackTime: newVal });
-    fetchCategories();
-  } catch (error) {
-    console.error('Failed to toggle track time:', error);
+    await adminUpdateCategory({ id, [field]: value });
+    listRevision++;
+    const current = publicCategories.value.find((row) => row.id === id);
+    if (current) current[field] = value;
+  } catch {
+    // 清除乐观状态，恢复对应分类。
   } finally {
-    loadingCategoryId.value = null;
+    pendingOptions.value.delete(id);
   }
-};
+}
 
 const handleSubmitCategory = async () => {
   try {
@@ -387,7 +402,7 @@ const handleSubmitCategory = async () => {
         <Table
           :data-source="visibleCategories"
           :columns="columns as any"
-          :loading="loading"
+          :loading="loading && !hasLoaded"
           :pagination="false"
           :scroll="{ x: 658 }"
           row-key="id"
@@ -469,20 +484,44 @@ const handleSubmitCategory = async () => {
             </template>
             <template v-else-if="column.key === 'isTrackTime'">
               <Switch
-                :checked="record.isTrackTime === 1"
-                :loading="loadingCategoryId === record.id"
+                :checked="
+                  isOptionChecked(
+                    record as TimeTrackerCategoryEntity,
+                    'isTrackTime',
+                  )
+                "
+                :disabled="isCategoryWriting(record.id)"
+                :aria-label="`${record.name}卡片统计`"
                 size="small"
                 @change="
-                  (checked: any) => handleToggleTrackTime(record, checked)
+                  (checked) =>
+                    updateOption(
+                      record as TimeTrackerCategoryEntity,
+                      'isTrackTime',
+                      Boolean(checked),
+                    )
                 "
               />
             </template>
             <template v-else-if="column.key === 'isEnabled'">
               <Switch
-                :checked="record.isEnabled === 1"
-                :loading="loadingCategoryId === record.id"
+                :checked="
+                  isOptionChecked(
+                    record as TimeTrackerCategoryEntity,
+                    'isEnabled',
+                  )
+                "
+                :disabled="isCategoryWriting(record.id)"
+                :aria-label="`启用${record.name}`"
                 size="small"
-                @change="(checked: any) => handleToggleEnable(record, checked)"
+                @change="
+                  (checked) =>
+                    updateOption(
+                      record as TimeTrackerCategoryEntity,
+                      'isEnabled',
+                      Boolean(checked),
+                    )
+                "
               />
             </template>
             <template v-else-if="column.key === 'action'">
@@ -500,9 +539,12 @@ const handleSubmitCategory = async () => {
                   <Button
                     type="link"
                     size="small"
+                    :aria-label="`编辑${record.name}`"
+                    :aria-disabled="pendingOptions.has(record.id)"
                     :disabled="
-                      !!sortingCategory &&
-                      sortingCategory.parentId === record.parentId
+                      deletingCategories.has(record.id) ||
+                      (!!sortingCategory &&
+                        sortingCategory.parentId === record.parentId)
                     "
                     @click="handleEditCategory(record)"
                   >
@@ -511,10 +553,20 @@ const handleSubmitCategory = async () => {
                 </Tooltip>
                 <Popconfirm
                   title="确定要删除此分类吗？删除后所有用户的覆盖设置将失效，原始分类将消失。"
-                  @confirm="handleDeleteCategory(record)"
+                  :disabled="isCategoryWriting(record.id)"
+                  @confirm="
+                    handleDeleteCategory(record as TimeTrackerCategoryEntity)
+                  "
                 >
                   <Tooltip title="删除">
-                    <Button type="link" size="small" danger>
+                    <Button
+                      type="link"
+                      size="small"
+                      danger
+                      :aria-label="`删除${record.name}`"
+                      :aria-disabled="pendingOptions.has(record.id)"
+                      :loading="deletingCategories.has(record.id)"
+                    >
                       <template #icon><DeleteOutlined /></template>
                     </Button>
                   </Tooltip>

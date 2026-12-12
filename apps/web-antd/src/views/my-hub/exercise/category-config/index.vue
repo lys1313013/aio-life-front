@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue';
+import type { Sortable } from '@vben/hooks';
+
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 
 import { IconPicker, Page } from '@vben/common-ui';
 import { useSortable } from '@vben/hooks';
@@ -16,7 +18,6 @@ import {
   Card,
   Form,
   Input,
-  message,
   Popconfirm,
   Radio,
   Select,
@@ -44,6 +45,20 @@ const activeTab = ref('');
 const tabList = ref<any[]>([]);
 // 状态过滤: '' 全部 / 1 已启用 / 0 已禁用
 const statusFilter = ref<0 | 1 | ''>('');
+const visibleCategories = computed(() =>
+  statusFilter.value === ''
+    ? categories.value
+    : categories.value.filter((item) => item.isEnabled === statusFilter.value),
+);
+const categoryWrites = ref(
+  new Map<string, 'delete' | 'edit' | 'sort' | 'status'>(),
+);
+const statusEdits = new Map<string, { revision: number; value: number }>();
+const categoryList = ref<HTMLElement>();
+let fetchRevision = 0;
+let statusRevision = 0;
+let sortable: Sortable | undefined;
+let mounted = true;
 
 // 表格列配置
 const columns = [
@@ -114,43 +129,40 @@ const fetchTabs = async () => {
   }
 };
 
-const fetchCategories = async () => {
-  if (!activeTab.value) return;
-  loading.value = true;
+const fetchCategories = async (showLoading = true) => {
+  const dictType = activeTab.value;
+  if (!dictType) return;
+  const request = ++fetchRevision;
+  const startedAfter = statusRevision;
+  if (showLoading) loading.value = true;
   try {
-    categories.value = await fetchAllPages((params) =>
-      query({
-        ...params,
-        condition: {
-          dictType: activeTab.value,
-          isEnabled: statusFilter.value === '' ? undefined : statusFilter.value,
-        },
-      }),
+    const result = await fetchAllPages<any>((params) =>
+      query({ ...params, condition: { dictType } }),
     );
-    // 按 sortOrder 排序
-    categories.value.sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
-  } catch (error) {
-    // 全局拦截器已提示
-    console.error('Failed to fetch categories:', error);
+    if (request !== fetchRevision) return;
+    categories.value = result
+      .map((item) => {
+        const local = statusEdits.get(item.id);
+        if (
+          local &&
+          (local.revision > startedAfter ||
+            categoryWrites.value.get(item.id) === 'status')
+        ) {
+          return { ...item, isEnabled: local.value };
+        }
+        return item;
+      })
+      .sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+  } catch {
+    // 请求客户端已提示。
   } finally {
-    loading.value = false;
+    if (request === fetchRevision) loading.value = false;
   }
 };
 
 const handleTabChange = () => {
-  fetchCategories().then(() => {
-    nextTick(() => {
-      setTimeout(initSortable, 100);
-    });
-  });
-};
-
-const handleStatusFilterChange = () => {
-  fetchCategories().then(() => {
-    nextTick(() => {
-      setTimeout(initSortable, 100);
-    });
-  });
+  categories.value = [];
+  void fetchCategories();
 };
 
 const handleAddCategory = () => {
@@ -167,6 +179,7 @@ const handleAddCategory = () => {
 };
 
 const handleEditClick = (record: any) => {
+  if (categoryWrites.value.has(record.id)) return;
   editingCategory.value = { ...record };
   selectedIconSet.value = extractIconSet(record.icon);
   formState.value = { ...record };
@@ -174,44 +187,57 @@ const handleEditClick = (record: any) => {
 };
 
 const handleToggleStatus = async (record: any, checked: boolean) => {
+  const { id, isEnabled } = record;
+  if (categoryWrites.value.has(id)) return;
   const newIsEnabled = checked ? 1 : 0;
-  const previousIsEnabled = record.isEnabled;
-  // 乐观更新：先改本地状态，避免整页 refetch 造成的 loading 闪烁
-  record.isEnabled = newIsEnabled;
+  const applyStatus = (value: number) => {
+    statusEdits.set(id, { revision: ++statusRevision, value });
+    const current = categories.value.find((item) => item.id === id);
+    if (current) current.isEnabled = value;
+  };
+
+  categoryWrites.value.set(id, 'status');
+  applyStatus(newIsEnabled);
   try {
-    await update({
-      ...record,
-      isEnabled: newIsEnabled,
-    });
+    await update({ id, isEnabled: newIsEnabled });
+    applyStatus(newIsEnabled);
   } catch {
-    // 失败时回滚到原状态
-    record.isEnabled = previousIsEnabled;
-    // 全局拦截器已提示
+    applyStatus(isEnabled);
+  } finally {
+    categoryWrites.value.delete(id);
   }
 };
 
 const handleDelete = async (record: any) => {
+  const { id, dictType } = record;
+  if (categoryWrites.value.has(id)) return;
+  categoryWrites.value.set(id, 'delete');
   try {
-    await deleteData(record.id);
-    message.success('删除成功');
-    fetchCategories();
-  } catch (error) {
-    // 全局拦截器已提示
-    console.error('Failed to delete category:', error);
+    await deleteData(id);
+    // 公共分类会被停用，私有分类会被移除，由服务端返回当前有效列表。
+    if (activeTab.value === dictType) await fetchCategories(false);
+  } catch {
+    // 请求客户端已提示。
+  } finally {
+    categoryWrites.value.delete(id);
   }
 };
 
 const handleSaveCategory = async () => {
+  const id = editingCategory.value?.id as string | undefined;
+  const dictType = activeTab.value;
+  if (submitLoading.value || (id && categoryWrites.value.has(id))) return;
+  if (id) categoryWrites.value.set(id, 'edit');
+  submitLoading.value = true;
   try {
     await formRef.value.validate();
-    submitLoading.value = true;
 
     const payload = {
       ...formState.value,
-      dictType: activeTab.value,
+      dictType,
     };
 
-    if (editingCategory.value?.id) {
+    if (id) {
       // 更新
       await update(payload);
     } else {
@@ -220,23 +246,37 @@ const handleSaveCategory = async () => {
     }
 
     showEditModal.value = false;
-    fetchCategories();
+    if (activeTab.value === dictType) await fetchCategories(false);
   } catch (error) {
     console.error('Failed to save category:', error);
   } finally {
+    if (id) categoryWrites.value.delete(id);
     submitLoading.value = false;
   }
 };
 
 // 拖拽排序初始化
-const initSortable = () => {
-  const tables = document.querySelectorAll('.ant-table-tbody');
-
-  if (tables.length > 0) {
-    const { initializeSortable } = useSortable(tables[0] as HTMLElement, {
+const initSortable = async () => {
+  const tableBody =
+    categoryList.value?.querySelector<HTMLElement>('.ant-table-tbody');
+  if (tableBody) {
+    const { initializeSortable } = useSortable(tableBody, {
       handle: '.drag-handle',
       animation: 150,
-      onEnd: async ({ oldIndex, newIndex }: any) => {
+      onMove: ({ dragged, related }) => {
+        if (statusFilter.value !== '' || loading.value) return false;
+        const from = categories.value.findIndex(
+          ({ id }) => id === dragged.dataset.rowKey,
+        );
+        const to = categories.value.findIndex(
+          ({ id }) => id === related.dataset.rowKey,
+        );
+        if (from === -1 || to === -1) return false;
+        return categories.value
+          .slice(Math.min(from, to), Math.max(from, to) + 1)
+          .every(({ id }) => !categoryWrites.value.has(id));
+      },
+      onEnd: async ({ from, item, oldIndex, newIndex }) => {
         if (
           oldIndex === newIndex ||
           oldIndex === undefined ||
@@ -244,44 +284,59 @@ const initSortable = () => {
         )
           return;
 
-        const list = [...categories.value];
-        const [movedItem] = list.splice(oldIndex, 1);
-        list.splice(newIndex, 0, movedItem!);
+        // 还原 DOM，由表格数据驱动排序结果。
+        item.remove();
+        from.insertBefore(item, from.children[oldIndex] ?? null);
 
+        const dictType = activeTab.value;
+        const ordered = [...categories.value];
+        const [movedItem] = ordered.splice(oldIndex, 1);
+        if (!movedItem || statusFilter.value !== '') return;
+        ordered.splice(newIndex, 0, movedItem);
+        const changes = ordered
+          .map((record, index) => ({
+            id: record.id as string,
+            previous: record.sortOrder,
+            sortOrder: index * 10,
+          }))
+          .filter(({ previous, sortOrder }) => previous !== sortOrder);
+        if (changes.some(({ id }) => categoryWrites.value.has(id))) return;
+
+        for (const { id } of changes) categoryWrites.value.set(id, 'sort');
         try {
-          // 这里如果是单条更新，需要循环调用更新；或者如果后端支持批量重排最好
-          // 暂时采用逐条更新的方式更新所有的排序字段
-          const updatePromises = list.map((item, index) => {
-            const newSort = index * 10;
-            if (item.sortOrder !== newSort) {
-              return update({ ...item, sortOrder: newSort });
-            }
-            return Promise.resolve();
-          });
-          await Promise.all(updatePromises);
-          fetchCategories();
-        } catch {
-          // 全局拦截器已提示
+          // 各条排序写入可独立结束，待全部结束后读取有效顺序。
+          await Promise.allSettled(
+            changes.map(({ id, sortOrder }) => update({ id, sortOrder })),
+          );
+          if (activeTab.value === dictType) await fetchCategories(false);
+        } finally {
+          for (const { id } of changes) categoryWrites.value.delete(id);
         }
       },
     });
-    initializeSortable();
+    const instance = await initializeSortable();
+    if (mounted) sortable = instance;
+    else instance?.destroy();
   }
 };
 
 onMounted(async () => {
   await fetchTabs();
-  fetchCategories().then(() => {
-    nextTick(() => {
-      setTimeout(initSortable, 100);
-    });
-  });
+  void fetchCategories();
+  await nextTick();
+  void initSortable();
+});
+
+onUnmounted(() => {
+  mounted = false;
+  fetchRevision++;
+  sortable?.destroy();
 });
 </script>
 
 <template>
   <Page :content-class="embedded ? 'p-0' : undefined">
-    <div class="space-y-4">
+    <div ref="categoryList" class="space-y-4">
       <Card :bordered="false" :body-style="{ padding: '0 16px' }">
         <Tabs v-model:active-key="activeTab" @change="handleTabChange">
           <TabPane v-for="tab in tabList" :key="tab.value" :tab="tab.label" />
@@ -300,7 +355,6 @@ onMounted(async () => {
               v-model:value="statusFilter"
               size="small"
               button-style="solid"
-              @change="handleStatusFilterChange"
             >
               <Radio.Button value="">全部</Radio.Button>
               <Radio.Button :value="1">已启用</Radio.Button>
@@ -327,7 +381,7 @@ onMounted(async () => {
         </template>
 
         <Table
-          :data-source="categories"
+          :data-source="visibleCategories"
           :columns="columns as any"
           :loading="loading"
           :pagination="false"
@@ -337,7 +391,10 @@ onMounted(async () => {
         >
           <template #bodyCell="{ column, record }">
             <template v-if="column.key === 'drag'">
-              <HolderOutlined class="drag-handle cursor-move text-gray-400" />
+              <HolderOutlined
+                v-if="statusFilter === ''"
+                class="drag-handle cursor-move text-muted-foreground"
+              />
             </template>
             <template v-else-if="column.key === 'icon'">
               <div class="flex items-center justify-center">
@@ -366,8 +423,12 @@ onMounted(async () => {
             <template v-else-if="column.key === 'isEnabled'">
               <Switch
                 :checked="record.isEnabled === 1"
+                :aria-label="`启用${record.dictLabel}`"
+                :disabled="categoryWrites.has(record.id)"
                 size="small"
-                @change="(checked: any) => handleToggleStatus(record, checked)"
+                @change="
+                  (checked) => handleToggleStatus(record, Boolean(checked))
+                "
               />
             </template>
             <template v-else-if="column.key === 'actions'">
@@ -376,17 +437,31 @@ onMounted(async () => {
                   <Button
                     type="link"
                     size="small"
+                    :aria-label="`编辑${record.dictLabel}`"
+                    :aria-disabled="categoryWrites.has(record.id)"
                     @click="handleEditClick(record)"
                   >
                     <template #icon><EditOutlined /></template>
                   </Button>
                 </Tooltip>
                 <Popconfirm
-                  title="确定要删除这个分类吗？"
+                  :title="
+                    record.preset
+                      ? `停用「${record.dictLabel}」？`
+                      : `删除「${record.dictLabel}」？`
+                  "
+                  :disabled="categoryWrites.has(record.id)"
                   @confirm="handleDelete(record)"
                 >
                   <Tooltip title="删除">
-                    <Button type="link" size="small" danger>
+                    <Button
+                      type="link"
+                      size="small"
+                      danger
+                      :aria-label="`删除${record.dictLabel}`"
+                      :aria-disabled="categoryWrites.has(record.id)"
+                      :loading="categoryWrites.get(record.id) === 'delete'"
+                    >
                       <template #icon><DeleteOutlined /></template>
                     </Button>
                   </Tooltip>
