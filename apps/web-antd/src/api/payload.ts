@@ -2788,7 +2788,7 @@ const queryFields: Record<string, string[]> = {
   '/membership/provider-icons': [],
   '/anniversaryRecords': ['isPinned'],
   '/anniversaryRecords/{id}': [],
-  '/b-video/query': ['page', 'pageSize', 'status'],
+  '/b-video/query': ['keyword', 'page', 'pageSize', 'status'],
   '/b-video/by-bvid': ['bvid'],
   '/b-video/{id}': [],
   '/b-video/covers': ['ids'],
@@ -2808,7 +2808,8 @@ const queryFields: Record<string, string[]> = {
   '/csdn/articles': ['limit', 'username'],
   '/dashboard/tasks': [],
   '/dashboard/card/{type}': [],
-  '/device/query': ['name', 'page', 'pageSize', 'type'],
+  '/device/query': ['keyword', 'name', 'page', 'pageSize', 'type'],
+  '/device/statistics': ['keyword'],
   '/device/{id}': [],
   '/event-records': ['page', 'pageSize'],
   '/exerciseRecord/query': [
@@ -3011,6 +3012,7 @@ const queryFields: Record<string, string[]> = {
   '/api-key/list': [],
   '': [],
   '/message/admin/list': ['page', 'pageSize', 'userId'],
+  '/message/{id}/weekly-analysis': [],
   '/message/list': ['isRead'],
   '/message/page': ['isRead', 'page', 'pageSize'],
   '/message/conversations': ['page', 'pageSize'],
@@ -4322,6 +4324,17 @@ export interface DashboardCardVO {
   refreshInterval?: number;
 }
 
+export interface DeviceStatisticsVO {
+  type: null | string;
+  count: number;
+  amount: null | number | string;
+  dailyCost: null | number | string;
+  usingCount: number;
+  idleCount: number;
+  damagedCount: number;
+  givenCount: number;
+}
+
 export interface DeviceVO {
   id?: string;
   name?: string;
@@ -5025,6 +5038,7 @@ export interface MessageVO {
   receiverId?: string;
   title?: string;
   content?: string;
+  weeklyStart?: string;
   type?: number;
   isRead?: boolean;
   createTime?: string;
@@ -5701,6 +5715,60 @@ export interface WechatWebLoginService_Challenge {
   browserSecret: null | string;
   qrCode: null | string;
   expiresIn: number;
+}
+
+export interface WeeklyAnalysisVO {
+  period: null | string;
+  previousPeriod: null | string;
+  time: null | WeeklyAnalysisVO_Time;
+  exercise: null | WeeklyAnalysisVO_Exercise;
+  reading: null | WeeklyAnalysisVO_Reading;
+}
+
+export interface WeeklyAnalysisVO_Category {
+  name: null | string;
+  minutes: number;
+  previousMinutes: number;
+  value: null | string;
+  change: null | string;
+}
+
+export interface WeeklyAnalysisVO_Exercise {
+  metric: null | WeeklyAnalysisVO_Metric;
+  workouts: Array<WeeklyAnalysisVO_Workout> | null;
+}
+
+export interface WeeklyAnalysisVO_Metric {
+  label: null | string;
+  value: null | string;
+  change: null | string;
+  comparison: null | string;
+  insight: null | string;
+}
+
+export interface WeeklyAnalysisVO_Reading {
+  metric: null | WeeklyAnalysisVO_Metric;
+  days: Array<WeeklyAnalysisVO_ReadingDay> | null;
+}
+
+export interface WeeklyAnalysisVO_ReadingDay {
+  weekday: null | string;
+  seconds: number;
+  value: null | string;
+}
+
+export interface WeeklyAnalysisVO_Time {
+  metric: null | WeeklyAnalysisVO_Metric;
+  minutes: number;
+  previousMinutes: number;
+  previousValue: null | string;
+  categories: Array<WeeklyAnalysisVO_Category> | null;
+}
+
+export interface WeeklyAnalysisVO_Workout {
+  weekday: number;
+  date: null | string;
+  types: null | string;
 }
 
 export interface WereadBookLinkVO {
