@@ -26,6 +26,7 @@ import ImageUpload from '#/components/ImageUpload.vue';
 const props = defineProps<{
   categories: CategoryVO[];
   item?: null | WardrobeItemVO;
+  saving: boolean;
   visible: boolean;
 }>();
 
@@ -35,7 +36,7 @@ const emit = defineEmits<{
 }>();
 
 const formRef = ref();
-const loading = ref(false);
+const validating = ref(false);
 
 const formData = ref<WardrobeItemReq>({
   name: '',
@@ -125,14 +126,15 @@ const handleClose = () => {
 };
 
 const handleSubmit = async () => {
+  if (props.saving || validating.value) return;
+  validating.value = true;
   try {
     await formRef.value.validate();
-    loading.value = true;
     emit('save', { ...formData.value });
   } catch {
-    // 验证失败
+    // 表单已提示验证错误。
   } finally {
-    loading.value = false;
+    validating.value = false;
   }
 };
 </script>
@@ -142,6 +144,9 @@ const handleSubmit = async () => {
     :open="visible"
     :title="title"
     :width="560"
+    :confirm-loading="saving"
+    :busy="validating"
+    :ok-text="isEdit ? '更新' : '添加'"
     @cancel="handleClose"
     @ok="handleSubmit"
   >
@@ -151,8 +156,6 @@ const handleSubmit = async () => {
         name="name"
         required
         :rules="[{ required: true, message: '请输入衣物名称' }]"
-        :confirm-loading="loading"
-        :ok-text="isEdit ? '更新' : '添加'"
       >
         <Input v-model:value="formData.name" placeholder="请输入衣物名称" />
       </FormItem>

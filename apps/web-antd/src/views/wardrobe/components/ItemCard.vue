@@ -2,12 +2,14 @@
 import type { WardrobeItemVO } from '#/api/wardrobe';
 
 import { DeleteOutlined, EditOutlined } from '@ant-design/icons-vue';
-import { Card, CardMeta, Image, Popconfirm, Tooltip } from 'ant-design-vue';
+import { Button, Card, CardMeta, Image, Popconfirm } from 'ant-design-vue';
 
 import { useAuthImageUrl } from '#/composables/useAuthImageUrl';
 
 const props = defineProps<{
+  deleting: boolean;
   item: WardrobeItemVO;
+  syncing: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -21,7 +23,11 @@ const { blobUrl: coverImage, loading: imageLoading } = useAuthImageUrl(
 </script>
 
 <template>
-  <Card class="wardrobe-item-card" hoverable @click="emit('edit', item)">
+  <Card
+    class="wardrobe-item-card"
+    hoverable
+    @click="!deleting && !syncing && emit('edit', item)"
+  >
     <template #cover>
       <div class="card-image">
         <Image v-if="coverImage" :src="coverImage" :preview="false" />
@@ -40,13 +46,28 @@ const { blobUrl: coverImage, loading: imageLoading } = useAuthImageUrl(
         <div class="card-title">
           <span class="item-name">{{ item.name }}</span>
           <div class="card-actions" @click.stop>
-            <Tooltip title="编辑">
-              <EditOutlined class="action-icon" @click="emit('edit', item)" />
-            </Tooltip>
-            <Popconfirm title="确定删除?" @confirm="emit('delete', item.id!)">
-              <Tooltip title="删除">
-                <DeleteOutlined class="action-icon delete" />
-              </Tooltip>
+            <Button
+              type="text"
+              size="small"
+              :aria-label="`编辑衣物：${item.name}`"
+              :disabled="deleting || syncing"
+              @click="emit('edit', item)"
+            >
+              <template #icon><EditOutlined /></template>
+            </Button>
+            <Popconfirm
+              :title="`删除「${item.name}」？`"
+              @confirm="emit('delete', item.id)"
+            >
+              <Button
+                type="text"
+                size="small"
+                danger
+                :aria-label="`删除衣物：${item.name}`"
+                :loading="deleting"
+              >
+                <template #icon><DeleteOutlined /></template>
+              </Button>
             </Popconfirm>
           </div>
         </div>
@@ -110,7 +131,7 @@ const { blobUrl: coverImage, loading: imageLoading } = useAuthImageUrl(
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #999;
+  color: hsl(var(--muted-foreground));
 }
 
 .card-title {
@@ -128,26 +149,11 @@ const { blobUrl: coverImage, loading: imageLoading } = useAuthImageUrl(
 
 .card-actions {
   display: flex;
-  gap: 8px;
-  opacity: 0;
-  transition: opacity 0.2s;
+  flex-shrink: 0;
 }
-
-.wardrobe-item-card:hover .card-actions {
-  opacity: 1;
-}
-
-.action-icon {
-  cursor: pointer;
-  padding: 4px;
-}
-
-.action-icon:hover {
-  color: #1890ff;
-}
-
-.action-icon.delete:hover {
-  color: #ff4d4f;
+.card-actions :deep(.ant-btn) {
+  min-width: 32px;
+  min-height: 32px;
 }
 
 .card-desc {
@@ -158,7 +164,7 @@ const { blobUrl: coverImage, loading: imageLoading } = useAuthImageUrl(
 
 .tag {
   font-size: 12px;
-  color: #666;
+  color: hsl(var(--muted-foreground));
 }
 
 .color-dot {

@@ -21,6 +21,7 @@ import {
 import {
   deleteWardrobeItem,
   getCategories,
+  getWardrobeItem,
   getWardrobeItems,
   getWardrobeStats,
   saveWardrobeItem,
@@ -45,6 +46,17 @@ const keyword = ref<string>();
 // 表单弹窗
 const formVisible = ref(false);
 const editingItem = ref<null | WardrobeItemVO>(null);
+const saving = ref(false);
+const deletingIds = ref(new Set<string>());
+const syncingIds = ref(new Set<string>());
+const deletedIds = new Set<string>();
+const updatedItems = new Map<
+  string,
+  { item: WardrobeItemVO; revision: number }
+>();
+let statsRevision = 0;
+let itemsRevision = 0;
+let itemChangeRevision = 0;
 
 const filteredItems = computed(() => {
   let result = items.value;
@@ -66,45 +78,93 @@ const filteredItems = computed(() => {
   return result;
 });
 
-const fetchData = async () => {
-  loading.value = true;
+async function loadItems() {
+  const request = ++itemsRevision;
+  const startedAfter = itemChangeRevision;
   try {
-    const [itemsData, categoriesData, statsData] = await Promise.all([
-      getWardrobeItems({}),
-      getCategories(),
-      getWardrobeStats(),
-    ]);
-    items.value = itemsData;
-    categories.value = categoriesData;
-    stats.value = statsData;
+    const result = await getWardrobeItems({});
+    if (request !== itemsRevision) return;
+    items.value = result
+      .filter((item) => !deletedIds.has(item.id))
+      .map((item) => {
+        const saved = updatedItems.get(item.id);
+        return saved && saved.revision > startedAfter ? saved.item : item;
+      });
   } catch {
-    // 全局拦截器已提示
-  } finally {
-    loading.value = false;
+    // 请求客户端已提示。
   }
-};
+}
+
+async function reloadItem(id: string) {
+  syncingIds.value.add(id);
+  try {
+    const updated = await getWardrobeItem(id);
+    if (deletedIds.has(id)) return;
+    updatedItems.set(id, { item: updated, revision: ++itemChangeRevision });
+    items.value = items.value.map((item) => (item.id === id ? updated : item));
+  } catch {
+    // 请求客户端已提示。
+  } finally {
+    syncingIds.value.delete(id);
+  }
+}
 
 const handleAdd = () => {
+  if (saving.value) return;
   editingItem.value = null;
   formVisible.value = true;
 };
 
 const handleEdit = (item: WardrobeItemVO) => {
+  if (
+    saving.value ||
+    deletingIds.value.has(item.id) ||
+    syncingIds.value.has(item.id)
+  )
+    return;
   editingItem.value = item;
   formVisible.value = true;
 };
 
+async function refreshStats() {
+  const revision = ++statsRevision;
+  try {
+    const result = await getWardrobeStats();
+    if (revision === statsRevision) stats.value = result;
+  } catch {
+    // 请求客户端已提示。
+  }
+}
+
 const handleDelete = async (id: string) => {
+  if (
+    deletingIds.value.has(id) ||
+    (saving.value && editingItem.value?.id === id)
+  )
+    return;
+  deletingIds.value.add(id);
   try {
     await deleteWardrobeItem(id);
+    deletedIds.add(id);
+    updatedItems.delete(id);
+    items.value = items.value.filter((item) => item.id !== id);
     message.success('删除成功');
-    await fetchData();
+    void refreshStats();
   } catch {
-    // 全局拦截器已提示
+    // 请求客户端已提示。
+  } finally {
+    deletingIds.value.delete(id);
   }
 };
 
 const handleSave = async (data: WardrobeItemReq) => {
+  if (
+    saving.value ||
+    (data.id &&
+      (deletingIds.value.has(data.id) || syncingIds.value.has(data.id)))
+  )
+    return;
+  saving.value = true;
   try {
     if (data.id) {
       await updateWardrobeItem(data.id, data);
@@ -112,14 +172,27 @@ const handleSave = async (data: WardrobeItemReq) => {
       await saveWardrobeItem(data);
     }
     formVisible.value = false;
-    await fetchData();
+    void refreshStats();
+    // 创建响应没有 ID，单独补读衣物列表；编辑只刷新对应记录。
+    if (data.id) void reloadItem(data.id);
+    else void loadItems();
   } catch {
-    // 全局拦截器已提示
+    // 请求客户端已提示。
+  } finally {
+    saving.value = false;
   }
 };
 
-onMounted(() => {
-  fetchData();
+onMounted(async () => {
+  loading.value = true;
+  await Promise.allSettled([
+    loadItems(),
+    refreshStats(),
+    getCategories().then((result) => {
+      categories.value = result;
+    }),
+  ]);
+  loading.value = false;
 });
 </script>
 
@@ -128,12 +201,12 @@ onMounted(() => {
     <Spin :spinning="loading">
       <!-- 统计卡片 -->
       <Row :gutter="16" class="stats-row">
-        <Col :span="6">
+        <Col :xs="12" :md="6">
           <Card size="small">
             <Statistic title="衣物总数" :value="stats?.totalCount || 0" />
           </Card>
         </Col>
-        <Col :span="6">
+        <Col :xs="12" :md="6">
           <Card size="small">
             <Statistic
               title="总价值"
@@ -143,7 +216,7 @@ onMounted(() => {
             />
           </Card>
         </Col>
-        <Col :span="6">
+        <Col :xs="12" :md="6">
           <Card size="small">
             <Statistic
               title="平均购入价"
@@ -153,7 +226,7 @@ onMounted(() => {
             />
           </Card>
         </Col>
-        <Col :span="6">
+        <Col :xs="12" :md="6">
           <Card size="small">
             <div class="season-stat">
               <span class="stat-label">季节分布:</span>
@@ -189,7 +262,13 @@ onMounted(() => {
             :md="6"
             :lg="4"
           >
-            <ItemCard :item="item" @edit="handleEdit" @delete="handleDelete" />
+            <ItemCard
+              :item="item"
+              :deleting="deletingIds.has(item.id)"
+              :syncing="syncingIds.has(item.id)"
+              @edit="handleEdit"
+              @delete="handleDelete"
+            />
           </Col>
         </Row>
       </div>
@@ -201,6 +280,7 @@ onMounted(() => {
     <ItemForm
       v-model:visible="formVisible"
       :item="editingItem"
+      :saving="saving"
       :categories="categories"
       @save="handleSave"
     />

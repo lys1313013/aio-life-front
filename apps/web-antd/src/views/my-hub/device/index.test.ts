@@ -50,6 +50,14 @@ interface DevicePageVm {
   totalAmt: string;
   totalCount: number;
 }
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
 async function render() {
   const wrapper = shallowMount(DevicePage);
   wrappers.push(wrapper);
@@ -89,16 +97,44 @@ describe('设备分类与完整列表', () => {
     const computer = device('9223372036854775807');
     const mouse = device('9223372036854775806', '82');
     api.query.mockResolvedValue({ items: [computer, mouse], total: 2 });
-    api.deleteData.mockResolvedValue(undefined);
+    api.deleteData.mockResolvedValue(true);
     const vm = await render();
     vm.onTabChange('82');
     api.query.mockResolvedValue({ items: [computer], total: 1 });
     await vm.handleDelete(mouse);
     expect(vm.tabKey).toBe('');
     expect(vm.tabList.map((tab) => tab.key)).toEqual(['', '81']);
-    api.query.mockResolvedValue({ items: [computer, mouse], total: 2 });
+    const replacement = device('9223372036854775805', '82');
+    api.query.mockResolvedValue({ items: [computer, replacement], total: 2 });
     await vm.query();
     expect(vm.tabList.map((tab) => tab.key)).toEqual(['', '81', '82']);
+  });
+
+  it('允许两条删除并发，较早发出的查询不能恢复已删除条目', async () => {
+    const first = device('9223372036854775807');
+    const second = device('9223372036854775806');
+    const oldSnapshot = { items: [first, second], total: 2 };
+    api.query.mockResolvedValue(oldSnapshot);
+    const vm = await render();
+    const staleQuery = deferred<typeof oldSnapshot>();
+    api.query.mockReturnValueOnce(staleQuery.promise);
+    const reads = vm.query();
+    const firstDelete = deferred<boolean>();
+    api.deleteData
+      .mockReturnValueOnce(firstDelete.promise)
+      .mockResolvedValueOnce(true);
+
+    const pending = vm.handleDelete(first);
+    await vm.handleDelete(second);
+    expect(vm.electronics.map((item) => item.id)).toEqual([first.id]);
+
+    firstDelete.resolve(true);
+    await pending;
+    staleQuery.resolve(oldSnapshot);
+    await reads;
+    expect(vm.electronics).toEqual([]);
+    expect(api.deleteData.mock.calls).toEqual([[first.id], [second.id]]);
+    expect(api.query).toHaveBeenCalledTimes(2);
   });
 
   it('空列表只显示全部；后续页失败保留已有列表和分类', async () => {

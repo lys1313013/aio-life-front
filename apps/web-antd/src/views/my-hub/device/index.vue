@@ -48,7 +48,9 @@ export default {
       previewImage: '', // 预览图片地址
       authImageUrls: {}, // 认证后的图片 blob URL 缓存
       listLoading: false,
-      deletingDeviceId: null,
+      deletingDeviceIds: new Set(),
+      deletedDeviceIds: new Set(),
+      queryRevision: 0,
     };
   },
   computed: {
@@ -132,9 +134,14 @@ export default {
       }
     },
     async query({ showLoading = true } = {}) {
+      const request = ++this.queryRevision;
       if (showLoading) this.listLoading = true;
       try {
-        const items = await fetchAllPages((params) => query(params));
+        const result = await fetchAllPages((params) => query(params));
+        if (this.queryRevision !== request) return;
+        const items = result.filter(
+          (item) => !this.deletedDeviceIds.has(item.id),
+        );
         this.allDevices = items.map((item) => ({
           ...item,
           usaDay: this.getUsageDays(item.purchaseDate, item.endDate),
@@ -160,7 +167,7 @@ export default {
           }
         });
       } finally {
-        if (showLoading) this.listLoading = false;
+        if (this.queryRevision === request) this.listLoading = false;
       }
     },
 
@@ -169,6 +176,7 @@ export default {
       this.visible = true;
     },
     showEditModal(item) {
+      if (this.isDeleting(item.id)) return;
       this.selectedDevice = item;
       this.visible = true;
     },
@@ -241,22 +249,27 @@ export default {
     },
 
     async handleDelete(item) {
-      if (this.deletingDeviceId !== null) return false;
-      this.deletingDeviceId = item.id;
+      if (this.isDeleting(item.id)) return false;
+      this.deletingDeviceIds.add(item.id);
       try {
         await deleteData(item.id);
-        await this.query({ showLoading: false });
+        this.deletedDeviceIds.add(item.id);
+        this.allDevices = this.allDevices.filter(
+          (device) => device.id !== item.id,
+        );
+        if (!this.tabList.some((tab) => tab.key === this.tabKey))
+          this.tabKey = '';
         return true;
       } catch (error) {
         // 全局拦截器已提示
         console.error('删除失败:', error);
         return false;
       } finally {
-        this.deletingDeviceId = null;
+        this.deletingDeviceIds.delete(item.id);
       }
     },
     isDeleting(id) {
-      return this.deletingDeviceId === id;
+      return this.deletingDeviceIds.has(id);
     },
   },
 };
@@ -382,7 +395,7 @@ export default {
                 type="text"
                 danger
                 :loading="isDeleting(item.id)"
-                :disabled="deletingDeviceId !== null && !isDeleting(item.id)"
+                :aria-label="`删除设备：${item.name}`"
                 @click.stop
               >
                 <DeleteOutlined />
