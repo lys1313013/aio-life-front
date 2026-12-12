@@ -30,18 +30,49 @@ import MemoEditorModal from './MemoEditorModal.vue';
 
 const memos = ref<Memo[]>([]);
 const loading = ref(false);
-const favoriteLoading = ref('');
+const pendingMemoIds = ref(new Set<string>());
+const toggleFields = ['favorite', 'hiddenContent'] as const;
+type MemoToggleField = (typeof toggleFields)[number];
+interface MemoToggleChange {
+  pending: boolean;
+  revision: number;
+  value: boolean;
+}
+const memoChanges = new Map<
+  string,
+  Partial<Record<MemoToggleField, MemoToggleChange>>
+>();
+const deletedMemoIds = new Set<string>();
+let memoRevision = 0;
+let listRevision = 0;
 const modalOpen = ref(false);
 const editingMemo = ref<Memo>();
 
 const fetchMemos = async () => {
+  const request = ++listRevision;
+  const startedAfter = memoRevision;
   loading.value = true;
   try {
     const res = await getMemoListApi();
-    // Use res as it is an array now based on previous fix
-    memos.value = res || [];
+    if (request !== listRevision) return;
+    memos.value = res
+      .filter((item) => !deletedMemoIds.has(item.id))
+      .map((item) => {
+        const changes = memoChanges.get(item.id);
+        if (!changes) return item;
+        const updated = { ...item };
+        for (const field of toggleFields) {
+          const change = changes[field];
+          if (change && (change.pending || change.revision > startedAfter)) {
+            updated[field] = change.value;
+          }
+        }
+        return updated;
+      });
+  } catch {
+    // 请求客户端已提示。
   } finally {
-    loading.value = false;
+    if (request === listRevision) loading.value = false;
   }
 };
 
@@ -51,41 +82,48 @@ const handleAdd = () => {
 };
 
 const handleEdit = (item: Memo) => {
+  if (pendingMemoIds.value.has(item.id)) return;
   editingMemo.value = item;
   modalOpen.value = true;
 };
 
-const handleToggleHide = async (item: Memo) => {
-  try {
-    const newHiddenState = !item.hiddenContent;
-    await updateMemoApi({ id: item.id, hiddenContent: newHiddenState });
-    item.hiddenContent = newHiddenState;
-  } catch {
-    // Error handled
-  }
-};
+async function toggleMemo(item: Memo, field: MemoToggleField) {
+  const { id } = item;
+  if (pendingMemoIds.value.has(id)) return;
+  const previous = item[field];
+  const apply = (value: boolean, pending = false) => {
+    memoChanges.set(id, {
+      ...memoChanges.get(id),
+      [field]: { pending, revision: ++memoRevision, value },
+    });
+    const current = memos.value.find((memo) => memo.id === id);
+    if (current) current[field] = value;
+  };
 
-const handleFavorite = async (item: Memo) => {
-  if (favoriteLoading.value) return;
-  favoriteLoading.value = item.id;
+  pendingMemoIds.value.add(id);
+  apply(!previous, true);
   try {
-    const favorite = !item.favorite;
-    await updateMemoApi({ id: item.id, favorite });
-    item.favorite = favorite;
+    await updateMemoApi({ id, [field]: !previous });
+    apply(!previous);
   } catch {
-    // 请求客户端统一提示错误，保留原收藏状态。
+    apply(previous);
   } finally {
-    favoriteLoading.value = '';
+    pendingMemoIds.value.delete(id);
   }
-};
+}
 
 const handleDelete = async (id: string) => {
+  if (pendingMemoIds.value.has(id)) return;
+  pendingMemoIds.value.add(id);
   try {
     await deleteMemoApi(id);
+    deletedMemoIds.add(id);
+    memos.value = memos.value.filter((memo) => memo.id !== id);
     message.success('删除成功');
-    fetchMemos();
   } catch {
-    // Error is handled by request interceptor usually
+    // 请求客户端已提示。
+  } finally {
+    pendingMemoIds.value.delete(id);
   }
 };
 
@@ -134,7 +172,10 @@ onUnmounted(() => {
 
 <template>
   <div class="memo-page">
-    <ContentLoading v-if="loading" min-height="calc(100vh - 120px)" />
+    <ContentLoading
+      v-if="loading && memos.length === 0"
+      min-height="calc(100vh - 120px)"
+    />
     <template v-else>
       <template v-if="memos.length === 0 && !loading">
         <div class="empty-wrap">
@@ -185,16 +226,15 @@ onUnmounted(() => {
                 shape="circle"
                 :aria-label="item.favorite ? '取消收藏' : '收藏笔记'"
                 :aria-pressed="item.favorite"
-                :loading="favoriteLoading === item.id"
-                :disabled="!!favoriteLoading"
-                @click.stop="handleFavorite(item)"
+                :disabled="pendingMemoIds.has(item.id)"
+                @click.stop="toggleMemo(item, 'favorite')"
               >
-                <template #icon
-                  ><StarFilled
+                <template #icon>
+                  <StarFilled
                     v-if="item.favorite"
-                    class="text-yellow-600 dark:text-yellow-400" /><StarOutlined
-                    v-else
-                /></template>
+                    class="text-yellow-600 dark:text-yellow-400"
+                  /><StarOutlined v-else />
+                </template>
               </Button>
               <span class="card-date">{{ formatTime(item.updateTime) }}</span>
               <div
@@ -206,7 +246,11 @@ onUnmounted(() => {
                     size="small"
                     shape="circle"
                     class="!text-slate-500 hover:bg-white/50 dark:hover:bg-black/20"
-                    @click.stop="handleToggleHide(item)"
+                    :aria-label="
+                      item.hiddenContent ? '显示笔记内容' : '隐藏笔记内容'
+                    "
+                    :disabled="pendingMemoIds.has(item.id)"
+                    @click.stop="toggleMemo(item, 'hiddenContent')"
                   >
                     <template #icon>
                       <EyeOutlined v-if="item.hiddenContent" />

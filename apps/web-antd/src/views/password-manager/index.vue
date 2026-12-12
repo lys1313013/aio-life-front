@@ -79,6 +79,10 @@ const categoryShortcuts = computed(() => {
 
 const showUnlockModal = ref(false);
 const unlockLoading = ref(false);
+const favoritePending = ref(new Set<string>());
+const favoriteChanges = new Map<string, { revision: number; value: boolean }>();
+let favoriteRevision = 0;
+let passwordRequest = 0;
 const masterPasswordInput = ref('');
 const confirmPasswordInput = ref('');
 const pendingAction = ref<(() => void) | null>(null);
@@ -137,9 +141,19 @@ const getCategoryColorClass = (category?: string) => {
 };
 
 const fetchPasswords = async () => {
+  const request = ++passwordRequest;
+  const startedAfter = favoriteRevision;
   loading.value = true;
   try {
-    passwords.value = await getPasswordListApi();
+    const items = await getPasswordListApi();
+    if (request !== passwordRequest) return;
+    passwords.value = items.map((item) => {
+      const change = favoriteChanges.get(item.id);
+      return change &&
+        (change.revision > startedAfter || favoritePending.value.has(item.id))
+        ? { ...item, favorite: change.value }
+        : item;
+    });
     decryptedPasswords.value = passwords.value.map((p) => ({
       ...p,
       showPassword: false,
@@ -151,7 +165,7 @@ const fetchPasswords = async () => {
   } catch {
     // 全局拦截器已提示
   } finally {
-    loading.value = false;
+    if (request === passwordRequest) loading.value = false;
   }
 };
 
@@ -288,8 +302,24 @@ const handleCopy = (item: DecryptedPassword, type: 'password' | 'username') => {
 };
 
 const handleToggleFavorite = async (item: DecryptedPassword) => {
+  const { id } = item;
+  if (favoritePending.value.has(id)) return;
+  const previous = item.favorite;
+  const favorite = !previous;
+  const applyFavorite = (value: boolean) => {
+    favoriteChanges.set(id, { revision: ++favoriteRevision, value });
+    const encrypted = passwords.value.find((record) => record.id === id);
+    const decrypted = decryptedPasswords.value.find(
+      (record) => record.id === id,
+    );
+    if (encrypted) encrypted.favorite = value;
+    if (decrypted) decrypted.favorite = value;
+  };
+
+  favoritePending.value.add(id);
+  applyFavorite(favorite);
   try {
-    await updatePasswordApi(item.id, {
+    await updatePasswordApi(id, {
       title: item.title,
       website: item.website,
       category: item.category,
@@ -297,16 +327,18 @@ const handleToggleFavorite = async (item: DecryptedPassword) => {
       password: item.password,
       salt: item.salt,
       remark: item.remark,
-      favorite: !item.favorite,
+      favorite,
     });
-    item.favorite = !item.favorite;
-    message.success(item.favorite ? '已添加收藏' : '已取消收藏');
+    applyFavorite(favorite);
   } catch {
-    // 全局拦截器已提示
+    applyFavorite(previous);
+  } finally {
+    favoritePending.value.delete(id);
   }
 };
 
 const handleDelete = async (id: string) => {
+  if (favoritePending.value.has(id)) return;
   try {
     await deletePasswordApi(id);
     message.success('删除成功');
@@ -317,6 +349,7 @@ const handleDelete = async (id: string) => {
 };
 
 const handleEdit = (id: string) => {
+  if (favoritePending.value.has(id)) return;
   requireUnlock(() => {
     store.updateActivity();
     passwordModalRef.value?.openModal(id);
@@ -489,6 +522,8 @@ onUnmounted(() => {
                     type="text"
                     size="small"
                     class="shrink-0 !px-1"
+                    aria-label="取消收藏"
+                    :disabled="favoritePending.has(item.id)"
                     @click="handleToggleFavorite(item)"
                   >
                     <template #icon>
@@ -500,7 +535,9 @@ onUnmounted(() => {
                   <Button
                     type="text"
                     size="small"
-                    class="shrink-0 !px-1 opacity-0 transition-opacity group-hover:opacity-100 sm:opacity-0"
+                    class="shrink-0 !px-1 transition-opacity focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
+                    aria-label="设为收藏"
+                    :disabled="favoritePending.has(item.id)"
                     @click="handleToggleFavorite(item)"
                   >
                     <template #icon>

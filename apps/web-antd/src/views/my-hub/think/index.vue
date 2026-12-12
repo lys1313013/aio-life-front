@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { PageResult } from '#/api/pagination';
+
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 
 import {
@@ -7,12 +9,14 @@ import {
   PlusOutlined,
   PushpinFilled,
 } from '@ant-design/icons-vue';
-import { Button, Card, Empty, message, Tooltip } from 'ant-design-vue';
+import { Button, Card, Empty, Tooltip } from 'ant-design-vue';
+import dayjs from 'dayjs';
 
 import { query as queryThink, update as updateThink } from '#/api/core/think';
 import ContentLoading from '#/components/ContentLoading.vue';
 import GlobalFloatBtn from '#/components/global-float-btn/index.vue';
 
+import { usePagedRecords } from '../composables/usePagedRecords';
 import ThinkModal from './ThinkModal.vue';
 
 interface Thought {
@@ -24,8 +28,31 @@ interface Thought {
   hiddenContent: boolean;
 }
 
-const thoughts = ref<Thought[]>([]);
-const loading = ref(false);
+const togglingIds = ref(new Set<string>());
+const visibilityEdits = new Map<string, { revision: number; value: boolean }>();
+let visibilityRevision = 0;
+const {
+  failed,
+  hasMore,
+  initialLoading,
+  items: thoughts,
+  load: loadThoughts,
+  loading,
+  loadNext,
+} = usePagedRecords<Thought>(async (params) => {
+  const startedAfter = visibilityRevision;
+  const page: PageResult<Thought> = await queryThink(params);
+  return {
+    ...page,
+    items: page.items.map((item) => {
+      const edit = visibilityEdits.get(item.id);
+      return edit &&
+        (edit.revision > startedAfter || togglingIds.value.has(item.id))
+        ? { ...item, hiddenContent: edit.value }
+        : item;
+    }),
+  };
+});
 
 const thinkModalVisible = ref(false);
 const editingThoughtId = ref<null | string>(null);
@@ -36,6 +63,7 @@ function openAddModal() {
 }
 
 function openEditModal(id: string) {
+  if (togglingIds.value.has(id)) return;
   editingThoughtId.value = id;
   thinkModalVisible.value = true;
 }
@@ -43,68 +71,47 @@ function openEditModal(id: string) {
 function onThoughtSaved(
   thought: Omit<Thought, 'createTime' | 'id'> & { id: null | string },
 ) {
-  if (thought.id === null) {
-    void loadThoughts();
-  } else {
-    const item = thoughts.value.find((row) => row.id === thought.id);
-    if (item) Object.assign(item, thought);
+  if (thought.id !== null) {
+    thoughts.value = thoughts.value.map((row) =>
+      row.id === thought.id ? { ...row, ...thought, id: row.id } : row,
+    );
   }
+  // 新增和正文编辑会改变服务端排序，从第一页恢复有效分页位置。
+  void loadThoughts();
 }
 
 function onThoughtDeleted(id: string) {
   thoughts.value = thoughts.value.filter((t) => t.id !== id);
+  visibilityEdits.delete(id);
+  // 删除会移动已读页的边界，后续加载不能继续使用旧页码。
+  void loadThoughts();
 }
 
 const handleToggleHide = async (item: Thought) => {
+  if (togglingIds.value.has(item.id)) return;
+  const hiddenContent = !item.hiddenContent;
+  const updateVisibility = (hidden: boolean) => {
+    visibilityEdits.set(item.id, {
+      revision: ++visibilityRevision,
+      value: hidden,
+    });
+    thoughts.value = thoughts.value.map((row) =>
+      row.id === item.id ? { ...row, hiddenContent: hidden } : row,
+    );
+  };
+  togglingIds.value.add(item.id);
+  updateVisibility(hiddenContent);
   try {
-    const newHiddenState = !item.hiddenContent;
-    await updateThink({ id: item.id, hiddenContent: newHiddenState });
-    item.hiddenContent = newHiddenState;
-    message.success(newHiddenState ? '内容已隐藏' : '内容已显示');
+    await updateThink({ id: item.id, hiddenContent });
+    updateVisibility(hiddenContent);
   } catch {
-    // Error handled
-  }
-};
-
-const formatDate = (dateString: string) => {
-  const date = new Date(dateString);
-  const padZero = (num: number) => num.toString().padStart(2, '0');
-
-  const year = date.getFullYear();
-  const month = padZero(date.getMonth() + 1);
-  const day = padZero(date.getDate());
-  const hours = padZero(date.getHours());
-  const minutes = padZero(date.getMinutes());
-
-  return `${year}-${month}-${day} ${hours}:${minutes}`;
-};
-
-// 生命周期
-const loadThoughts = async () => {
-  loading.value = true;
-  try {
-    const res = await queryThink({ page: 1, pageSize: 50, condition: {} });
-    const list = (res && (res.items ?? res)) || [];
-    thoughts.value = list
-      .map((t: any) => ({
-        ...t,
-        isPinned: t?.isPinned ?? 0,
-        hiddenContent: t?.hiddenContent ?? false,
-        content: t?.content ?? t?.text ?? t?.title ?? t?.summary ?? '',
-        remark: t.remark ?? '',
-        date: t?.date ?? new Date().toISOString(),
-        createTime: t?.createTime ?? t?.create_time ?? new Date().toISOString(),
-      }))
-      .toSorted(
-        (a: Thought, b: Thought) =>
-          new Date(b.createTime).getTime() - new Date(a.createTime).getTime(),
-      );
-  } catch {
-    // 全局拦截器已提示
+    updateVisibility(item.hiddenContent);
   } finally {
-    loading.value = false;
+    togglingIds.value.delete(item.id);
   }
 };
+
+const formatDate = (date: string) => dayjs(date).format('YYYY-MM-DD HH:mm');
 
 const windowWidth = ref(window.innerWidth);
 
@@ -139,9 +146,9 @@ onUnmounted(() => {
 
 <template>
   <div class="think-page">
-    <ContentLoading v-if="loading" min-height="calc(100vh - 120px)" />
+    <ContentLoading v-if="initialLoading" min-height="calc(100vh - 120px)" />
     <template v-else>
-      <template v-if="thoughts.length === 0 && !loading">
+      <template v-if="thoughts.length === 0 && !failed">
         <div class="empty-wrap">
           <Empty description="暂无闪念">
             <Button
@@ -173,9 +180,9 @@ onUnmounted(() => {
           >
             <div
               class="card-content"
-              :class="{ 'is-hidden': thought.hiddenContent }"
+              :class="{ 'text-muted-foreground': thought.hiddenContent }"
             >
-              {{ thought.content }}
+              {{ thought.hiddenContent ? '内容已隐藏' : thought.content }}
             </div>
             <div class="card-footer">
               <span class="card-date">{{
@@ -183,7 +190,7 @@ onUnmounted(() => {
               }}</span>
               <div style="display: flex; gap: 8px; align-items: center">
                 <div
-                  class="flex items-center opacity-0 transition-opacity duration-200 group-hover:opacity-100"
+                  class="flex items-center opacity-0 transition-opacity duration-200 group-focus-within:opacity-100 group-hover:opacity-100 max-sm:opacity-100"
                 >
                   <Tooltip
                     :title="thought.hiddenContent ? '显示内容' : '隐藏内容'"
@@ -192,7 +199,11 @@ onUnmounted(() => {
                       type="text"
                       size="small"
                       shape="circle"
-                      class="!text-slate-500 hover:bg-white/50 dark:hover:bg-black/20"
+                      :aria-label="
+                        thought.hiddenContent ? '显示内容' : '隐藏内容'
+                      "
+                      :disabled="togglingIds.has(thought.id)"
+                      class="!text-muted-foreground hover:bg-accent"
                       @click.stop="handleToggleHide(thought)"
                     >
                       <template #icon>
@@ -214,6 +225,15 @@ onUnmounted(() => {
         </div>
       </div>
     </template>
+
+    <Button
+      v-if="hasMore || failed"
+      class="mx-auto my-4 block"
+      :loading="loading"
+      @click="loadNext"
+    >
+      {{ failed ? '重试加载' : '加载更多' }}
+    </Button>
 
     <GlobalFloatBtn @click="openAddModal" />
 
@@ -311,11 +331,6 @@ onUnmounted(() => {
   white-space: pre-wrap;
   opacity: 0.85; /* 文字颜色自适应 */
   transition: filter 0.3s ease;
-}
-
-.card-content.is-hidden {
-  filter: blur(5px);
-  user-select: none;
 }
 
 .card-footer {

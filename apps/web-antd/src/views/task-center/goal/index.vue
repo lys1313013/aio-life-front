@@ -21,9 +21,9 @@ import { appDialog } from '#/adapter/modal-dialog';
 import {
   deleteGoals,
   getGoalList,
-  setGoalPinned,
   goalDisplayStatus,
   goalProgressPercent,
+  setGoalPinned,
 } from '#/api/core/goal';
 import { PROGRESS_STATUS } from '#/api/core/progress-status';
 import ContentLoading from '#/components/ContentLoading.vue';
@@ -33,7 +33,7 @@ import HomePinButton from '#/components/HomePinButton.vue';
 import GoalEditor from './GoalEditor.vue';
 
 const editorRef = ref<InstanceType<typeof GoalEditor>>();
-const pinLoading = ref(new Set<string>());
+const pendingPins = ref(new Map<string, 0 | 1>());
 
 // Data
 const goals = ref<GoalEntity[]>([]);
@@ -47,6 +47,8 @@ const filters = ref<GoalQueryParams>({
   type: undefined,
   status: undefined,
 });
+let displayedFilters = { ...filters.value };
+let queryChanges = new Map<string, GoalEntity | null>();
 
 // Computed properties for UI mapping
 const typeMap: Record<number, { color: string; label: string }> = {
@@ -72,13 +74,18 @@ const statusMap: Record<ProgressStatus, { color: string; label: string }> = {
 // Load Data
 const loadData = async () => {
   const current = ++generation;
+  const requestedFilters = { ...filters.value };
+  const changes = new Map<string, GoalEntity | null>();
+  queryChanges = changes;
   try {
     loading.value = true;
-    const res = await getGoalList({
-      ...filters.value,
-    });
+    const res = await getGoalList(requestedFilters);
     if (current === generation) {
+      for (const [id, record] of changes) {
+        applyGoalChange(res, requestedFilters, id, record);
+      }
       goals.value = res;
+      displayedFilters = requestedFilters;
       hasLoaded.value = true;
     }
   } catch (error) {
@@ -108,13 +115,19 @@ const clearFilters = () => {
 };
 
 const handleAdd = () => editorRef.value?.open();
-const handleEdit = (item: GoalEntity) => editorRef.value?.open(item);
-const handleSaved = (record: GoalEntity) => {
-  generation++;
-  loading.value = false;
-  const index = goals.value.findIndex((item) => item.id === record.id);
-  const { keyword, status, type } = filters.value;
+const handleEdit = (item: GoalEntity) => {
+  if (!item.id || !pendingPins.value.has(item.id)) editorRef.value?.open(item);
+};
+function applyGoalChange(
+  rows: GoalEntity[],
+  filters: GoalQueryParams,
+  id: string,
+  record: GoalEntity | null,
+) {
+  const index = rows.findIndex((item) => item.id === id);
+  const { keyword, status, type } = filters;
   const matches =
+    record &&
     (!status || goalDisplayStatus(record) === status) &&
     (!type || record.type === type) &&
     (!keyword ||
@@ -122,19 +135,23 @@ const handleSaved = (record: GoalEntity) => {
         value?.toLocaleLowerCase().includes(keyword.toLocaleLowerCase()),
       ));
   if (!matches) {
-    if (index !== -1) goals.value.splice(index, 1);
+    if (index !== -1) rows.splice(index, 1);
     return;
   }
   if (index === -1) {
-    goals.value.unshift(record);
+    rows.unshift(record);
   } else {
-    goals.value.splice(index, 1, record);
+    rows.splice(index, 1, record);
   }
+}
+const handleSaved = (record: GoalEntity) => {
+  if (!record.id) return;
+  if (loading.value) queryChanges.set(record.id, record);
+  applyGoalChange(goals.value, displayedFilters, record.id, record);
 };
 const handleDeleted = (id: string) => {
-  generation++;
-  loading.value = false;
-  goals.value = goals.value.filter((item) => item.id !== id);
+  if (loading.value) queryChanges.set(id, null);
+  applyGoalChange(goals.value, displayedFilters, id, null);
 };
 const handleDelete = (id: string) => {
   appDialog.confirm({
@@ -150,14 +167,16 @@ const handleDelete = (id: string) => {
   });
 };
 const handlePin = async (item: GoalEntity) => {
-  if (!item.id || pinLoading.value.has(item.id)) return;
-  pinLoading.value.add(item.id);
+  const id = item.id;
+  if (!id || pendingPins.value.has(id)) return;
+  const pinned = item.isPinned === 1 ? 0 : 1;
+  pendingPins.value.set(id, pinned);
   try {
-    handleSaved(await setGoalPinned(item.id, item.isPinned === 1 ? 0 : 1));
+    handleSaved(await setGoalPinned(id, pinned));
   } catch {
     // 请求客户端统一提示错误，保留原固定状态。
   } finally {
-    pinLoading.value.delete(item.id);
+    pendingPins.value.delete(id);
   }
 };
 
@@ -237,9 +256,9 @@ const getStatusBadgeColor = (status: ProgressStatus) => {
       </ASelect>
 
       <div class="flex items-center gap-2">
-        <AButton type="primary" :loading="loading" @click="handleSearch"
-          >搜索</AButton
-        >
+        <AButton type="primary" :loading="loading" @click="handleSearch">
+          搜索
+        </AButton>
         <AButton type="text" @click="clearFilters">重置</AButton>
       </div>
     </div>
@@ -250,10 +269,7 @@ const getStatusBadgeColor = (status: ProgressStatus) => {
       min-height="calc(100vh - 200px)"
     />
     <template v-else>
-      <div
-        v-if="goals.length === 0 && !loading"
-        class="py-20 text-center text-gray-400"
-      >
+      <div v-if="goals.length === 0" class="py-20 text-center text-gray-400">
         <AEmpty description="暂无目标记录" />
       </div>
 
@@ -280,8 +296,8 @@ const getStatusBadgeColor = (status: ProgressStatus) => {
               <div class="flex items-center gap-1.5">
                 <HomePinButton
                   class="!h-11 !w-11"
-                  :pinned="item.isPinned === 1"
-                  :loading="pinLoading.has(item.id!)"
+                  :pinned="(pendingPins.get(item.id!) ?? item.isPinned) === 1"
+                  :disabled="pendingPins.has(item.id!)"
                   reveal-on-hover
                   @toggle="handlePin(item)"
                 />
