@@ -13,7 +13,7 @@ Web 菜单位于「AI 接入」分组，由业务后端 `/menu/all` 下发：
 ## 接入与菜单
 
 1. 在 `aio-life-server` 通过现有独立 Flyway 入口执行 `V20261111_01__query_workspace_menus.sql`，补充两个 Web 菜单；不修改已执行种子，不启用移动端菜单。随后重新登录或刷新导航。
-2. 同步部署含结构化模型元数据的 Query 网关。页面从目录和单数据集描述接口获取模型，不在客户端维护另一套字段或关系白名单。
+2. 同步部署含结构化模型元数据的 Query 网关。模型页从 `GET /api/v1/model-overview` 一次读取获准模型的总览；关系图、字段名和中文名搜索、列表及侧栏均使用这次响应。打开详情或通过链接直达时只取目标数据集描述。工作台继续使用轻量目录接口。
 3. Vite 默认将 `/query-api` 代理到本机 `127.0.0.1:45680`。`VITE_GLOB_QUERY_URL` 是构建时配置，默认 `/query-api`。
 4. 标准 Nginx 镜像只将 `/query-api/api/v1/` 代理到 `aio-life-query:45680`；Web 容器必须与 Query Compose 的 `aio-life-query` 服务加入同一可访问网络。Nginx 使用 Docker DNS 延迟解析，缺少 Query 网关时不阻止 Web 镜像启动。其他代理部署需提供等价的同源转发；不代理网关内部接口。
 

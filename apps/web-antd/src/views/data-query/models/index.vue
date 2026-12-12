@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import type {
   QueryDataset,
-  QueryDatasetSummary,
   QueryField,
+  QueryModelOverview,
 } from '#/api/core/data-query';
 
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+
+import { useAccessStore } from '@vben/stores';
 
 import {
   ArrowLeftOutlined,
@@ -18,7 +20,7 @@ import { Alert, Button, Empty, Input, Spin, Table, Tag } from 'ant-design-vue';
 
 import {
   describeQueryDataset,
-  listQueryDatasets,
+  getQueryModelOverview,
   queryErrorText,
 } from '#/api/core/data-query';
 
@@ -27,25 +29,29 @@ import ModelGraph from '../components/ModelGraph.vue';
 
 const route = useRoute();
 const router = useRouter();
-const models = ref<QueryDataset[]>([]);
-const catalog = ref<QueryDatasetSummary[]>([]);
+const access = useAccessStore();
+const models = ref<QueryModelOverview[]>([]);
+const modelDetail = ref<QueryDataset>();
 const loading = ref(false);
 const errorText = ref('');
-const failedNames = ref<string[]>([]);
 const search = ref('');
 const fieldSearch = ref('');
 const view = ref('graph');
 const tab = ref('fields');
 const activeField = ref('');
-const selectedName = ref('');
 const detail = computed(() => route.query.detail === '1');
-const selected = computed(
-  () =>
-    models.value.find(
-      (model) => model.name === (route.query.dataset || selectedName.value),
-    ) || models.value[0],
+const detailTarget = computed(() =>
+  detail.value ? String(route.query.dataset ?? '') : null,
 );
-watch(selected, (model, previous) => {
+const selectedSummary = computed(
+  () =>
+    models.value.find((model) => model.name === route.query.dataset) ||
+    models.value[0],
+);
+const selected = computed(() =>
+  detail.value ? modelDetail.value : selectedSummary.value,
+);
+watch(modelDetail, (model, previous) => {
   if (model?.name === previous?.name && model?.fields[activeField.value])
     return;
   activeField.value = model
@@ -57,7 +63,7 @@ watch(selected, (model, previous) => {
     : '';
 });
 const selectedField = computed<QueryField | undefined>(
-  () => selected.value?.fields[activeField.value],
+  () => modelDetail.value?.fields[activeField.value],
 );
 const filteredModels = computed(() => {
   const keyword = search.value.trim().toLowerCase();
@@ -65,7 +71,7 @@ const filteredModels = computed(() => {
     `${model.title} ${model.name} ${model.description} ${Object.entries(
       model.fields,
     )
-      .map(([name, field]) => `${name} ${field.label}`)
+      .map(([name, label]) => `${name} ${label}`)
       .join(' ')} ${Object.keys(model.relations).join(' ')}`
       .toLowerCase()
       .includes(keyword),
@@ -78,7 +84,7 @@ const relationCount = computed(() =>
   ),
 );
 const fields = computed(() =>
-  Object.entries(selected.value?.fields || {})
+  Object.entries(modelDetail.value?.fields || {})
     .map(([name, field]) => ({ name, ...field }))
     .filter((field) =>
       `${field.name} ${field.label}`
@@ -101,42 +107,58 @@ const listColumns = [
   { title: '', key: 'action', width: 100 },
 ];
 
+let requestVersion = 0;
 async function loadModels() {
-  if (loading.value) return;
+  const version = ++requestVersion;
+  const target = detailTarget.value;
   loading.value = true;
   errorText.value = '';
-  failedNames.value = [];
   try {
-    catalog.value = await listQueryDatasets();
-    const details: QueryDataset[] = [];
-    // 限制模型描述请求并发；每个描述仍由网关重新鉴权。
-    const queue = [...catalog.value];
-    await Promise.all(
-      [0, 1].map(async () => {
-        for (let item = queue.shift(); item; item = queue.shift()) {
-          try {
-            details.push(await describeQueryDataset(item.name));
-          } catch {
-            failedNames.value.push(item.title);
-          }
-        }
-      }),
-    );
-    models.value = details.sort(
-      (a, b) =>
-        catalog.value.findIndex((item) => item.name === a.name) -
-        catalog.value.findIndex((item) => item.name === b.name),
-    );
+    if (target === null) {
+      const result = await getQueryModelOverview();
+      if (version === requestVersion) models.value = result;
+    } else {
+      if (!target) throw new Error('缺少数据集名称');
+      const result = await describeQueryDataset(target);
+      if (version === requestVersion) modelDetail.value = result;
+    }
   } catch (error) {
+    if (version !== requestVersion) return;
+    const code = (error as { rscode?: string })?.rscode;
+    if (
+      code === 'AUTH_REQUIRED' ||
+      code === 'ACCESS_DENIED' ||
+      code === 'DATASET_UNAVAILABLE'
+    ) {
+      models.value = [];
+      modelDetail.value = undefined;
+    }
     errorText.value = queryErrorText(error);
   } finally {
-    loading.value = false;
+    if (version === requestVersion) loading.value = false;
   }
 }
-onMounted(loadModels);
+
+watch(
+  [detailTarget, () => access.accessToken],
+  () => {
+    models.value = [];
+    modelDetail.value = undefined;
+    errorText.value = '';
+    if (access.accessToken) {
+      void loadModels();
+    } else {
+      requestVersion++;
+      loading.value = false;
+    }
+  },
+  { immediate: true },
+);
+onBeforeUnmount(() => {
+  requestVersion++;
+});
 
 function selectModel(name: string) {
-  selectedName.value = name;
   void router.replace({ query: { ...route.query, dataset: name } });
 }
 function openDetail(name: string) {
@@ -208,28 +230,14 @@ function fieldRow(record: { name: string }) {
         </Button>
       </template>
     </Alert>
-    <Alert
-      v-if="failedNames.length > 0"
-      type="warning"
-      show-icon
-      :message="`部分模型未能加载：${failedNames.join('、')}`"
-      class="mb-4"
-    >
-      <template #action>
-        <Button @click="loadModels">
-          <span>重试</span>
-        </Button>
-      </template>
-    </Alert>
     <Spin :spinning="loading">
-      <div v-if="models.length === 0" class="model-empty">
+      <div
+        v-if="detail ? !modelDetail : models.length === 0"
+        class="model-empty"
+      >
         <Empty
           v-if="!loading"
-          :description="
-            errorText || failedNames.length > 0
-              ? '模型加载失败'
-              : '暂无可用数据集'
-          "
+          :description="errorText ? '模型加载失败' : '暂无可用数据集'"
         />
       </div>
       <template v-else-if="!detail">
@@ -353,9 +361,9 @@ function fieldRow(record: { name: string }) {
           仅展示当前有权限的逻辑模型及已开放关联
         </div>
       </template>
-      <template v-else-if="selected">
+      <template v-else-if="modelDetail">
         <p class="mb-5 text-sm leading-6 text-muted-foreground">
-          {{ selected.description }}
+          {{ modelDetail.description }}
         </p>
         <div class="model-tabs">
           <button
@@ -374,9 +382,9 @@ function fieldRow(record: { name: string }) {
         </div>
         <div class="model-roots">
           <span
-            >明细 <code>{{ selected.root }}</code></span
+            >明细 <code>{{ modelDetail.root }}</code></span
           ><span
-            >汇总 <code>{{ selected.statsRoot }}</code></span
+            >汇总 <code>{{ modelDetail.statsRoot }}</code></span
           >
         </div>
         <div v-if="tab === 'fields'" class="model-fields-layout">
@@ -442,11 +450,11 @@ function fieldRow(record: { name: string }) {
         </div>
         <div v-else-if="tab === 'relations'" class="space-y-4">
           <Empty
-            v-if="Object.keys(selected.relations).length === 0"
+            v-if="Object.keys(modelDetail.relations).length === 0"
             description="该模型没有开放关联"
           />
           <section
-            v-for="[name, relation] in Object.entries(selected.relations)"
+            v-for="[name, relation] in Object.entries(modelDetail.relations)"
             :key="name"
             class="query-panel p-5"
           >
@@ -483,37 +491,37 @@ function fieldRow(record: { name: string }) {
           <h2 class="mb-4 font-semibold">查询范围与限制</h2>
           <dl class="capability-list">
             <dt>日期范围</dt>
-            <dd>{{ selected.rangeSemantics }}</dd>
+            <dd>{{ modelDetail.rangeSemantics }}</dd>
             <dt>明细行数</dt>
             <dd>
-              默认 {{ selected.limits.defaultLimit }}，最多
-              {{ selected.maxRows }}
+              默认 {{ modelDetail.limits.defaultLimit }}，最多
+              {{ modelDetail.maxRows }}
             </dd>
             <dt>分页偏移</dt>
-            <dd>最大 {{ selected.limits.maxOffset }}</dd>
+            <dd>最大 {{ modelDetail.limits.maxOffset }}</dd>
             <dt>排序项</dt>
-            <dd>最多 {{ selected.limits.maxOrderBy }} 项</dd>
+            <dd>最多 {{ modelDetail.limits.maxOrderBy }} 项</dd>
             <dt>默认排序</dt>
             <dd>
-              <code>{{ selected.defaultOrder }}</code>
+              <code>{{ modelDetail.defaultOrder }}</code>
             </dd>
             <dt>操作与根字段</dt>
             <dd>
-              每次 {{ selected.limits.maxOperations }} 个操作、{{
-                selected.limits.maxRoots
+              每次 {{ modelDetail.limits.maxOperations }} 个操作、{{
+                modelDetail.limits.maxRoots
               }}
               个根字段
             </dd>
             <dt>不支持</dt>
             <dd class="flex flex-wrap gap-1">
-              <Tag v-for="value in selected.unsupported" :key="value">
+              <Tag v-for="value in modelDetail.unsupported" :key="value">
                 {{ value }}
               </Tag>
             </dd>
           </dl>
         </section>
         <section v-else class="query-panel p-4">
-          <pre class="query-json">{{ selected.graphqlSdl }}</pre>
+          <pre class="query-json">{{ modelDetail.graphqlSdl }}</pre>
         </section>
       </template>
     </Spin>

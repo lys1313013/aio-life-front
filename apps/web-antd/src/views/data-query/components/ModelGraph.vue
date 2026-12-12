@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { QueryDataset } from '#/api/core/data-query';
+import type { QueryModelOverview } from '#/api/core/data-query';
 
 import {
   computed,
@@ -17,7 +17,7 @@ import {
 } from '@ant-design/icons-vue';
 import { Button, Tooltip } from 'ant-design-vue';
 
-const props = defineProps<{ models: QueryDataset[]; selected: string }>();
+const props = defineProps<{ models: QueryModelOverview[]; selected: string }>();
 const emit = defineEmits<{ detail: [name: string]; select: [name: string] }>();
 const viewport = ref<HTMLElement>();
 const zoom = ref(0.85);
@@ -79,7 +79,7 @@ const layout = computed(() => {
         model: model.name,
         label: relation.label,
         title: relation.typeName,
-        fields: Object.keys(relation.fields),
+        fields: relation.fields,
         x: 412,
         y: relationY,
         relation: true,

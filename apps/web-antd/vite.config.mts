@@ -1,3 +1,5 @@
+import { ServerResponse } from 'node:http';
+
 import { defineConfig } from '@vben/vite-config';
 
 export default defineConfig(async () => {
@@ -134,6 +136,27 @@ export default defineConfig(async () => {
             target: 'http://127.0.0.1:45680',
             changeOrigin: true,
             rewrite: (path) => path.replace(/^\/query-api/, ''),
+            configure: (proxy) => {
+              proxy.on('error', (_error, _request, response) => {
+                if (
+                  !(response instanceof ServerResponse) ||
+                  response.headersSent ||
+                  response.writableEnded
+                ) {
+                  return;
+                }
+                response.writeHead(503, {
+                  'Cache-Control': 'no-store',
+                  'Content-Type': 'application/json; charset=utf-8',
+                });
+                response.end(
+                  JSON.stringify({
+                    rscode: 'UPSTREAM_UNAVAILABLE',
+                    result: '无法连接本地 Query 服务，请确认网关已启动后重试',
+                  }),
+                );
+              });
+            },
           },
           '/shanbay-api': {
             target: 'https://www.shanbay.com',

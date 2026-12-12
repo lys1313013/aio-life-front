@@ -60,6 +60,27 @@ export interface QueryDataset extends Omit<
   unsupported: string[];
 }
 
+export interface QueryModelOverview extends Pick<
+  QueryDataset,
+  | 'description'
+  | 'name'
+  | 'rangeFields'
+  | 'releaseId'
+  | 'root'
+  | 'statsRoot'
+  | 'title'
+> {
+  fields: Record<string, string>;
+  relations: Record<
+    string,
+    { fields: string[]; label: string; typeName: string }
+  >;
+}
+
+export function getQueryModelOverview() {
+  return queryRequestClient.get<QueryModelOverview[]>('/api/v1/model-overview');
+}
+
 export interface QueryInput {
   expectedRelease: string;
   query: string;
@@ -101,10 +122,7 @@ export function executeDataQuery(input: QueryInput) {
 }
 
 export function queryErrorText(error: unknown) {
-  const response = (error as { response?: { data?: { result?: string } } })
-    ?.response?.data;
-  return (
-    response?.result ||
-    (error instanceof Error ? error.message : '请求失败，请重试')
-  );
+  const result = (error as { result?: unknown })?.result;
+  if (typeof result === 'string' && result) return result;
+  return error instanceof Error ? error.message : '请求失败，请重试';
 }

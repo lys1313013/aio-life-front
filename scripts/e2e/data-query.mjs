@@ -32,7 +32,9 @@ try {
       const errors = [],
         unhandled = [],
         requests = [];
-      let describeCount = 0;
+      const metadataRequests = [];
+      let visibleModels = models;
+      let accessDenied = false;
       let resultMode = 'rows',
         delay = 80,
         catalogFail = false;
@@ -112,7 +114,7 @@ try {
             /^\/query-api/,
             '',
           );
-          if (path.startsWith('/api/v1/datasets/')) describeCount++;
+          if (request.method() === 'GET') metadataRequests.push(path);
           assert.equal(
             request.headers().authorization,
             'Bearer fixture-data-query',
@@ -120,7 +122,12 @@ try {
           await new Promise((resolve) => setTimeout(resolve, delay));
           const success = (data) =>
             route.fulfill({ json: { rscode: '0', result: null, data } });
-          if (path === '/api/v1/datasets') {
+          if (path === '/api/v1/model-overview') {
+            if (accessDenied)
+              return route.fulfill({
+                status: 403,
+                json: { rscode: 'ACCESS_DENIED', result: '模型总览授权已撤销' },
+              });
             if (catalogFail)
               return route.fulfill({
                 status: 400,
@@ -129,6 +136,35 @@ try {
                   result: '模拟目录暂不可用',
                 },
               });
+            return success(
+              visibleModels.map((model) => ({
+                name: model.name,
+                title: model.title,
+                description: model.description,
+                root: model.root,
+                statsRoot: model.statsRoot,
+                releaseId: model.releaseId,
+                rangeFields: model.rangeFields,
+                fields: Object.fromEntries(
+                  Object.entries(model.fields).map(([name, field]) => [
+                    name,
+                    field.label,
+                  ]),
+                ),
+                relations: Object.fromEntries(
+                  Object.entries(model.relations).map(([name, rel]) => [
+                    name,
+                    {
+                      label: rel.label,
+                      typeName: rel.typeName,
+                      fields: Object.keys(rel.fields),
+                    },
+                  ]),
+                ),
+              })),
+            );
+          }
+          if (path === '/api/v1/datasets') {
             return success(
               models.map(({ name, title, description }) => ({
                 name,
@@ -286,7 +322,10 @@ try {
                 ?.disabled,
           );
           if (mode === 'error')
-            await page.getByText('模拟查询失败', { exact: true }).waitFor();
+            await page
+              .locator('.ant-alert')
+              .getByText('模拟查询失败', { exact: true })
+              .waitFor();
           else if (mode === 'empty')
             assert.equal(
               await result.locator('tbody .ant-table-row').count(),
@@ -309,6 +348,7 @@ try {
             .inputValue(),
           /\n\s+id\n/,
         );
+        metadataRequests.length = 0;
         await page
           .getByRole('button', { name: '查看数据模型', exact: true })
           .click();
@@ -355,6 +395,17 @@ try {
         );
         await page.waitForTimeout(300);
         assert.equal(await page.locator('.graph-node').count(), 10);
+        const secondModel = models[1];
+        await page
+          .getByRole('button', {
+            name: `选择${secondModel.title}`,
+            exact: true,
+          })
+          .click();
+        await page
+          .locator('.model-summary')
+          .getByRole('heading', { name: secondModel.title, exact: true })
+          .waitFor();
         await page.waitForFunction(
           () => !document.querySelector('.ant-spin-spinning'),
         );
@@ -379,12 +430,36 @@ try {
           await page.locator('.models-overview tbody .ant-table-row').count(),
           7,
         );
-        assert.equal(describeCount, 8, '模型详情切换重复加载模型');
+        assert.deepEqual(
+          metadataRequests,
+          ['/api/v1/datasets/time_record', '/api/v1/model-overview'],
+          '详情直达、总览、切换视图和搜索的请求数',
+        );
+        await page
+          .locator('.models-overview tbody')
+          .getByRole('button', { name: '查看详情' })
+          .first()
+          .click();
+        await page
+          .getByRole('button', { name: 'durationMinutes', exact: true })
+          .waitFor();
+        assert.equal(metadataRequests.at(-1), '/api/v1/datasets/time_record');
+        assert.equal(metadataRequests.length, 3);
+        await page
+          .getByRole('button', { name: '返回模型总览', exact: true })
+          .click();
+        await page
+          .locator('.models-overview tbody .ant-table-row')
+          .first()
+          .waitFor();
         catalogFail = true;
         await page
           .getByRole('button', { name: '刷新模型', exact: true })
           .click();
-        await page.getByText('模拟目录暂不可用', { exact: true }).waitFor();
+        await page
+          .locator('.ant-alert')
+          .getByText('模拟目录暂不可用', { exact: true })
+          .waitFor();
         // 请求失败后保留已有模型，成功重试恢复；模拟长文本不撑破视口。
         assert.equal(
           await page.locator('.models-overview tbody .ant-table-row').count(),
@@ -404,6 +479,41 @@ try {
           true,
           '页面发生水平溢出',
         );
+        visibleModels = models.slice(0, 1);
+        await page
+          .getByRole('button', { name: '刷新模型', exact: true })
+          .click();
+        await page.waitForFunction(
+          () =>
+            document.querySelectorAll('.models-overview tbody .ant-table-row')
+              .length === 1,
+        );
+        await page
+          .getByRole('textbox', { name: '搜索模型', exact: true })
+          .fill('演出');
+        await page.getByText('没有匹配的模型', { exact: true }).waitFor();
+        await page
+          .getByRole('textbox', { name: '搜索模型', exact: true })
+          .fill('');
+        accessDenied = true;
+        await page
+          .getByRole('button', { name: '刷新模型', exact: true })
+          .click();
+        await page
+          .locator('.ant-alert')
+          .getByText('模型总览授权已撤销', { exact: true })
+          .waitFor();
+        assert.equal(await page.locator('.model-summary').count(), 0);
+        assert.equal(
+          await page.locator('.models-overview tbody .ant-table-row').count(),
+          0,
+        );
+        accessDenied = false;
+        visibleModels = [];
+        await page
+          .getByRole('button', { name: '刷新模型', exact: true })
+          .click();
+        await page.getByText('暂无可用数据集', { exact: true }).waitFor();
         assert.deepEqual(errors, []);
         assert.deepEqual(unhandled, []);
         console.log(`PASS: data query ${width} ${theme}`);
