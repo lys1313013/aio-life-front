@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { UserThirdPartyAccountVO } from '#/api/payload';
 
-import { h, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, h, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 import { VbenIcon } from '@vben/common-ui';
 
@@ -14,6 +14,7 @@ import {
   Popconfirm,
   Select,
   Skeleton,
+  Spin,
   Tooltip,
 } from 'ant-design-vue';
 
@@ -35,17 +36,35 @@ type UserBindForm = UserThirdPartyAccountVO & {
 
 const data = ref<UserThirdPartyAccountVO[]>([]);
 const loading = ref(true);
+const loaded = ref(false);
+const loadFailed = ref(false);
 const deletingIds = ref(new Set<UserThirdPartyAccountVO['id']>());
 const modalVisible = ref(false);
 const modalLoading = ref(false);
 const verifying = ref(false);
 const verificationError = ref('');
 let verificationController: AbortController | undefined;
+let listRevision = 0;
 
 const formState = ref<UserBindForm>({
   platform: 'github',
   platformUsername: '',
   accessToken: '',
+});
+const isShanbay = computed(() => formState.value.platform === 'shanbay');
+const apiKeyBinding = computed(
+  () => isShanbay.value || formState.value.platform === 'weread',
+);
+const apiKeyRequired = computed(
+  () => apiKeyBinding.value && !formState.value.id,
+);
+const apiKeyPrompt = computed(
+  () => `请填写${getPlatform(formState.value.platform).label} API Key`,
+);
+const credentialPlaceholder = computed(() => {
+  if (isShanbay.value) return '填写扇贝 API Key';
+  if (apiKeyRequired.value) return 'wrk-xxxxxxxx';
+  return '若不修改请留空';
 });
 
 function getPlatform(platform = '') {
@@ -84,6 +103,9 @@ watch(
   resetVerification,
   { flush: 'sync' },
 );
+watch(modalVisible, (open) => {
+  if (!open) formState.value.accessToken = '';
+});
 
 function handlePlatformChange() {
   formState.value.accessToken = '';
@@ -95,13 +117,13 @@ async function handleVerify() {
   const { id, platform, platformUsername, accessToken } = formState.value;
   const username = platformUsername?.trim();
   const credential = accessToken?.trim();
-  if (platform !== 'weread' && !username) {
+  if (!apiKeyBinding.value && !username) {
     verificationError.value =
       platform === 'douban' ? '请填写豆瓣账号 ID' : '请填写账号或用户名';
     return;
   }
-  if (platform === 'weread' && !id && !credential) {
-    verificationError.value = '请填写微信读书 API Key';
+  if (apiKeyRequired.value && !credential) {
+    verificationError.value = apiKeyPrompt.value;
     return;
   }
 
@@ -113,10 +135,11 @@ async function handleVerify() {
       {
         id,
         platform,
-        platformUsername: platform === 'weread' ? undefined : username,
-        accessToken: ['github', 'weread'].includes(platform)
-          ? credential || undefined
-          : undefined,
+        platformUsername: apiKeyBinding.value ? undefined : username,
+        accessToken:
+          platform === 'github' || apiKeyBinding.value
+            ? credential || undefined
+            : undefined,
       },
       controller.signal,
     );
@@ -140,11 +163,18 @@ async function handleVerify() {
 }
 
 const fetchList = async () => {
+  const revision = ++listRevision;
   loading.value = true;
+  loadFailed.value = false;
   try {
-    data.value = await getUserBindListApi();
+    const records = await getUserBindListApi();
+    if (revision !== listRevision) return;
+    data.value = records;
+    loaded.value = true;
+  } catch {
+    if (revision === listRevision) loadFailed.value = true;
   } finally {
-    loading.value = false;
+    if (revision === listRevision) loading.value = false;
   }
 };
 
@@ -171,12 +201,17 @@ const handleDelete = async (id: UserThirdPartyAccountVO['id']) => {
   deletingIds.value.add(id);
   try {
     const record = data.value.find((item) => item.id === id);
-    await deleteUserBindApi(id);
+    if (!(await deleteUserBindApi(id))) {
+      message.error('解除绑定未保存，请重试');
+      return;
+    }
     if (record?.platform === 'github') {
       clearGithubBindCache();
     }
     message.success('已解除绑定');
     data.value = data.value.filter((item) => item.id !== id);
+    // 保存后的查询可能早于本次删除，重新读取时继续展示当前列表。
+    if (loading.value) void fetchList();
   } catch {
     // error handled by request interceptor usually
   } finally {
@@ -186,12 +221,8 @@ const handleDelete = async (id: UserThirdPartyAccountVO['id']) => {
 
 const handleOk = async () => {
   if (verifying.value || modalLoading.value) return;
-  if (
-    formState.value.platform === 'weread' &&
-    !formState.value.id &&
-    !formState.value.accessToken?.trim()
-  ) {
-    message.warning('请填写微信读书 API Key');
+  if (apiKeyRequired.value && !formState.value.accessToken?.trim()) {
+    message.warning(apiKeyPrompt.value);
     return;
   }
   if (formState.value.platform === 'duolingo') {
@@ -203,32 +234,64 @@ const handleOk = async () => {
     formState.value.platformUsername = username;
     delete formState.value.accessToken;
   }
+  const payload = {
+    ...formState.value,
+    platformUsername: isShanbay.value
+      ? undefined
+      : formState.value.platformUsername,
+    accessToken: apiKeyBinding.value
+      ? formState.value.accessToken?.trim() || undefined
+      : formState.value.accessToken,
+  };
   modalLoading.value = true;
   try {
-    await (formState.value.id
-      ? updateUserBindApi({ ...formState.value, id: formState.value.id })
-      : addUserBindApi(formState.value));
+    const saved = await (payload.id
+      ? updateUserBindApi({ ...payload, id: payload.id })
+      : addUserBindApi(payload));
+    if (!saved) {
+      message.error('绑定未保存，请重试');
+      return;
+    }
     if (formState.value.platform === 'github') {
       clearGithubBindCache();
     }
     message.success('保存成功');
     modalVisible.value = false;
-    fetchList();
+    // 写接口返回布尔值，后台读取服务端的绑定 ID 和账号名称。
+    void fetchList();
+  } catch {
+    // 请求拦截器已提示错误，保留表单供用户重试。
   } finally {
     modalLoading.value = false;
   }
 };
 
-onMounted(() => {
-  fetchList();
-});
+onMounted(fetchList);
 
-onBeforeUnmount(() => verificationController?.abort());
+onBeforeUnmount(() => {
+  listRevision++;
+  verificationController?.abort();
+});
 </script>
 
 <template>
   <div class="p-2 sm:p-4">
-    <div class="mb-3 flex justify-end">
+    <div class="relative mb-3 flex justify-end">
+      <div class="absolute inset-y-0 left-0 flex items-center">
+        <Button
+          v-if="loadFailed"
+          type="text"
+          aria-label="重试读取绑定"
+          @click="fetchList"
+        >
+          重试
+        </Button>
+        <Spin
+          v-else-if="loaded && loading"
+          aria-label="更新账号绑定"
+          size="small"
+        />
+      </div>
       <Tooltip title="新增绑定">
         <Button
           type="text"
@@ -244,17 +307,18 @@ onBeforeUnmount(() => verificationController?.abort());
     </div>
 
     <div
-      v-if="loading"
-      class="grid gap-3 md:grid-cols-2"
-      aria-label="加载中"
+      v-if="loading && !loaded"
+      class="grid gap-2 md:grid-cols-2"
+      aria-label="加载账号绑定"
       aria-busy="true"
     >
       <div
-        v-for="index in 4"
+        v-for="index in 2"
         :key="index"
-        class="rounded-xl border border-border p-5"
+        class="flex items-center gap-3 rounded-xl bg-muted/40 px-3 py-4"
       >
-        <Skeleton active :title="{ width: '40%' }" :paragraph="{ rows: 1 }" />
+        <Skeleton.Avatar active :size="36" />
+        <Skeleton.Input active size="small" class="max-w-[50%]" />
       </div>
     </div>
     <div v-else-if="data.length > 0" class="grid gap-2 md:grid-cols-2">
@@ -335,9 +399,10 @@ onBeforeUnmount(() => verificationController?.abort());
         </div>
       </article>
     </div>
-    <Empty v-else description="还没有绑定账号" class="py-12">
+    <Empty v-else-if="loaded" description="还没有绑定账号" class="py-12">
       <Button type="primary" @click="handleAdd">绑定第一个账号</Button>
     </Empty>
+    <div v-else class="min-h-[68px]"></div>
 
     <Modal
       v-model:open="modalVisible"
@@ -351,12 +416,14 @@ onBeforeUnmount(() => verificationController?.abort());
         <Form.Item label="平台" required>
           <Select
             v-model:value="formState.platform"
+            :disabled="!!formState.id && isShanbay"
             @change="handlePlatformChange"
           >
             <Select.Option
               v-for="platform in platformOptions"
               :key="platform.value"
               :value="platform.value"
+              :disabled="!!formState.id && platform.value === 'shanbay'"
             >
               <span class="inline-flex items-center gap-2">
                 <img
@@ -382,7 +449,7 @@ onBeforeUnmount(() => verificationController?.abort());
           </Select>
         </Form.Item>
         <Form.Item
-          v-if="formState.platform !== 'weread'"
+          v-if="!apiKeyBinding"
           :label="
             formState.platform === 'douban' ? '豆瓣账号 ID' : '账号/用户名'
           "
@@ -447,34 +514,16 @@ onBeforeUnmount(() => verificationController?.abort());
           <template v-else-if="formState.platform === 'duolingo'" #extra>
             填写多邻国国际站公开主页 /profile/ 后的用户名。
           </template>
-          <template v-else-if="formState.platform === 'shanbay'" #extra>
-            <span class="text-xs text-gray-500">
-              <a
-                class="text-blue-500"
-                href="https://www.shanbay.com"
-                rel="noopener noreferrer"
-                target="_blank"
-              >
-                shanbay.com
-              </a>
-              → 点击右上角头像 → 个人设置，URL：shangbay.com/user/{用户ID}
-            </span>
-          </template>
         </Form.Item>
         <Form.Item
-          v-if="['github', 'weread'].includes(formState.platform)"
-          :label="formState.platform === 'weread' ? 'API Key' : 'Access Token'"
-          :required="formState.platform === 'weread' && !formState.id"
+          v-if="formState.platform === 'github' || apiKeyBinding"
+          :label="apiKeyBinding ? 'API Key' : 'Access Token'"
+          :required="apiKeyRequired"
         >
           <Input.Password
             v-model:value="formState.accessToken"
-            :placeholder="
-              formState.platform === 'weread'
-                ? formState.id
-                  ? '若不修改请留空'
-                  : 'wrk-xxxxxxxx'
-                : '若不修改请留空'
-            "
+            :aria-label="apiKeyBinding ? 'API Key' : 'Access Token'"
+            :placeholder="credentialPlaceholder"
           />
           <template #extra>
             <span
@@ -491,6 +540,15 @@ onBeforeUnmount(() => verificationController?.abort());
                 生成token
               </a>
             </span>
+            <a
+              v-else-if="isShanbay"
+              class="text-xs text-blue-500"
+              href="https://web.shanbay.com/web/main/skill#api-key"
+              rel="noopener noreferrer"
+              target="_blank"
+            >
+              获取扇贝 API Key
+            </a>
             <span v-else class="text-xs text-gray-500">
               在
               <a
