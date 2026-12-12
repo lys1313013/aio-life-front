@@ -6,7 +6,7 @@ import { onMounted, ref, toRaw } from 'vue';
 import { useAppForm } from '#/adapter/form';
 import { useVbenModal } from '#/adapter/modal';
 import { add, update } from '#/api/core/sysDictData';
-import { query } from '#/api/core/sysDictType';
+import { queryAll as queryAllDictTypes } from '#/api/core/sysDictType';
 
 defineOptions({
   name: 'FormModal',
@@ -21,12 +21,9 @@ const dictOptions = ref<Array<{ label: string; value: string }>>([]);
 
 async function loadDictOptions() {
   try {
-    const res = await query({});
-    dictOptions.value = res.items.map(
-      (item: { id: string; dictName: string }) => ({
-        label: item.dictName,
-        value: item.id,
-      }),
+    const types = await queryAllDictTypes();
+    dictOptions.value = types.flatMap(({ dictName, id }) =>
+      dictName && id ? [{ label: dictName, value: id }] : [],
     );
   } catch (error) {
     console.error('加载字典选项失败:', error);
@@ -109,10 +106,7 @@ const [Modal, modalApi] = useVbenModal({
       if (!valid) return;
       const newVar: Record<string, any> = toRaw(await formApi.submitForm());
       if (newVar.id) {
-        await update(
-          newVar.id,
-          newVar as ApiRequests['SysDictDataUpdateReq'],
-        );
+        await update(newVar.id, newVar as ApiRequests['SysDictDataUpdateReq']);
       } else {
         await add(newVar as ApiRequests['SysDictDataCreateReq']);
       }

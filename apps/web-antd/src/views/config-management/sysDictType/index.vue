@@ -2,7 +2,7 @@
 import type { VbenFormProps } from '#/adapter/form';
 import type { VxeGridProps } from '#/adapter/vxe-table';
 
-import { onMounted, onUnmounted, ref } from 'vue';
+import { watch } from 'vue';
 
 import { usePreferences } from '@vben/preferences';
 
@@ -26,10 +26,11 @@ import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import { deleteData, query } from '#/api/core/sysDictType';
 import GlobalFloatBtn from '#/components/global-float-btn/index.vue';
 
+import { useMobileDictionaryList } from '../use-mobile-dictionary-list';
 import FormModal from './form-modal.vue';
 
 interface RowType {
-  id: any;
+  id: string;
   dictName: string;
   dictType: string;
   remark: string;
@@ -37,14 +38,15 @@ interface RowType {
 }
 
 const { isMobile } = usePreferences();
-const tableData = ref<RowType[]>([]);
-const pagination = ref({
-  current: 1,
-  pageSize: 10,
-  total: 0,
-});
-const loading = ref(false);
-const hasMore = ref(true);
+const {
+  failedPage,
+  items: tableData,
+  loaded,
+  loading,
+  loadMore,
+  nextPage,
+  reload,
+} = useMobileDictionaryList<RowType>(query, () => isMobile.value);
 
 const [FormModalComponent, formModalApi] = useVbenModal({
   connectedComponent: FormModal,
@@ -73,22 +75,6 @@ const formOptions: VbenFormProps = {
   submitOnChange: false,
   // 按下回车时是否提交表单
   submitOnEnter: true,
-  handleReset: (_values) => {
-    if (isMobile.value) {
-      pagination.value.current = 1;
-      tableData.value = [];
-      hasMore.value = true;
-      gridApi.reload();
-    }
-  },
-  handleSubmit: (_values) => {
-    if (isMobile.value) {
-      pagination.value.current = 1;
-      tableData.value = [];
-      hasMore.value = true;
-      gridApi.reload();
-    }
-  },
 };
 
 const gridOptions: VxeGridProps<RowType> = {
@@ -121,43 +107,20 @@ const gridOptions: VxeGridProps<RowType> = {
     sort: true,
     ajax: {
       query: async ({ page, sort }, formValues) => {
-        if (isMobile.value) {
-          loading.value = true;
-        }
-
-        // 移动端模式下，从 formApi 直接获取当前最新的表单值
-        const values = isMobile.value
-          ? await gridApi.formApi.getValues()
-          : formValues;
-
-        const res = await query({
-          page: isMobile.value ? pagination.value.current : page.currentPage,
-          pageSize: page.pageSize,
-          condition: {
-            ...values,
-            ...(sort?.order
-              ? { sortField: sort.field, descending: sort.order === 'desc' }
-              : {}),
-          },
-        });
-
-        if (isMobile.value) {
-          tableData.value =
-            pagination.value.current === 1
-              ? res.items
-              : [...tableData.value, ...res.items];
-          pagination.value.total = res.total;
-          hasMore.value = tableData.value.length < res.total;
-          loading.value = false;
-        } else {
-          tableData.value = res.items;
-          pagination.value = {
-            current: page.currentPage,
+        const condition = {
+          ...formValues,
+          ...(sort?.order
+            ? { sortField: sort.field, descending: sort.order === 'desc' }
+            : {}),
+        };
+        if (isMobile.value) return reload(condition, page.pageSize);
+        return (
+          (await query({
+            page: page.currentPage,
             pageSize: page.pageSize,
-            total: res.total,
-          };
-        }
-        return res;
+            condition,
+          })) ?? { items: [], total: 0 }
+        );
       },
     },
   },
@@ -169,29 +132,6 @@ const gridOptions: VxeGridProps<RowType> = {
     custom: false,
   },
 };
-
-function handleScroll() {
-  if (!isMobile.value || loading.value || !hasMore.value) return;
-
-  const scrollHeight = document.documentElement.scrollHeight;
-  const scrollTop = document.documentElement.scrollTop;
-  const clientHeight = document.documentElement.clientHeight;
-
-  if (scrollTop + clientHeight >= scrollHeight - 50) {
-    pagination.value.current++;
-    gridApi.reload();
-  }
-}
-
-onMounted(() => {
-  if (isMobile.value) {
-    window.addEventListener('scroll', handleScroll);
-  }
-});
-
-onUnmounted(() => {
-  window.removeEventListener('scroll', handleScroll);
-});
 
 function openFormModal(row: RowType) {
   formModalApi
@@ -232,53 +172,8 @@ const deleteRow = async (row: RowType) => {
   }
 };
 
-const tableReload = () => {
-  if (isMobile.value) {
-    pagination.value.current = 1;
-    tableData.value = [];
-    hasMore.value = true;
-  }
-  gridApi.reload();
-};
-
-let longPressTimer: any = null;
-let isLongPress = false;
-let isMoving = false;
-const activeDeleteId = ref<null | string>(null);
-
-function handleTouchStart(item: RowType) {
-  isLongPress = false;
-  isMoving = false;
-  longPressTimer = setTimeout(() => {
-    if (!isMoving) {
-      isLongPress = true;
-      activeDeleteId.value = item.id;
-    }
-  }, 600); // 600ms 长按触发
-}
-
-function handleTouchEnd(item: RowType) {
-  clearTimeout(longPressTimer);
-  if (!isLongPress && !isMoving) {
-    // 如果点击了其他地方，隐藏当前的删除按钮
-    if (activeDeleteId.value) {
-      activeDeleteId.value = null;
-      return;
-    }
-    // 如果既不是长按也不是滑动，则认为是点击，触发编辑
-    openFormModal(item);
-  }
-}
-
-function handleTouchMove() {
-  isMoving = true;
-  clearTimeout(longPressTimer);
-}
-
-function handleDelete(item: RowType) {
-  deleteRow(item);
-  activeDeleteId.value = null;
-}
+const tableReload = () => gridApi.reload();
+watch(isMobile, tableReload);
 </script>
 
 <template>
@@ -291,13 +186,23 @@ function handleDelete(item: RowType) {
         <Button class="mr-2" type="primary" @click="openAddFormModal">
           新增
         </Button>
-        <Button class="ml-auto" type="text" @click="openColumnConfig">
+        <Button
+          aria-label="配置列"
+          class="ml-auto"
+          type="text"
+          @click="openColumnConfig"
+        >
           <ColumnWidthOutlined />
         </Button>
       </template>
       <template #action="{ row }">
         <Tooltip title="编辑">
-          <Button type="link" size="small" @click="openFormModal(row)">
+          <Button
+            aria-label="编辑"
+            type="link"
+            size="small"
+            @click="openFormModal(row)"
+          >
             <template #icon><EditOutlined /></template>
           </Button>
         </Tooltip>
@@ -308,7 +213,7 @@ function handleDelete(item: RowType) {
           @confirm="deleteRow(row)"
         >
           <Tooltip title="删除">
-            <Button type="link" size="small" danger>
+            <Button aria-label="删除" type="link" size="small" danger>
               <template #icon><DeleteOutlined /></template>
             </Button>
           </Tooltip>
@@ -317,56 +222,27 @@ function handleDelete(item: RowType) {
     </Grid>
 
     <!-- 移动端展示卡片列表 -->
-    <div v-if="isMobile" class="mobile-card-list mt-4 pb-20">
+    <div
+      v-if="isMobile"
+      class="mobile-card-list relative mt-4 pb-20"
+      :aria-busy="loading"
+    >
       <div
         v-if="tableData.length > 0"
-        class="overflow-hidden rounded-lg bg-white shadow-sm dark:bg-[#171717]"
+        class="overflow-hidden rounded-lg bg-card shadow-sm"
       >
         <div
           v-for="(item, index) in tableData"
           :key="item.id"
-          class="relative cursor-pointer p-5 transition-transform duration-100 active:scale-[0.98]"
+          class="p-5"
           :class="{
             'border-t border-zinc-100 dark:border-zinc-800/50': index !== 0,
           }"
-          @touchstart="handleTouchStart(item)"
-          @touchend="handleTouchEnd(item)"
-          @touchmove="handleTouchMove"
         >
-          <!-- 删除按钮遮罩层 -->
-          <div
-            v-if="activeDeleteId === item.id"
-            class="absolute inset-0 z-10 flex items-center justify-center bg-black/5 backdrop-blur-[2px] transition-all duration-200"
-            @touchstart.stop="() => {}"
-            @click.stop="activeDeleteId = null"
-          >
-            <Popconfirm
-              title="确定要删除此项吗？"
-              ok-text="确定"
-              cancel-text="取消"
-              placement="top"
-              @confirm="handleDelete(item)"
-              @cancel="activeDeleteId = null"
-            >
-              <Button
-                type="primary"
-                danger
-                shape="round"
-                size="large"
-                class="!flex scale-110 !items-center !gap-2 shadow-lg"
-                @touchstart.stop="() => {}"
-                @click.stop="() => {}"
-              >
-                <template #icon><DeleteOutlined /></template>
-                删除
-              </Button>
-            </Popconfirm>
-          </div>
-
-          <div class="mb-4 flex items-start justify-between">
-            <div class="flex flex-col gap-1.5">
+          <div class="flex items-start justify-between gap-2">
+            <div class="flex min-w-0 flex-col gap-1.5">
               <span
-                class="text-[20px] font-bold leading-tight tracking-tight text-zinc-900 dark:text-zinc-100"
+                class="break-words text-[20px] font-bold leading-tight tracking-tight text-card-foreground"
               >
                 {{ item.dictName }}
               </span>
@@ -376,16 +252,39 @@ function handleDelete(item: RowType) {
                 更新于 {{ item.updateTime || '刚刚' }}
               </span>
             </div>
-            <div class="flex flex-col items-end gap-2 pt-1">
+            <div class="flex min-w-0 max-w-[50%] flex-col items-end gap-2 pt-1">
               <span
                 class="rounded-md bg-blue-50/80 px-2 py-0.5 font-mono text-[11px] font-bold text-blue-600 ring-1 ring-inset ring-blue-500/10 dark:bg-blue-500/10 dark:text-blue-400 dark:ring-blue-500/20"
               >
                 {{ item.dictType }}
               </span>
+              <div class="flex items-center justify-end gap-1">
+                <Button
+                  type="text"
+                  :aria-label="`编辑${item.dictName}`"
+                  @click="openFormModal(item)"
+                >
+                  <template #icon><EditOutlined /></template>
+                </Button>
+                <Popconfirm
+                  :title="`确定删除「${item.dictName}」？`"
+                  ok-text="删除"
+                  cancel-text="取消"
+                  @confirm="deleteRow(item)"
+                >
+                  <Button
+                    type="text"
+                    danger
+                    :aria-label="`删除${item.dictName}`"
+                  >
+                    <template #icon><DeleteOutlined /></template>
+                  </Button>
+                </Popconfirm>
+              </div>
             </div>
           </div>
 
-          <div v-if="item.remark" class="card-content">
+          <div v-if="item.remark" class="card-content mt-3">
             <div
               class="relative overflow-hidden rounded-xl bg-zinc-50/50 p-3 dark:bg-zinc-800/30"
             >
@@ -402,23 +301,19 @@ function handleDelete(item: RowType) {
         </div>
       </div>
 
-      <!-- 加载状态 -->
-      <div v-if="loading" class="flex justify-center py-4">
-        <Spin size="small" tip="加载中..." />
-      </div>
-
-      <!-- 加载完毕 -->
-      <div
-        v-if="!hasMore && tableData.length > 0"
-        class="py-6 text-center text-xs text-zinc-400"
-      >
-        没有更多数据了
-      </div>
-
-      <Empty
-        v-if="!loading && tableData.length === 0"
-        class="!m-0 rounded-lg bg-white py-10 dark:bg-[#171717]"
+      <Empty v-else-if="loaded" class="!m-0 rounded-lg bg-card py-10" />
+      <div v-else class="min-h-24 rounded-lg bg-card"></div>
+      <Spin
+        v-if="loading"
+        aria-label="加载字典"
+        class="pointer-events-none absolute -top-4 right-1"
+        size="small"
       />
+      <div v-if="failedPage || nextPage" class="mt-3 flex justify-center">
+        <Button type="text" :disabled="loading" @click="loadMore">
+          {{ failedPage ? '重试' : '加载更多' }}
+        </Button>
+      </div>
 
       <!-- 移动端悬浮按钮 -->
       <GlobalFloatBtn @click="openAddFormModal" />
@@ -442,14 +337,6 @@ function handleDelete(item: RowType) {
 
 .card-content {
   @apply text-sm;
-}
-
-.mobile-card {
-  background-color: #fff;
-}
-
-:deep(.dark) .mobile-card {
-  background-color: #171717;
 }
 
 /* 移动端样式覆盖：隐藏表格主体、分页以及所有辅助组件（如滚动条、边框线等） */

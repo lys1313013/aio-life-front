@@ -1,5 +1,7 @@
-import type { ApiRequests } from '#/api/payload';
+import type { PageResult } from '#/api/pagination';
+import type { ApiRequests, SysDictTypeVO } from '#/api/payload';
 
+import { fetchAllPages } from '#/api/pagination';
 import { pickPayload } from '#/api/payload';
 import { getQuery } from '#/api/query';
 import { requestClient } from '#/api/request';
@@ -9,6 +11,12 @@ import { requestClient } from '#/api/request';
  */
 export async function query(data: any) {
   return await getQuery('/sysDictType/query', data);
+}
+
+export async function queryAll() {
+  return await fetchAllPages((params) =>
+    getQuery<PageResult<SysDictTypeVO>>('/sysDictType/query', params),
+  );
 }
 
 /**
