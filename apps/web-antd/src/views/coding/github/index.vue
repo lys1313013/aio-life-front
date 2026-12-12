@@ -5,7 +5,7 @@ import type {
   GithubRepository,
 } from '#/api/core/github';
 
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 
 import { useUserStore } from '@vben/stores';
 
@@ -19,6 +19,7 @@ import {
   ThunderboltOutlined,
 } from '@ant-design/icons-vue';
 import {
+  Button,
   Card,
   List,
   message,
@@ -80,6 +81,15 @@ interface GithubRepositoryRow extends GithubRepository {
 
 const repoList = ref<GithubRepositoryRow[]>([]);
 const reposLoading = ref(false);
+const reposFailed = ref(false);
+const githubUsername = ref('');
+let repoGeneration = 0;
+let nextRepositoryPage = 1;
+const REPOSITORY_PAGE_SIZE = 100;
+const MAX_REPOSITORY_PAGE = 100;
+onBeforeUnmount(() => {
+  repoGeneration++;
+});
 
 // Recent Activity
 const recentActivities = ref<GithubCommitVO[]>([]);
@@ -129,10 +139,15 @@ const columns = [
   },
 ];
 
-async function fetchRepoStats(user: string, repos: GithubRepositoryRow[]) {
+async function fetchRepoStats(
+  user: string,
+  repos: GithubRepositoryRow[],
+  generation: number,
+) {
   const targetRepos = repos.slice(0, 30);
 
   for (const repo of targetRepos) {
+    if (generation !== repoGeneration) return;
     try {
       const contributors = await getGithubContributorsApi(repo.name);
       const contributor = contributors.find(
@@ -144,7 +159,7 @@ async function fetchRepoStats(user: string, repos: GithubRepositoryRow[]) {
     }
 
     try {
-      if (repo.fork) {
+      if (generation === repoGeneration && repo.fork) {
         const info = await getGithubRepositoryInfoApi(repo.name);
         repo.sourceStars = info.parent?.stargazers_count;
       }
@@ -168,22 +183,36 @@ async function fetchRecentActivity() {
   }
 }
 
-async function fetchRepositories(user: string) {
+async function fetchRepositories() {
+  const user = githubUsername.value;
+  if (!user || reposLoading.value) return;
+  const generation = repoGeneration;
   reposLoading.value = true;
-  repoList.value = [];
+  reposFailed.value = false;
+  const known = new Set(repoList.value.map((repo) => repo.id));
   try {
-    const repositories = await getGithubRepositoriesApi();
-    repoList.value = repositories.map((repo, index) => ({
-      ...repo,
-      myCommits: '-',
-      loadingStats: index < 30,
-    }));
-    void fetchRepoStats(user, repoList.value);
-  } catch (error_) {
-    console.error(error_);
-    message.error('获取仓库列表失败');
+    while (nextRepositoryPage <= MAX_REPOSITORY_PAGE) {
+      const page = nextRepositoryPage;
+      const rows = await getGithubRepositoriesApi(page);
+      if (generation !== repoGeneration) return;
+      for (const repo of rows) {
+        if (known.has(repo.id)) continue;
+        known.add(repo.id);
+        repoList.value.push({
+          ...repo,
+          myCommits: '-',
+          loadingStats: page === 1 && repoList.value.length < 30,
+        });
+      }
+      if (page === 1) void fetchRepoStats(user, repoList.value, generation);
+      nextRepositoryPage++;
+      if (rows.length < REPOSITORY_PAGE_SIZE) break;
+    }
+  } catch {
+    if (generation === repoGeneration) reposFailed.value = true;
+    // 全局拦截器已提示。
   } finally {
-    reposLoading.value = false;
+    if (generation === repoGeneration) reposLoading.value = false;
   }
 }
 
@@ -328,14 +357,22 @@ watch(graphData, () => {
 watch(
   () => userStore.userInfo,
   async () => {
+    const generation = ++repoGeneration;
+    githubUsername.value = '';
+    nextRepositoryPage = 1;
+    repoList.value = [];
+    reposLoading.value = false;
+    reposFailed.value = false;
     try {
       const binds = await getUserBindListApi();
+      if (generation !== repoGeneration) return;
       const githubBind = binds.find((item) => item.platform === 'github');
       if (githubBind?.platformUsername) {
         hasWarnedNoUsername = false;
+        githubUsername.value = githubBind.platformUsername;
         await Promise.all([
           fetchContributions(),
-          fetchRepositories(githubBind.platformUsername),
+          fetchRepositories(),
           fetchRecentActivity(),
         ]);
       } else {
@@ -469,11 +506,19 @@ watch(
       <div class="lg:col-span-2">
         <h3 class="mb-4 text-lg font-medium text-gray-800 dark:text-gray-200">
           仓库
+          <Button
+            v-if="reposFailed"
+            size="small"
+            type="link"
+            @click="fetchRepositories"
+          >
+            重试
+          </Button>
         </h3>
         <Table
           :columns="columns"
           :data-source="repoList"
-          :loading="reposLoading"
+          :loading="reposLoading && repoList.length === 0"
           :pagination="{ pageSize: 10 }"
           :scroll="{ x: 'max-content' }"
           row-key="id"
