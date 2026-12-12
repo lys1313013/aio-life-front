@@ -111,6 +111,8 @@ const handleGenerateApiKey = async () => {
   try {
     const data = await generateApiKeyApi(apiKeyForm.value);
     generatedApiKey.value = data.apiKey;
+  } catch {
+    // 全局拦截器已提示。
   } finally {
     apiKeyGenerating.value = false;
   }
@@ -480,13 +482,14 @@ onMounted(loadTools);
     <Modal
       v-model:open="apiKeyModalVisible"
       title="生成 API Key"
-      :footer="null"
+      :footer="generatedApiKey ? null : undefined"
+      ok-text="生成"
       width="480px"
-      :busy="apiKeyGenerating"
+      :confirm-loading="apiKeyGenerating"
       destroy-on-close
+      @ok="handleGenerateApiKey"
     >
       <div v-if="!generatedApiKey" class="api-key-modal">
-        <h3 class="panel-title">生成 API Key</h3>
         <Form :model="apiKeyForm" layout="vertical">
           <Form.Item label="备注" name="remark">
             <Input
@@ -503,14 +506,6 @@ onMounted(loadTools);
             </Select>
           </Form.Item>
         </Form>
-        <Button
-          type="primary"
-          block
-          :loading="apiKeyGenerating"
-          @click="handleGenerateApiKey"
-        >
-          生成
-        </Button>
       </div>
       <div v-else class="api-key-result">
         <div class="api-key-result-icon">
