@@ -9,13 +9,15 @@ const preferencesModule = `/@fs${new URL('../../packages/@core/preferences/src/i
 const id = '9223372036854775806';
 const secondId = '9223372036854775805';
 const seed = [
-  { id, jobCode: 'leetcode.check', name: 'LeetCode 打卡检查', cron: '0 30 23 * * ?', enabled: true, revision: 0, schedulerEnabled: true, nextExecutionTime: '2026-10-26 23:30:00' },
-  { id: secondId, jobCode: 'leetcode.daily-question', name: 'LeetCode 每日一题通知', cron: '0 0 7 * * ?', enabled: true, revision: 0, schedulerEnabled: true, nextExecutionTime: '2026-10-26 07:00:00' },
+  { id, jobCode: 'leetcode.check', name: 'LeetCode 打卡检查', cron: '0 30 23 * * ?', isEnabled: 1, revision: 0, schedulerEnabled: true, nextExecutionTime: '2026-10-26 23:30:00' },
+  { id: secondId, jobCode: 'leetcode.daily-question', name: 'LeetCode 每日一题通知', cron: '0 0 7 * * ?', isEnabled: 1, revision: 0, schedulerEnabled: true, nextExecutionTime: '2026-10-26 07:00:00' },
 ];
 let jobs = structuredClone(seed);
 let delay = 0;
 let listGate;
 let releaseList;
+let writeGate;
+let releaseWrite;
 let failList = false;
 let failSave = false;
 let failLogs = false;
@@ -49,8 +51,9 @@ try {
     else if (path.endsWith('/run')) { runs.push(path); data = null; }
     else if (route.request().method() === 'PUT' && path.startsWith('/system/scheduled-jobs/')) {
       const body = route.request().postDataJSON(); writes.push({ path, body }); failure = failSave;
+      if (writeGate) await writeGate;
       const job = jobs.find((item) => path.endsWith('/' + item.id));
-      if (!failure) Object.assign(job, body, { revision: job.revision + 1, nextExecutionTime: body.enabled ? '2026-10-26 22:15:00' : null });
+      if (!failure) Object.assign(job, body, { revision: job.revision + 1, nextExecutionTime: body.isEnabled === 1 ? '2026-10-26 22:15:00' : null });
       data = structuredClone(job);
     } else if (Object.hasOwn(fixtures, path)) data = fixtures[path];
     if (delay && path.startsWith('/system/scheduled-jobs')) await new Promise((resolve) => setTimeout(resolve, delay));
@@ -59,18 +62,27 @@ try {
   await page.goto(origin + '/auth/login');
   await page.locator('input:not([type="password"])').first().fill('fixture');
   await page.locator('input[type="password"]').fill('fixture-password');
-  delay = 800;
+  listGate = new Promise((resolve) => { releaseList = resolve; });
   await page.locator('button').filter({ hasText: /^登录$/ }).click();
   await page.waitForURL('**/system/scheduled-jobs');
   await expect(page.getByLabel('加载任务')).toBeVisible();
+  releaseList(); listGate = undefined;
   await expect(page.getByRole('region', { name: seed[0].name })).toBeVisible();
   delay = 0;
   const main = page.getByRole('region', { name: seed[0].name });
   const toggle = main.getByRole('switch');
+  writeGate = new Promise((resolve) => { releaseWrite = resolve; });
   await toggle.click(); await expect(toggle).toHaveAttribute('aria-checked', 'false');
+  await expect.poll(() => writes.length).toBe(1);
+  await expect(toggle).not.toHaveClass(/ant-switch-loading/);
+  await expect(page.getByRole('region', { name: seed[1].name }).getByRole('switch')).toBeEnabled();
+  releaseWrite(); writeGate = undefined;
+  await expect(toggle).toBeEnabled();
   assert.equal(writes.at(-1).path, `/system/scheduled-jobs/${id}`);
-  assert.deepEqual(writes.at(-1).body, { cron: '0 30 23 * * ?', enabled: false, revision: 0 });
-  failSave = true; await toggle.click(); await expect(page.getByText('模拟请求失败').first()).toBeVisible();
+  assert.deepEqual(writes.at(-1).body, { cron: '0 30 23 * * ?', isEnabled: 0, revision: 0 });
+  failSave = true; await toggle.click();
+  await expect.poll(() => writes.length).toBe(2);
+  await expect(page.getByText('模拟请求失败').first()).toBeVisible();
   await expect(toggle).toHaveAttribute('aria-checked', 'false'); failSave = false;
   await main.getByRole('button', { name: `编辑${seed[0].name}` }).click();
   let dialog = page.getByRole('dialog');
@@ -78,7 +90,7 @@ try {
   await dialog.getByRole('button', { name: /保\s*存/ }).click();
   await expect(dialog).not.toBeVisible();
   assert.equal(writes.at(-1).body.cron, '0 15 22 * * ?');
-  assert.equal(writes.at(-1).body.enabled, false);
+  assert.equal(writes.at(-1).body.isEnabled, 0);
   await main.getByRole('button', { name: `立即执行${seed[0].name}` }).click();
   await page.locator('.ant-popconfirm').getByRole('button', { name: /^执\s*行$/ }).click();
   dialog = page.getByRole('dialog');
@@ -108,7 +120,7 @@ try {
       await page.evaluate(async ({ module, theme }) => { const { updatePreferences } = await import(module); updatePreferences({ theme: { mode: theme } }); }, { module: preferencesModule, theme });
       jobs = structuredClone(seed);
       listGate = new Promise((resolve) => { releaseList = resolve; });
-      await page.reload({ waitUntil: 'domcontentloaded', timeout: 30000 });
+      await page.reload({ waitUntil: 'commit' });
       await expect(page.getByLabel('加载任务')).toBeVisible({ timeout: 20000 });
       const skeletonBox = await page.getByLabel('加载任务').locator(':scope > div').first().boundingBox();
       releaseList(); listGate = undefined;

@@ -11,6 +11,7 @@ import {
   onDeactivated,
   onMounted,
   ref,
+  shallowReactive,
   watch,
 } from 'vue';
 
@@ -48,6 +49,7 @@ const loading = ref(false);
 const loaded = ref(false);
 const loadFailed = ref(false);
 const busy = ref<Record<string, boolean>>({});
+const toggling = shallowReactive(new Map<string, ScheduledJobVO>());
 const editing = ref<null | ScheduledJobVO>(null);
 const editOpen = ref(false);
 const saving = ref(false);
@@ -93,7 +95,7 @@ async function loadJobs() {
   try {
     const result = await queryScheduledJobs();
     if (version !== listVersion) return;
-    jobs.value = result;
+    jobs.value = result.map((job) => toggling.get(job.id) ?? job);
     loaded.value = true;
     loadFailed.value = false;
   } catch {
@@ -108,23 +110,27 @@ function replaceJob(updated: ScheduledJobVO) {
   jobs.value = jobs.value.map((job) => (job.id === updated.id ? updated : job));
 }
 async function toggle(job: ScheduledJobVO) {
-  if (busy.value[job.id]) return;
-  busy.value[job.id] = true;
+  if (busy.value[job.id] || toggling.has(job.id)) return;
+  const isEnabled = job.isEnabled === 1 ? 0 : 1;
+  const optimistic = { ...job, isEnabled, nextExecutionTime: null };
+  toggling.set(job.id, optimistic);
+  jobs.value = jobs.value.map((row) => (row.id === job.id ? optimistic : row));
   try {
     replaceJob(
       await updateScheduledJob(job.id, {
         cron: job.cron,
-        isEnabled: job.isEnabled === 1 ? 0 : 1,
+        isEnabled,
         revision: job.revision,
       }),
     );
   } catch {
-    /* 请求拦截器提示，保留原开关。 */
+    replaceJob(job);
   } finally {
-    busy.value[job.id] = false;
+    toggling.delete(job.id);
   }
 }
 function edit(job: ScheduledJobVO) {
+  if (toggling.has(job.id)) return;
   editing.value = { ...job };
   cron.value = job.cron;
   formError.value = '';
@@ -162,7 +168,7 @@ async function save() {
   }
 }
 async function run(job: ScheduledJobVO) {
-  if (busy.value[job.id]) return;
+  if (busy.value[job.id] || toggling.has(job.id)) return;
   busy.value[job.id] = true;
   try {
     await runScheduledJob(job.id);
@@ -292,8 +298,9 @@ onBeforeUnmount(() => {
           <h3 class="min-w-0 break-words font-medium">{{ job.name }}</h3>
           <Switch
             :aria-label="`${job.name}自动调度`"
+            :aria-disabled="toggling.has(job.id) || undefined"
             :checked="job.isEnabled === 1"
-            :loading="busy[job.id]"
+            :disabled="busy[job.id]"
             @change="toggle(job)"
           />
         </div>
@@ -306,7 +313,12 @@ onBeforeUnmount(() => {
             <dt class="text-muted-foreground">下次执行</dt>
             <dd>
               {{
-                job.nextExecutionTime ?? (job.isEnabled ? '调度已关闭' : '已暂停')
+                job.nextExecutionTime ??
+                (job.isEnabled === 1
+                  ? toggling.has(job.id)
+                    ? '—'
+                    : '调度已关闭'
+                  : '已暂停')
               }}
             </dd>
           </div>
@@ -314,6 +326,7 @@ onBeforeUnmount(() => {
         <div class="mt-4 flex justify-end gap-2">
           <Button
             :aria-label="`编辑${job.name}`"
+            :aria-disabled="toggling.has(job.id) || undefined"
             :disabled="busy[job.id]"
             @click="edit(job)"
           >
@@ -323,11 +336,14 @@ onBeforeUnmount(() => {
             :title="`立即执行「${job.name}」？可能触发业务通知。`"
             ok-text="执行"
             cancel-text="取消"
-            :disabled="busy[job.id] || !job.schedulerEnabled"
+            :disabled="
+              busy[job.id] || toggling.has(job.id) || !job.schedulerEnabled
+            "
             @confirm="run(job)"
           >
             <Button
               :aria-label="`立即执行${job.name}`"
+              :aria-disabled="toggling.has(job.id) || undefined"
               :loading="busy[job.id]"
               :disabled="!job.schedulerEnabled"
             >
