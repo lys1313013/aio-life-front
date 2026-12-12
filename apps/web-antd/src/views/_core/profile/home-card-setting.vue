@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { HomeCardPreference } from '#/api/core/home-cards';
 
-import { computed, onMounted, ref, watch } from 'vue';
+import { onMounted, ref, watch } from 'vue';
 
 import { VbenIcon } from '@vben/common-ui';
 
@@ -12,23 +12,32 @@ import BusinessIcon from '#/components/BusinessIcon.vue';
 import { useHomeCardsStore } from '#/store/home-cards';
 
 const store = useHomeCardsStore();
-const drafts = ref<Record<string, HomeCardPreference[]>>({
+type Group = HomeCardPreference['group'];
+const drafts = ref<Record<Group, HomeCardPreference[]>>({
   overview: [],
   section: [],
 });
 const groups = [
   { key: 'overview', title: '概览' },
   { key: 'section', title: '详情' },
-];
+] as const;
 const announcement = ref('');
-const disabled = computed(() => !!store.busy || store.loading);
-function sync() {
-  for (const group of groups)
-    drafts.value[group.key] = store.items
-      .filter((item) => item.group === group.key)
-      .map((item) => ({ ...item }));
+function groupRows(group: Group) {
+  return store.items.filter((item) => item.group === group);
 }
-watch(() => store.items, sync, { immediate: true });
+function sync(group: Group) {
+  drafts.value[group] = groupRows(group);
+}
+for (const group of groups) {
+  watch(
+    () =>
+      JSON.stringify(
+        groupRows(group.key).map(({ cardKey, title }) => [cardKey, title]),
+      ),
+    () => sync(group.key),
+    { immediate: true },
+  );
+}
 onMounted(() => store.load());
 async function toggle(item: HomeCardPreference, enabled: boolean) {
   try {
@@ -37,27 +46,28 @@ async function toggle(item: HomeCardPreference, enabled: boolean) {
     /* Request interceptor reports failures. */
   }
 }
-async function reordered(group: string) {
+async function reordered(group: Group) {
   const keys = drafts.value[group]!.map((item) => item.cardKey);
-  const previous = store.items
-    .filter((item) => item.group === group)
-    .map((item) => item.cardKey);
+  const previous = groupRows(group).map((item) => item.cardKey);
   if (keys.every((key, index) => key === previous[index])) return;
   try {
-    await store.reorder(
-      group,
-      drafts.value[group]!.map((item) => item.cardKey),
-    );
+    await store.reorder(group, keys);
   } catch {
     /* Restore the authoritative order on failure. */
   } finally {
-    sync();
+    sync(group);
   }
 }
-async function keyboardMove(group: string, index: number, offset: number) {
+async function keyboardMove(group: Group, index: number, offset: number) {
   const rows = drafts.value[group]!;
   const target = index + offset;
-  if (disabled.value || target < 0 || target >= rows.length) return;
+  if (
+    store.resetting ||
+    store.working.has(group) ||
+    target < 0 ||
+    target >= rows.length
+  )
+    return;
   const item = rows.splice(index, 1)[0]!;
   rows.splice(target, 0, item);
   await reordered(group);
@@ -79,18 +89,18 @@ async function reset() {
       <Popconfirm
         title="恢复全部卡片的默认显示和顺序？"
         placement="bottomRight"
-        :disabled="disabled || !store.ready"
+        :disabled="store.working.size > 0 || !store.ready"
         @confirm="reset"
       >
         <Button
           type="text"
           class="!h-11 !w-11"
           aria-label="恢复默认"
-          :disabled="disabled || !store.ready"
-          :loading="store.busy === 'reset'"
+          :disabled="store.working.size > 0 || !store.ready"
+          :loading="store.resetting"
         >
           <VbenIcon
-            v-if="store.busy !== 'reset'"
+            v-if="!store.resetting"
             icon="lucide:rotate-ccw"
             class="size-4"
           />
@@ -110,9 +120,14 @@ async function reset() {
         :aria-label="group.title"
       >
         <div
-          class="mb-1 flex h-8 items-center gap-2 text-sm text-muted-foreground"
+          class="relative mb-1 flex h-8 items-center gap-2 text-sm text-muted-foreground"
         >
-          {{ group.title }}<Spin v-if="store.busy === group.key" size="small" />
+          {{ group.title
+          }}<Spin
+            v-if="store.working.has(group.key)"
+            class="absolute left-10"
+            size="small"
+          />
         </div>
         <draggable
           v-model="drafts[group.key]"
@@ -122,7 +137,7 @@ async function reset() {
           :delay="250"
           :delay-on-touch-only="true"
           :touch-start-threshold="6"
-          :disabled="disabled"
+          :disabled="store.resetting || store.working.has(group.key)"
           ghost-class="home-card-ghost"
           chosen-class="home-card-chosen"
           @end="reordered(group.key)"
@@ -133,7 +148,7 @@ async function reset() {
                 type="button"
                 class="card-drag-handle"
                 :aria-label="`调整${item.title}顺序，使用上下方向键`"
-                :disabled="disabled"
+                :disabled="store.resetting || store.working.has(group.key)"
                 @keydown.up.prevent="keyboardMove(group.key, index, -1)"
                 @keydown.down.prevent="keyboardMove(group.key, index, 1)"
               >
@@ -142,10 +157,9 @@ async function reset() {
               <BusinessIcon :card-key="item.cardKey" class="size-5 shrink-0" />
               <span class="min-w-0 flex-1 text-sm">{{ item.title }}</span>
               <Switch
-                :checked="item.isEnabled === 1"
+                :checked="store.enabled(item.cardKey)"
                 :aria-label="`显示${item.title}`"
-                :disabled="disabled"
-                :loading="store.busy === item.cardKey"
+                :disabled="store.resetting || store.working.has(item.cardKey)"
                 @change="toggle(item, Boolean($event))"
               />
             </div>

@@ -34,7 +34,7 @@ const defaults = () =>
     icon,
     sortOrder,
     group: cardKey.split('.')[0],
-    enabled: true,
+    isEnabled: 1,
   }));
 const browser = await chromium.launch({
   channel: process.env.CI ? undefined : 'chrome',
@@ -91,6 +91,7 @@ try {
     '/auth/secondary-lock/menus': [],
     '/message/unread-count': { count: 0 },
     '/message/list': [],
+    '/message/page': { items: [], total: 0 },
     '/menu/preferences': { menus: [], hiddenMenuIds: [] },
     '/auth/wechat/web/capabilities': { enabled: false },
     '/dashboard/tasks': [
@@ -115,8 +116,7 @@ try {
     '/thought/dashboard': [],
     '/quick-nav/my': [],
     '/exerciseRecord/dashboardSummary': { days: [] },
-    '/timeRecord/query': [],
-    '/timeTrackerCategory/list': [],
+    '/timeRecord/queryByDateRange': [],
     '/timeTrackerCategory/all': [],
   };
   for (const [path, data] of Object.entries(fixtures)) {
@@ -135,7 +135,9 @@ try {
       writes.push(route.request().postDataJSON());
       await new Promise((resolve) => setTimeout(resolve, 180));
       assert.equal(
-        await page.locator('.home-sort-saving, [aria-label="正在保存卡片顺序"]').count(),
+        await page
+          .locator('.home-sort-saving, [aria-label="正在保存卡片顺序"]')
+          .count(),
         0,
         'pending reorder must not add card loading',
       );
@@ -158,7 +160,7 @@ try {
         const key = decodeURIComponent(path.split('/').at(-1));
         cards = cards.map((item) =>
           item.cardKey === key
-            ? { ...item, enabled: route.request().postDataJSON().enabled }
+            ? { ...item, isEnabled: route.request().postDataJSON().isEnabled }
             : item,
         );
       }

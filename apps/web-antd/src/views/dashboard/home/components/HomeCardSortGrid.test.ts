@@ -15,13 +15,14 @@ const cards = (): HomeCardPreference[] =>
     title: key,
     group: 'section',
     icon: '',
-    isEnabled: key !== 'links' ? 1 : 0,
+    isEnabled: key === 'links' ? 0 : 1,
     sortOrder,
   }));
 beforeEach(() => {
   mocks.store = reactive({
     items: cards(),
-    busy: '',
+    working: new Set<string>(),
+    resetting: false,
     loading: false,
     reorder: vi.fn(),
   });
@@ -41,7 +42,7 @@ it('首页键盘排序提交整组但不移动隐藏项，请求期间阻止重�
   let finish!: () => void;
   mocks.store.reorder.mockImplementation(
     async (group: string, keys: string[]) => {
-      mocks.store.busy = group;
+      mocks.store.working.add(group);
       await new Promise<void>((resolve) => {
         finish = resolve;
       });
@@ -51,7 +52,7 @@ it('首页键盘排序提交整组但不移动隐藏项，请求期间阻止重�
         ),
         sortOrder,
       }));
-      mocks.store.busy = '';
+      mocks.store.working.delete(group);
     },
   );
   const wrapper = mountGrid();

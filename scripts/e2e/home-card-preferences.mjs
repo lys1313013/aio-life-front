@@ -34,7 +34,7 @@ const defaults = () =>
     icon,
     sortOrder,
     group: cardKey.split('.')[0],
-    enabled: true,
+    isEnabled: 1,
   }));
 const browser = await chromium.launch({
   channel: process.env.CI ? undefined : 'chrome',
@@ -85,6 +85,8 @@ try {
     '/auth/secondary-lock/menus': [],
     '/message/unread-count': { count: 0 },
     '/message/list': [],
+    '/message/page': { items: [], total: 0 },
+    '/menu/visuals': { menus: [], cards: {} },
     '/menu/preferences': { menus: [], hiddenMenuIds: [] },
     '/auth/wechat/web/capabilities': { enabled: false },
     '/dashboard/tasks': [
@@ -109,8 +111,8 @@ try {
     '/thought/dashboard': [],
     '/quick-nav/my': [],
     '/exerciseRecord/dashboardSummary': { days: [] },
-    '/timeRecord/query': [],
-    '/timeTrackerCategory/list': [],
+    '/timeRecord/queryByDateRange': [],
+    '/timeTrackerCategory/all': [],
   };
   for (const [path, data] of Object.entries(fixtures)) {
     const handler = (route) => {
@@ -144,7 +146,7 @@ try {
         const key = decodeURIComponent(path.split('/').at(-1));
         cards = cards.map((item) =>
           item.cardKey === key
-            ? { ...item, enabled: route.request().postDataJSON().enabled }
+            ? { ...item, isEnabled: route.request().postDataJSON().isEnabled }
             : item,
         );
       }
@@ -199,10 +201,18 @@ try {
         .querySelector('[aria-label="显示每日一题"]')
         .getAttribute('aria-checked') === 'false',
   );
+  await page.waitForFunction(
+    () => !document.querySelector('[aria-label="显示每日一题"]').disabled,
+  );
   fail = true;
   await switchButton.click();
   await page.getByText('模拟保存失败', { exact: true }).waitFor();
-  assert.equal(await switchButton.getAttribute('aria-checked'), 'false');
+  await page.waitForFunction(
+    () =>
+      document
+        .querySelector('[aria-label="显示每日一题"]')
+        .getAttribute('aria-checked') === 'false',
+  );
   fail = false;
   const first = page.locator(
     '[data-card-key="overview.leetcode"] .card-drag-handle',
@@ -229,7 +239,7 @@ try {
     'overview.github',
   );
   // Every business card disabled: homepage may fetch metadata, never hidden card content.
-  cards = cards.map((item) => ({ ...item, enabled: false }));
+  cards = cards.map((item) => ({ ...item, isEnabled: 0 }));
   calls.length = 0;
   fixtures['/user/info'].homePath = '/';
   await page.goto(origin + '/');

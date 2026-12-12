@@ -19,70 +19,130 @@ export const useHomeCardsStore = defineStore('home-cards', () => {
   const ready = ref(false);
   const loading = ref(false);
   const error = ref('');
-  const busy = ref('');
-  let revision = 0;
+  const working = ref(new Set<string>());
+  const resetting = computed(() => working.value.has('reset'));
+  let accountVersion = 0;
+  let readVersion = 0;
   let pending: null | Promise<void> = null;
   const identity = computed(() =>
     String(user.userInfo?.userId || user.userInfo?.id || ''),
   );
-  function $reset() {
-    revision++;
-    items.value = [];
-    ready.value = false;
+
+  function invalidateRead() {
+    readVersion++;
     loading.value = false;
-    error.value = '';
-    busy.value = '';
     pending = null;
   }
+
+  function $reset() {
+    accountVersion++;
+    invalidateRead();
+    items.value = [];
+    ready.value = false;
+    error.value = '';
+    working.value.clear();
+  }
   watch(identity, $reset, { flush: 'sync' });
+
   async function load() {
     if (pending) return pending;
-    if (busy.value) return;
-    const version = ++revision;
+    if (working.value.size > 0) return;
+    const version = ++readVersion;
     loading.value = true;
     error.value = '';
     const task = (async () => {
       try {
         const data = await getHomeCards();
-        if (version !== revision) return;
+        if (version !== readVersion) return;
         items.value = data;
         ready.value = true;
       } catch (error_) {
-        if (version === revision)
+        if (version === readVersion)
           error.value = (error_ as Error).message || '加载失败';
       } finally {
-        if (version === revision) {
-          loading.value = false;
-          pending = null;
-        }
+        if (version === readVersion) invalidateRead();
       }
     })();
     pending = task;
     return task;
   }
-  async function mutate(
+
+  async function write(
     key: string,
-    operation: () => Promise<HomeCardPreference[]>,
+    operation: (current: () => boolean) => Promise<void>,
   ) {
-    if (!ready.value || busy.value || loading.value) return false;
-    const version = ++revision;
-    busy.value = key;
+    if (!ready.value || resetting.value || working.value.has(key)) return false;
+    const version = accountVersion;
+    const current = () => version === accountVersion;
+    invalidateRead();
+    working.value.add(key);
     try {
-      const data = await operation();
-      if (version !== revision) return false;
-      items.value = data;
-      return true;
+      await operation(current);
+      return current();
     } finally {
-      if (version === revision) busy.value = '';
+      if (current()) working.value.delete(key);
     }
   }
+
+  function setEnabled(key: string, isEnabled: number) {
+    items.value = items.value.map((item) =>
+      item.cardKey === key ? { ...item, isEnabled } : item,
+    );
+  }
+
+  async function toggle(key: string, value: boolean) {
+    const before = items.value.find((item) => item.cardKey === key)?.isEnabled;
+    const next = value ? 1 : 0;
+    if (before === undefined || before === next) return false;
+    return write(key, async (current) => {
+      setEnabled(key, next);
+      try {
+        await toggleHomeCard(key, value);
+      } catch (error_) {
+        if (current()) setEnabled(key, before);
+        throw error_;
+      }
+    });
+  }
+
+  async function reorder(group: HomeCardPreference['group'], keys: string[]) {
+    return write(group, async (current) => {
+      const data = await orderHomeCards(group, keys);
+      if (!current()) return;
+      // 写接口返回全量快照。只接收本次保存的顺序，保留并发开关的状态。
+      const saved = new Map(
+        data
+          .filter((item) => item.group === group)
+          .map((item) => [item.cardKey, item.sortOrder]),
+      );
+      items.value = items.value
+        .map((item) => {
+          const sortOrder = saved.get(item.cardKey);
+          return sortOrder === undefined ? item : { ...item, sortOrder };
+        })
+        .sort(
+          (a, b) => a.group.localeCompare(b.group) || a.sortOrder - b.sortOrder,
+        );
+    });
+  }
+
+  async function reset() {
+    if (working.value.size > 0) return false;
+    return write('reset', async (current) => {
+      const data = await resetHomeCards();
+      if (current()) items.value = data;
+    });
+  }
+
   const sections = computed(() =>
-    items.value.filter((item) => item.group === 'section' && item.isEnabled),
+    items.value.filter(
+      (item) => item.group === 'section' && item.isEnabled === 1,
+    ),
   );
   function enabled(key: string) {
     return (
       ready.value &&
-      items.value.some((item) => item.cardKey === key && item.isEnabled)
+      items.value.some((item) => item.cardKey === key && item.isEnabled === 1)
     );
   }
   function order(key: string) {
@@ -97,15 +157,14 @@ export const useHomeCardsStore = defineStore('home-cards', () => {
     ready,
     loading,
     error,
-    busy,
+    working,
+    resetting,
     sections,
     enabled,
     order,
     load,
-    toggle: (key: string, value: boolean) =>
-      mutate(key, () => toggleHomeCard(key, value)),
-    reorder: (group: string, keys: string[]) =>
-      mutate(group, () => orderHomeCards(group, keys)),
-    reset: () => mutate('reset', resetHomeCards),
+    toggle,
+    reorder,
+    reset,
   };
 });

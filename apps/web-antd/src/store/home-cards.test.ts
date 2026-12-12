@@ -28,7 +28,25 @@ const items = [
     isEnabled: 1,
     sortOrder: 0,
   },
+  {
+    cardKey: 'section.movie',
+    group: 'section',
+    title: '观影',
+    icon: 'lucide:clapperboard',
+    isEnabled: 1,
+    sortOrder: 1,
+  },
 ];
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: Error) => void;
+  const promise = new Promise<T>((done, fail) => {
+    resolve = done;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
+}
+
 beforeEach(() => {
   setActivePinia(createPinia());
   vi.clearAllMocks();
@@ -61,21 +79,55 @@ describe('首页卡片偏好', () => {
     expect(store.ready).toBe(false);
     expect(store.items).toEqual([]);
   });
-  it('失败保留旧值，请求期间禁止重复写入', async () => {
+  it('立即切换并隔离同卡写入，失败只回退当前卡', async () => {
     const store = useHomeCardsStore();
     await store.load();
-    let fail!: (reason: Error) => void;
-    mocks.toggle.mockReturnValueOnce(
-      new Promise((_, reject) => {
-        fail = reject;
-      }),
-    );
-    const saving = store.toggle('section.goal', false);
-    expect(store.busy).toBe('section.goal');
-    expect(await store.reorder('section', ['section.goal'])).toBe(false);
-    fail(new Error('network'));
-    await expect(saving).rejects.toThrow();
+    const first = deferred<typeof items>();
+    const second = deferred<typeof items>();
+    mocks.toggle
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise);
+
+    const savingGoal = store.toggle('section.goal', false);
+    expect(store.enabled('section.goal')).toBe(false);
+    expect(store.working.has('section.goal')).toBe(true);
+    expect(await store.toggle('section.goal', true)).toBe(false);
+    const savingMovie = store.toggle('section.movie', false);
+    expect(store.enabled('section.movie')).toBe(false);
+
+    second.resolve(items);
+    await expect(savingMovie).resolves.toBe(true);
+    first.reject(new Error('network'));
+    await expect(savingGoal).rejects.toThrow('network');
     expect(store.enabled('section.goal')).toBe(true);
-    expect(store.busy).toBe('');
+    expect(store.enabled('section.movie')).toBe(false);
+    expect(store.working.size).toBe(0);
+  });
+
+  it('并发排序只接收所属字段，迟到的读取不覆盖写入', async () => {
+    const store = useHomeCardsStore();
+    await store.load();
+    const initialRead = deferred<typeof items>();
+    const toggle = deferred<typeof items>();
+    mocks.get.mockReturnValueOnce(initialRead.promise);
+    mocks.toggle.mockReturnValueOnce(toggle.promise);
+    const reading = store.load();
+    const writing = store.toggle('section.goal', false);
+    mocks.order.mockResolvedValueOnce([
+      { ...items[1]!, sortOrder: 0 },
+      { ...items[0]!, sortOrder: 1 },
+    ]);
+    await expect(
+      store.reorder('section', ['section.movie', 'section.goal']),
+    ).resolves.toBe(true);
+    initialRead.resolve(items);
+    toggle.resolve(items);
+    await reading;
+    await writing;
+    expect(store.enabled('section.goal')).toBe(false);
+    expect(store.sections.map(({ cardKey }) => cardKey)).toEqual([
+      'section.movie',
+    ]);
+    expect(store.order('section.goal')).toBe(1);
   });
 });

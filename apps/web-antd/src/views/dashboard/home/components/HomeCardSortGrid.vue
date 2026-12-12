@@ -15,7 +15,9 @@ const props = defineProps<{
 const store = useHomeCardsStore();
 const draft = shallowRef<T[]>([]);
 const dragging = ref(false);
-const disabled = computed(() => store.loading || !!store.busy);
+const disabled = computed(
+  () => store.resetting || store.working.has(props.group),
+);
 const signature = () =>
   JSON.stringify(
     store.items.map((item) => [item.cardKey, item.isEnabled, item.sortOrder]),
@@ -106,7 +108,7 @@ async function keyboard(item: T, direction: number) {
     :fallback-on-body="true"
     ghost-class="home-sort-ghost"
     chosen-class="home-sort-chosen"
-    :aria-busy="store.busy === group"
+    :aria-busy="store.working.has(group)"
     :data-sort-group="group"
     @start="start"
     @end="end"
