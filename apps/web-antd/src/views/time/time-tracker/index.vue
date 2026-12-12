@@ -84,6 +84,9 @@ const monthDaysContainerRef = ref<HTMLElement>();
 const mobileTimelineHeight = ref<number>(800);
 const timeSlots = ref<TimeSlot[]>([]);
 const previousPeriodTimeSlots = ref<TimeSlot[]>([]);
+type SlotTimes = Pick<TimeSlot, 'endMinute' | 'startMinute'>;
+const savingSlotTimes = ref(new Map<string, SlotTimes>());
+let savedTimesDuringLoad = new Map<string, SlotTimes>();
 const dragOperation = ref<DragOperation | null>(null);
 const selectedFilterCategoryIds = ref<string[]>([]);
 const timeTrackerModalRef = ref();
@@ -470,13 +473,47 @@ onUnmounted(() => {
 
 onDeactivated(() => {
   removeTrackPointerListeners();
+  const drag = dragOperation.value;
+  if (
+    drag?.slotId &&
+    drag.originalStart !== undefined &&
+    drag.originalEnd !== undefined
+  ) {
+    applySlotTimes(drag.slotId, {
+      startMinute: drag.originalStart,
+      endMinute: drag.originalEnd,
+    });
+  }
   dragOperation.value = null;
 });
+
+function applySlotTimes(id: string, times: SlotTimes) {
+  for (const slots of [timeSlots.value, previousPeriodTimeSlots.value]) {
+    const slot = slots.find((row) => row.id === id);
+    if (slot) Object.assign(slot, times);
+  }
+}
+
+async function saveSlotTimes(slot: TimeSlot, previous: SlotTimes) {
+  const { id, startMinute, endMinute } = slot;
+  const times = { startMinute, endMinute };
+  savingSlotTimes.value.set(id, times);
+  try {
+    await update({ id, ...times });
+    if (loading.value) savedTimesDuringLoad.set(id, times);
+    trendRefreshKey.value++;
+  } catch {
+    applySlotTimes(id, previous);
+  } finally {
+    savingSlotTimes.value.delete(id);
+  }
+}
 
 // 数据管理：连续切日时只接收最新请求，避免旧日期覆盖当前视图。
 let loadGeneration = 0;
 const loadData = async () => {
   const generation = ++loadGeneration;
+  savedTimesDuringLoad = new Map();
   try {
     loading.value = true; // 开始加载
 
@@ -532,6 +569,8 @@ const loadData = async () => {
 
     timeSlots.value = currentResponse;
     previousPeriodTimeSlots.value = prevResponse;
+    for (const [id, times] of savedTimesDuringLoad) applySlotTimes(id, times);
+    for (const [id, times] of savingSlotTimes.value) applySlotTimes(id, times);
   } catch (error) {
     if (generation !== loadGeneration) return;
     console.error('加载数据失败:', error);
@@ -1037,17 +1076,19 @@ const handleTrackPointerUp = async () => {
         }
       }
     }
-  } else if (
-    (dragOperation.value.type === 'move' ||
-      dragOperation.value.type === 'resize') &&
-    dragOperation.value.changed &&
-    dragOperation.value.slotId
-  ) {
-    const slot = timeSlots.value.find(
-      (s) => s.id === dragOperation.value?.slotId,
-    );
-    if (slot) {
-      update(slot as any);
+  } else {
+    const { changed, slotId, originalStart, originalEnd } = dragOperation.value;
+    const slot = timeSlots.value.find((s) => s.id === slotId);
+    if (
+      slot &&
+      changed &&
+      originalStart !== undefined &&
+      originalEnd !== undefined
+    ) {
+      void saveSlotTimes(slot, {
+        startMinute: originalStart,
+        endMinute: originalEnd,
+      });
     }
   }
 
@@ -1068,7 +1109,7 @@ const handleSlotPointerDown = (
   slot: TimeSlot,
 ) => {
   event.stopPropagation();
-  if (isMobile.value) return;
+  if (isMobile.value || savingSlotTimes.value.has(slot.id)) return;
 
   if (!timelineRef.value) return;
 
@@ -1123,7 +1164,7 @@ const handleSlotPointerDown = (
 };
 
 const handleSlotClick = async (slot: TimeSlot) => {
-  if (dragOperation.value) return; // 防止拖拽后触发点击
+  if (dragOperation.value || savingSlotTimes.value.has(slot.id)) return;
   timeTrackerModalRef.value?.open(slot, undefined, timeSlots.value);
 };
 
