@@ -13,16 +13,13 @@ vi.mock('@vben/utils', () => ({
 }));
 vi.mock('@ant-design/icons-vue', () => ({
   ArrowLeftOutlined: { template: '<span />' },
+  DeleteOutlined: { template: '<span />' },
 }));
 vi.mock('ant-design-vue', () => ({
   Avatar: { template: '<span><slot /></span>' },
   Button: { template: '<button><slot /></button>' },
   Input: { TextArea: { template: '<textarea />' } },
-  message: { success: vi.fn() },
-}));
-vi.mock('#/api/core/message', () => ({ deleteMessageApi: vi.fn() }));
-vi.mock('#/components/app-modal', () => ({
-  AppModal: { template: '<div />' },
+  Popconfirm: { template: '<span><slot /></span>' },
 }));
 
 enableAutoUnmount(afterEach);

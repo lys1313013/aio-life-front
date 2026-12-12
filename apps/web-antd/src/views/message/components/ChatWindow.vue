@@ -1,17 +1,16 @@
 <script setup lang="ts">
 import type { Message } from '#/api/core/message';
 
-import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { ref, watch } from 'vue';
 
 import { formatDate, formatDateTime } from '@vben/utils';
 
-import { ArrowLeftOutlined } from '@ant-design/icons-vue';
-import { Avatar, Button, Input, message } from 'ant-design-vue';
-
-import { deleteMessageApi } from '#/api/core/message';
-import { AppModal as AModal } from '#/components/app-modal';
+import { ArrowLeftOutlined, DeleteOutlined } from '@ant-design/icons-vue';
+import { Avatar, Button, Input, Popconfirm } from 'ant-design-vue';
 
 const props = defineProps<{
+  deleting?: ReadonlySet<string>;
+  draft?: string;
   hasOlder?: boolean;
   isMobile?: boolean;
   loadError?: boolean;
@@ -28,67 +27,33 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  (e: 'send', content: string): void;
-  (e: 'delete', id: string): void;
+  (e: 'send', peer: string, content: string): void;
+  (e: 'update-draft', peer: string, content: string): void;
+  (e: 'delete', peer: string, id: string): void;
   (e: 'back'): void;
   (e: 'load-older'): void;
   (e: 'retry'): void;
+  (e: 'weekly', id: string): void;
 }>();
 
-const inputContent = ref('');
 const listRef = ref<HTMLDivElement>();
 
-const contextMenuVisible = ref(false);
-const contextMenuPosition = ref({ x: 0, y: 0 });
-const selectedMessage = ref<Message | null>(null);
-const deleteModalVisible = ref(false);
-const deleteLoading = ref(false);
-
 const handleSend = () => {
-  if (!inputContent.value.trim()) return;
-  emit('send', inputContent.value);
-  inputContent.value = '';
+  if (!props.draft?.trim() || props.sending || props.readOnly) return;
+  emit('send', props.targetId, props.draft);
 };
 
-const handleContextMenu = (e: MouseEvent, msg: Message) => {
-  e.preventDefault();
-  selectedMessage.value = msg;
-  contextMenuPosition.value = { x: e.clientX, y: e.clientY };
-  contextMenuVisible.value = true;
-};
-
-const closeContextMenu = () => {
-  contextMenuVisible.value = false;
-};
-
-const openDeleteConfirm = () => {
-  closeContextMenu();
-  deleteModalVisible.value = true;
-};
-
-const handleDeleteMessage = async () => {
-  if (!selectedMessage.value) return;
-
-  deleteLoading.value = true;
-  try {
-    await deleteMessageApi(selectedMessage.value.id);
-    message.success('删除成功');
-    emit('delete', selectedMessage.value.id);
-    deleteModalVisible.value = false;
-  } catch {
-    // 全局拦截器已提示
-  } finally {
-    deleteLoading.value = false;
-  }
-};
-
-onMounted(() => {
-  document.addEventListener('click', closeContextMenu);
-});
-
-onUnmounted(() => {
-  document.removeEventListener('click', closeContextMenu);
-});
+function handleEnter(event: KeyboardEvent) {
+  if (
+    event.isComposing ||
+    event.keyCode === 229 ||
+    event.shiftKey ||
+    event.repeat
+  )
+    return;
+  event.preventDefault();
+  handleSend();
+}
 
 let previousHeight: number | undefined;
 function loadOlder() {
@@ -103,9 +68,8 @@ watch(
     () => props.messages,
     () => props.loadingOlder,
   ],
-  async ([list, target], [, previousTarget]) => {
+  ([list, target], [, previousTarget]) => {
     if (!list || props.loading || props.loadingOlder) return;
-    await nextTick();
     if (previousHeight !== undefined && target === previousTarget) {
       list.scrollTop += list.scrollHeight - previousHeight;
     } else {
@@ -126,6 +90,7 @@ watch(
       <div class="flex items-center gap-3">
         <Button
           v-if="isMobile"
+          aria-label="返回会话列表"
           type="text"
           class="mr-2 !px-0"
           @click="emit('back')"
@@ -153,7 +118,7 @@ watch(
         </Button>
       </div>
       <div v-if="loading" class="flex justify-center py-4">
-        <span class="text-muted-foreground">Loading...</span>
+        <span class="text-muted-foreground">加载中</span>
       </div>
       <div
         v-else-if="messages.length === 0"
@@ -196,17 +161,40 @@ watch(
               class="max-w-full break-words rounded-2xl px-4 py-2.5 text-sm leading-relaxed shadow-sm"
               :class="
                 String(msg.senderId) === String(myId)
-                  ? 'border border-[#7CD958] bg-[#95EC69] text-black'
+                  ? 'border border-primary/20 bg-primary/10 text-foreground'
                   : 'border border-border bg-card text-foreground'
               "
-              @contextmenu="handleContextMenu($event, msg)"
             >
-              {{ msg.content }}
+              <template v-if="msg.type === 0 && msg.weeklyStart">
+                <div class="font-semibold">{{ msg.title }}</div>
+                <div class="my-3 whitespace-pre-line">{{ msg.content }}</div>
+                <Button type="primary" block @click="emit('weekly', msg.id)">
+                  查看本期分析
+                </Button>
+              </template>
+              <template v-else>{{ msg.content }}</template>
             </div>
-            <!-- Time -->
-            <span class="mt-1.5 px-1 text-xs text-muted-foreground">
-              {{ formatDate(msg.createTime, 'MM-DD HH:mm') }}
-            </span>
+            <div
+              class="mt-1 flex items-center gap-1 px-1 text-xs text-muted-foreground"
+            >
+              <span>{{ formatDate(msg.createTime, 'MM-DD HH:mm') }}</span>
+              <Popconfirm
+                title="确定删除这条消息？"
+                ok-text="删除"
+                :ok-button-props="{ danger: true }"
+                @confirm="emit('delete', targetId, msg.id)"
+              >
+                <Button
+                  type="text"
+                  size="small"
+                  danger
+                  aria-label="删除消息"
+                  :loading="deleting?.has(msg.id)"
+                >
+                  <template #icon><DeleteOutlined /></template>
+                </Button>
+              </Popconfirm>
+            </div>
           </div>
 
           <!-- My Avatar -->
@@ -230,21 +218,23 @@ watch(
     >
       <div class="relative">
         <Input.TextArea
-          v-model:value="inputContent"
+          :value="draft ?? ''"
+          :maxlength="500"
           :rows="4"
           placeholder="请输入消息内容..."
           :bordered="false"
           class="resize-none rounded-xl !bg-muted !p-3 text-foreground transition-all focus:!bg-card focus:!shadow-none"
-          @press-enter.prevent="handleSend"
+          @update:value="emit('update-draft', targetId, $event)"
+          @press-enter="handleEnter"
         />
         <div class="absolute bottom-3 right-3 flex items-center gap-2">
           <span class="text-xs text-muted-foreground"
-            >{{ inputContent.length }}/500</span
+            >{{ draft?.length ?? 0 }}/500</span
           >
           <Button
             type="primary"
             @click="handleSend"
-            :disabled="!inputContent.trim() || sending"
+            :disabled="!draft?.trim() || sending"
             :loading="sending"
           >
             发送
@@ -252,39 +242,5 @@ watch(
         </div>
       </div>
     </div>
-
-    <!-- Context Menu -->
-    <Teleport to="body">
-      <div
-        v-if="contextMenuVisible"
-        class="fixed z-50 min-w-[120px] rounded-lg border border-border bg-popover py-1 shadow-lg"
-        :style="{
-          left: `${contextMenuPosition.x}px`,
-          top: `${contextMenuPosition.y}px`,
-        }"
-        @click.stop
-      >
-        <div
-          class="cursor-pointer px-4 py-2 text-sm text-destructive hover:bg-destructive/10"
-          @click="openDeleteConfirm"
-        >
-          删除
-        </div>
-      </div>
-    </Teleport>
-
-    <!-- Delete Confirmation Modal -->
-    <AModal
-      v-model:open="deleteModalVisible"
-      title="确认删除"
-      ok-text="删除"
-      :ok-button-props="{ danger: true }"
-      :confirm-loading="deleteLoading"
-      @ok="handleDeleteMessage"
-    >
-      <p>确定要删除这条消息吗？删除后无法恢复。</p>
-    </AModal>
   </div>
 </template>
-
-<style scoped></style>

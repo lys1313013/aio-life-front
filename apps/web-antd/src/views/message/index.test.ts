@@ -1,4 +1,5 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
+import { reactive } from 'vue';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -32,6 +33,7 @@ vi.mock('ant-design-vue', () => ({
 vi.mock('#/api/core/message', () => ({
   createMessageApi: mocks.create,
   deleteConversationApi: mocks.remove,
+  deleteMessageApi: vi.fn(),
   getConversationMessagesApi: mocks.getMessages,
   getConversationsApi: mocks.getConversations,
   isSystemMessage: (message: { type?: number }) => message.type === 0,
@@ -50,8 +52,15 @@ vi.mock('./components/ConversationList.vue', () => ({
 vi.mock('./components/ChatWindow.vue', () => ({
   default: {
     name: 'ChatWindow',
-    props: ['messages', 'readOnly', 'sending', 'targetId', 'targetName'],
-    emits: ['send', 'delete', 'back'],
+    props: [
+      'draft',
+      'messages',
+      'readOnly',
+      'sending',
+      'targetId',
+      'targetName',
+    ],
+    emits: ['send', 'delete', 'back', 'update-draft'],
     template: '<div data-testid="chat" />',
   },
 }));
@@ -126,7 +135,8 @@ describe('普通消息中心', () => {
     );
     expect(mocks.markRead).toHaveBeenCalledWith('2');
     const chat = wrapper.findComponent({ name: 'ChatWindow' });
-    chat.vm.$emit('send', '收到');
+    chat.vm.$emit('update-draft', '2', '收到');
+    chat.vm.$emit('send', '2', '收到');
     await flushPromises();
     expect(mocks.create).toHaveBeenCalledWith({
       receiverId: '2',
@@ -136,11 +146,44 @@ describe('普通消息中心', () => {
     });
     expect(chat.props('messages')).toHaveLength(2);
     expect(chat.props('sending')).toBe(false);
+    expect(chat.props('draft')).toBe('');
 
     chat.vm.$emit('back');
     expect(mocks.push).toHaveBeenCalledWith({
       query: { userId: undefined, conversationId: undefined },
     });
+  });
+
+  it('切换会话保留各自草稿，同会话发送失败与并发不会清空输入', async () => {
+    mocks.query = reactive({ userId: '2' });
+    let rejectSend!: (error: Error) => void;
+    mocks.create.mockReturnValueOnce(
+      new Promise((_, reject) => {
+        rejectSend = reject;
+      }),
+    );
+    const wrapper = mount(MessagePage);
+    const chat = () => wrapper.getComponent({ name: 'ChatWindow' });
+    chat().vm.$emit('update-draft', '2', 'A 的消息');
+    await flushPromises();
+    chat().vm.$emit('send', '2', 'A 的消息');
+    chat().vm.$emit('update-draft', '2', 'A 的下一条消息');
+    chat().vm.$emit('send', '2', 'A 的下一条消息');
+    expect(mocks.create).toHaveBeenCalledOnce();
+
+    mocks.query.userId = '3';
+    await flushPromises();
+    expect(chat().props('draft')).toBe('');
+    expect(chat().props('sending')).toBe(false);
+    chat().vm.$emit('update-draft', '3', 'B 的消息');
+    rejectSend(new Error('offline'));
+    await flushPromises();
+    expect(chat().props('draft')).toBe('B 的消息');
+
+    mocks.query.userId = '2';
+    await flushPromises();
+    expect(chat().props('draft')).toBe('A 的下一条消息');
+    expect(chat().props('sending')).toBe(false);
   });
 
   it('删除会话只发送一次删除请求', async () => {

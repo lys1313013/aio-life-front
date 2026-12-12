@@ -148,7 +148,7 @@ async function fetchNotifications() {
         message: msg.content,
         title: msg.title || (system ? '系统通知' : `User ${msg.senderId}`),
         link: system
-          ? `/message?userId=${SYSTEM_CONVERSATION_ID}`
+          ? `/message?userId=${SYSTEM_CONVERSATION_ID}${msg.weeklyStart ? `&weekly=${encodeURIComponent(msg.id)}` : ''}`
           : `/message?userId=${msg.senderId}`,
       };
     }),

@@ -1,4 +1,8 @@
-import type { ApiRequests, MessageConversationVO } from '#/api/payload';
+import type {
+  ApiRequests,
+  MessageConversationVO,
+  WeeklyAnalysisVO,
+} from '#/api/payload';
 
 import { pickPayload } from '#/api/payload';
 import { requestClient } from '#/api/request';
@@ -13,6 +17,13 @@ export interface Message {
   isRead: boolean;
   createTime: string;
   avatar?: string;
+  weeklyStart?: string;
+}
+
+export function getWeeklyAnalysisApi(id: string) {
+  return requestClient.get<WeeklyAnalysisVO>(
+    `/message/${encodeURIComponent(id)}/weekly-analysis`,
+  );
 }
 
 export const SYSTEM_CONVERSATION_ID = 'system';
