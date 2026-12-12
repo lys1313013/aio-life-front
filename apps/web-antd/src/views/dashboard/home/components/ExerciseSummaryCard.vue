@@ -11,8 +11,8 @@ import { VbenIcon } from '@vben/common-ui';
 import dayjs from 'dayjs';
 
 import { getDashboardSummaryApi } from '#/api/core/exerciseRecord';
-import { useActiveRequest } from '#/composables/useActiveRequest';
 
+import { useHomeRequest } from '../utils/useHomeRequest';
 import BusinessCardSkeleton from './BusinessCardSkeleton.vue';
 import ExerciseTrend from './ExerciseTrend.vue';
 
@@ -104,8 +104,14 @@ async function loadPage() {
   }
 }
 
-const request = useActiveRequest({
+const request = useHomeRequest({
+  intervalSeconds: 600,
   initialLoading: true,
+  onSuspend: () => {
+    observer?.disconnect();
+    loadingMore.value = false;
+  },
+  onResume: () => setupObserver(),
   onStart: () => {
     observer?.disconnect();
     loadingMore.value = false;

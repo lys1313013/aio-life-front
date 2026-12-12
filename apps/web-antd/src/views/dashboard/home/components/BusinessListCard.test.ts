@@ -87,6 +87,33 @@ describe('业务首页卡片请求与滚动', () => {
     expect(fetchPage.mock.calls.map((call) => call[0])).toEqual([1, 2, 2, 3]);
   });
 
+  it('短暂切到后台后保留已经加载的后续页', async () => {
+    const fetchPage = vi
+      .fn()
+      .mockResolvedValueOnce({ items: [row('1')], hasMore: true })
+      .mockResolvedValueOnce({ items: [row('2')], hasMore: false });
+    const wrapper = create(fetchPage);
+    const area = scrollArea(wrapper);
+    await flushPromises();
+    await area.trigger('scroll');
+    await flushPromises();
+
+    const visibility = vi.spyOn(document, 'visibilityState', 'get');
+    try {
+      visibility.mockReturnValue('hidden');
+      document.dispatchEvent(new Event('visibilitychange'));
+      visibility.mockReturnValue('visible');
+      document.dispatchEvent(new Event('visibilitychange'));
+      await flushPromises();
+
+      expect(fetchPage.mock.calls.map(([page]) => page)).toEqual([1, 2]);
+      expect(wrapper.text()).toContain('记录 1');
+      expect(wrapper.text()).toContain('记录 2');
+    } finally {
+      visibility.mockRestore();
+    }
+  });
+
   it('刷新后的旧请求不得覆盖新内容；锁定清除内容且不继续请求', async () => {
     const stale = deferred<{
       hasMore: boolean;

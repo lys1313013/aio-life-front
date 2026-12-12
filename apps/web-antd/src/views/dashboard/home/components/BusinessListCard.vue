@@ -83,14 +83,20 @@ let generation = 0;
 let mutation = 0;
 let active = true;
 let errorPage = 1;
+let firstPageLoadedAt = 0;
+const MAX_AGE = 60 * 60 * 1000;
+
+function invalidateRead() {
+  generation++;
+  loading.value = false;
+  loadingMore.value = false;
+}
 
 function invalidate(clear = false) {
-  generation++;
+  invalidateRead();
   mutation++;
   dragging.value = false;
   busyId.value = '';
-  loading.value = false;
-  loadingMore.value = false;
   if (clear) {
     items.value = [];
     initialized.value = false;
@@ -99,7 +105,13 @@ function invalidate(clear = false) {
 }
 
 async function load(reset = false) {
-  if (!active || props.locked || (loading.value && !reset)) return;
+  if (
+    !active ||
+    document.visibilityState === 'hidden' ||
+    props.locked ||
+    (loading.value && !reset)
+  )
+    return;
   if (!reset && initialized.value && !hasMore.value && !error.value) return;
   const version = ++generation;
   const targetPage = reset ? 1 : error.value ? errorPage : page.value + 1;
@@ -109,6 +121,7 @@ async function load(reset = false) {
   try {
     const result = await props.fetchPage(targetPage);
     if (version !== generation || !active || props.locked) return;
+    if (targetPage === 1) firstPageLoadedAt = Date.now();
     const merged = targetPage === 1 ? [] : items.value;
     items.value = [
       ...new Map(
@@ -297,8 +310,17 @@ watch(
   { flush: 'post' },
 );
 
+function resume() {
+  if (!active || document.visibilityState === 'hidden' || busyId.value) return;
+  if (error.value) void load();
+  else if (!initialized.value || Date.now() - firstPageLoadedAt >= MAX_AGE)
+    void load(true);
+}
+
 function visibilityChanged() {
-  if (document.visibilityState === 'visible') void load(true);
+  if (!active) return;
+  if (document.visibilityState === 'hidden') invalidateRead();
+  else resume();
 }
 onMounted(() => {
   void load(true);
@@ -307,7 +329,7 @@ onMounted(() => {
 onActivated(() => {
   if (!active) {
     active = true;
-    void load(true);
+    resume();
   }
 });
 onDeactivated(() => {

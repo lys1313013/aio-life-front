@@ -50,7 +50,7 @@ const props = withDefaults(defineProps<Props>(), {
 
 const emit = defineEmits<{
   (e: 'retry'): void;
-  (e: 'title-click', url: string): void;
+  (e: 'action', url: string): void;
 }>();
 
 const router = useRouter();
@@ -67,22 +67,11 @@ function navigate(url: string) {
   }
 }
 
-function handleIconClick(e: MouseEvent) {
-  if (props.iconClickUrl) {
-    e.stopPropagation();
-    navigate(props.iconClickUrl);
-  }
-}
-
-function handleTitleClick(e: MouseEvent) {
-  if (props.titleClickUrl) {
-    e.stopPropagation();
-    if (props.titleClickUrl.startsWith('action:')) {
-      emit('title-click', props.titleClickUrl);
-    } else {
-      navigate(props.titleClickUrl);
-    }
-  }
+function handleNavigation(event: MouseEvent, url: string) {
+  if (!url) return;
+  event.stopPropagation();
+  if (url.startsWith('action:')) emit('action', url);
+  else navigate(url);
 }
 </script>
 
@@ -99,38 +88,47 @@ function handleTitleClick(e: MouseEvent) {
 
     <div class="flex min-h-[80px] flex-col p-2.5 sm:min-h-[92px] sm:p-3">
       <RefreshableCardHeader
-        class="min-w-0 gap-2 sm:gap-3"
-        :label="error ? `${title}加载失败，重试` : `刷新${title}`"
+        class="analysis-card-header min-w-0 gap-2 sm:gap-3"
+        :label="`刷新${title}`"
+        :error="error"
         :loading="isUpdating"
         :refresh="() => emit('retry')"
       >
         <div class="flex min-w-0 items-center gap-1.5 sm:gap-2">
-          <span
+          <component
             v-if="icon"
+            :is="iconClickUrl ? 'button' : 'span'"
+            :type="iconClickUrl ? 'button' : undefined"
+            :aria-label="iconClickUrl ? `打开${title}图标入口` : undefined"
             :class="{
               'cursor-pointer hover:text-primary': !!iconClickUrl,
             }"
             class="analysis-card-icon inline-flex size-5 flex-shrink-0 items-center justify-center text-foreground transition-colors sm:size-6"
-            @click="handleIconClick"
+            @click="handleNavigation($event, iconClickUrl)"
           >
             <VbenIcon
               :icon="icon"
               :style="{ color: iconColor || undefined }"
               class="size-4 sm:size-5"
             />
-          </span>
-          <span
+          </component>
+          <component
+            :is="titleClickUrl ? 'button' : 'span'"
+            :type="titleClickUrl ? 'button' : undefined"
             :class="{
               'cursor-pointer transition-colors hover:text-primary':
                 !!titleClickUrl,
             }"
-            class="truncate text-xs font-medium sm:text-sm sm:font-semibold"
-            @click="handleTitleClick"
+            class="home-card-title truncate text-left text-xs font-medium sm:text-sm sm:font-semibold"
+            @click="handleNavigation($event, titleClickUrl)"
           >
             {{ title }}
-          </span>
+          </component>
         </div>
-        <div class="flex min-w-0 max-w-[55%] items-center gap-1">
+        <div
+          class="flex min-w-0 max-w-[55%] items-center gap-1"
+          :class="{ 'pr-8': error }"
+        >
           <span
             :style="{ color: valueColor }"
             class="analysis-card-value truncate text-xs font-bold leading-5 sm:text-base"
@@ -164,6 +162,10 @@ function handleTitleClick(e: MouseEvent) {
 </template>
 
 <style scoped>
+.analysis-card-header :deep(.card-header-error) {
+  right: 0;
+}
+
 /* 静默刷新态：整卡轻微降透明，给出"正在更新"的视觉反馈 */
 .analysis-card {
   position: relative;

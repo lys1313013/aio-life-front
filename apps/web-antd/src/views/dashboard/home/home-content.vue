@@ -33,7 +33,6 @@ import { getUserBindListApi } from '#/api/core/user-bind';
 import BusinessIcon from '#/components/BusinessIcon.vue';
 import FinanceCalendarCard from '#/components/finance-calendar/FinanceCalendarCard.vue';
 import RefreshableCardHeader from '#/components/RefreshableCardHeader.vue';
-import { useActiveRequest } from '#/composables/useActiveRequest';
 import {
   ACTION_OPEN_EXERCISE_MODAL,
   ACTION_OPEN_TIME_TRACKER_MODAL,
@@ -60,6 +59,7 @@ import SummaryHomeCard from './components/SummaryHomeCard.vue';
 import WatchedTaskEditModal from './components/WatchedTaskEditModal.vue';
 import WereadRecentCard from './components/WereadRecentCard.vue';
 import WereadStatsCard from './components/WereadStatsCard.vue';
+import { useHomeRequest } from './utils/useHomeRequest';
 
 interface OverviewItem {
   cardKey: string;
@@ -163,7 +163,8 @@ const homeUser = useUserStore();
 const overviewItems = ref<OverviewItem[]>([]);
 
 const watchedTasks = ref<WatchedTaskDetail[]>([]);
-const watchedRequest = useActiveRequest({
+const watchedRequest = useHomeRequest({
+  intervalSeconds: 1800,
   fetch: getWatchedTaskDetails,
   enabled: () =>
     homeCards.enabled('section.watched') && !lockedCardMenu('section.watched'),
@@ -177,14 +178,27 @@ const {
   loaded: watchedLoaded,
   failed: watchedError,
 } = watchedRequest;
-const pinnedThoughts = ref<any[]>([]);
-const thoughtsRequest = useActiveRequest({
+interface PinnedThought {
+  id: string;
+  content?: string;
+  createTime?: string;
+  hiddenContent: boolean;
+}
+const pinnedThoughts = ref<
+  Pick<PinnedThought, 'content' | 'createTime' | 'id'>[]
+>([]);
+const thoughtsRequest = useHomeRequest({
+  intervalSeconds: 3600,
   fetch: getPinnedThoughts,
   enabled: () =>
     homeCards.enabled('section.thoughts') &&
     !lockedCardMenu('section.thoughts'),
   apply: (data) => {
-    pinnedThoughts.value = data || [];
+    pinnedThoughts.value = (data || []).map((item: PinnedThought) => ({
+      id: item.id,
+      createTime: item.createTime,
+      content: item.hiddenContent ? '内容已隐藏' : item.content,
+    }));
   },
   initialLoading: true,
 });
@@ -290,12 +304,10 @@ function restoreGithubCache() {
   }
 }
 
-// 并行校验 GitHub 绑定状态：刷新用户名并回写缓存，不阻塞首页渲染
-async function verifyGithub() {
-  try {
-    const revision = accountBindingNavigationRevision.value;
-    const binds = await getUserBindListApi();
-    if (!active || revision !== accountBindingNavigationRevision.value) return;
+const githubBindingRequest = useHomeRequest({
+  enabled: () => homeCards.enabled('section.github'),
+  fetch: getUserBindListApi,
+  apply: (binds) => {
     const githubBind = binds.find(
       (item) => item.platform === 'github' && item.platformUsername,
     );
@@ -309,10 +321,9 @@ async function verifyGithub() {
     } else {
       clearGithubBindCache();
     }
-  } catch (error) {
-    console.error('查询 GitHub 绑定失败:', error);
-  }
-}
+  },
+  onError: (error) => console.error('查询 GitHub 绑定失败:', error),
+});
 const editTaskModalVisible = ref(false);
 const editingWatchedTask = ref<null | WatchedTaskDetail>(null);
 
@@ -321,19 +332,8 @@ function openEditTaskModal(task: WatchedTaskDetail) {
   editTaskModalVisible.value = true;
 }
 
-// 定时器管理
-const refreshTimers = new Map<string, ReturnType<typeof setInterval>>();
-
-// 各区块自动刷新间隔（秒）
-const SECTION_REFRESH = {
-  timeTracker: 300, // 时迹：5分钟
-  thoughts: 3600, // 闪念：60分钟
-  exercise: 600, // 运动：10分钟
-  github: 3600, // GitHub：60分钟
-  watchedTasks: 1800, // 待办：30分钟
-};
-
-const sectionTimers = new Map<string, ReturnType<typeof setInterval>>();
+const refreshTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const cardLastSettled = new Map<string, number>();
 
 function loadWatchedTasks() {
   if (!homeCards.enabled('section.watched')) return Promise.resolve();
@@ -354,8 +354,8 @@ function openNewThought() {
   thinkModalVisible.value = true;
 }
 
-function openThinkModal(thought: any) {
-  editingThoughtId.value = thought.id;
+function openThinkModal(id: string) {
+  editingThoughtId.value = id;
   thinkModalVisible.value = true;
 }
 
@@ -367,18 +367,17 @@ function onThoughtDeleted() {
   void thoughtsRequest.load(true);
 }
 
-const taskBusy = ref('');
+const taskBusy = ref(new Set<string>());
 async function handleCompleteTask(detail: WatchedTaskDetail) {
-  if (taskBusy.value) return;
-  taskBusy.value = detail.id;
-  const generation = dataGeneration;
+  if (taskBusy.value.has(detail.id)) return;
+  taskBusy.value.add(detail.id);
   const isCompleted = detail.isCompleted === 1 ? 0 : 1;
   try {
     await updateTaskDetail({
       id: detail.id,
       isCompleted,
     });
-    if (!active || generation !== dataGeneration) return;
+    if (lockedCardMenu('section.watched')) return;
     // 保留条目到下一次刷新，并阻止写入前的查询覆盖本地完成状态。
     watchedRequest.invalidate();
     watchedTasks.value = watchedTasks.value.map((task) =>
@@ -387,7 +386,7 @@ async function handleCompleteTask(detail: WatchedTaskDetail) {
   } catch (error) {
     console.error('标记完成失败:', error);
   } finally {
-    taskBusy.value = '';
+    taskBusy.value.delete(detail.id);
   }
 }
 
@@ -428,126 +427,65 @@ function formatThoughtTime(dateStr?: string): string {
 
 function clearCardTimer(type?: string) {
   if (type && refreshTimers.has(type)) {
-    clearInterval(refreshTimers.get(type));
+    clearTimeout(refreshTimers.get(type));
     refreshTimers.delete(type);
   }
 }
 
 function setupCardRefresh(item: OverviewItem) {
-  if (!active) return;
   const { type, refreshInterval } = item;
   if (!type) return;
 
-  // 清除旧定时器
   clearCardTimer(type);
-
-  // 如果页面不可见，或者没有设置刷新间隔，则不设置定时器
   if (
+    !active ||
     document.visibilityState === 'hidden' ||
-    refreshInterval === undefined ||
-    refreshInterval === null ||
+    !Number.isFinite(refreshInterval) ||
+    !refreshInterval ||
     refreshInterval <= 0
-  ) {
+  )
     return;
-  }
 
-  // 设置新定时器
-  const timer = setInterval(() => {
-    refreshCard(item);
-  }, refreshInterval * 1000);
-
-  refreshTimers.set(type, timer);
-}
-
-function clearSectionTimer(key: string) {
-  if (sectionTimers.has(key)) {
-    clearInterval(sectionTimers.get(key));
-    sectionTimers.delete(key);
-  }
-}
-
-function setupSectionTimer(
-  key: string,
-  intervalSeconds: number,
-  refreshFn: () => void,
-) {
-  clearSectionTimer(key);
-  const preferenceKey =
-    (
-      { timeTracker: 'time', watchedTasks: 'watched' } as Record<string, string>
-    )[key] || key;
-  if (!homeCards.enabled(`section.${preferenceKey}`)) return;
-  if (document.visibilityState === 'hidden') return;
-  sectionTimers.set(key, setInterval(refreshFn, intervalSeconds * 1000));
-}
-
-function startAllSectionTimers() {
-  if (!active) return;
-  setupSectionTimer(
-    'timeTracker',
-    SECTION_REFRESH.timeTracker,
-    refreshTimeTracker,
-  );
-  setupSectionTimer('thoughts', SECTION_REFRESH.thoughts, loadPinnedThoughts);
-  setupSectionTimer('exercise', SECTION_REFRESH.exercise, () =>
-    exerciseSummaryCardRef.value?.reload?.(),
-  );
-  if (githubBound.value) {
-    setupSectionTimer('github', SECTION_REFRESH.github, () =>
-      githubRecentCommitsRef.value?.load?.(),
-    );
-  }
-  setupSectionTimer(
-    'watchedTasks',
-    SECTION_REFRESH.watchedTasks,
-    loadWatchedTasks,
+  const interval = refreshInterval * 1000;
+  const elapsed = Date.now() - (cardLastSettled.get(type) ?? Date.now());
+  refreshTimers.set(
+    type,
+    setTimeout(() => refreshCard(item), Math.max(0, interval - elapsed)),
   );
 }
 
-function clearAllSectionTimers() {
-  sectionTimers.forEach((timer) => clearInterval(timer));
-  sectionTimers.clear();
-}
-
-function handleVisibilityChange() {
-  if (document.visibilityState === 'visible') {
-    if (overviewError.value) void overviewRequest.load();
-    // 首次失败时尚未拿到刷新间隔，回到前台也需要允许重试。
-    overviewItems.value.forEach((item) => {
-      if (item.error || (item.refreshInterval && item.refreshInterval > 0)) {
-        refreshCard(item);
-      }
-    });
-    // 刷新各区块并重建定时器
-    refreshTimeTracker();
-    loadPinnedThoughts();
-    exerciseSummaryCardRef.value?.reload?.();
-    if (githubBound.value) {
-      githubRecentCommitsRef.value?.load?.();
-    }
-    loadWatchedTasks();
-    startAllSectionTimers();
-  } else {
-    // 切换到后台时，清除所有定时器
-    refreshTimers.forEach((timer) => clearInterval(timer));
-    refreshTimers.clear();
-    clearAllSectionTimers();
-  }
-}
-
-function stopTimers() {
-  active = false;
+function pauseOverview() {
   dataGeneration++;
+  refreshTimers.forEach((timer) => clearTimeout(timer));
+  refreshTimers.clear();
   overviewItems.value.forEach((item) => {
     item.loading = false;
     item.refreshing = false;
   });
+}
+
+function handleVisibilityChange() {
+  if (!active) return;
+  if (document.visibilityState === 'hidden') {
+    pauseOverview();
+    return;
+  }
+  updateNow();
+  overviewItems.value.forEach((item) => {
+    if (item.type && (item.error || !cardLastSettled.has(item.type))) {
+      void refreshCard(item);
+    } else {
+      setupCardRefresh(item);
+    }
+  });
+  syncBindingCards();
+}
+
+function stopTimers() {
+  active = false;
+  pauseOverview();
   document.removeEventListener('visibilitychange', handleVisibilityChange);
-  if (timeTrackerNowTimer.value) clearInterval(timeTrackerNowTimer.value);
-  // 清理所有定时器
-  refreshTimers.forEach((timer) => clearInterval(timer));
-  refreshTimers.clear();
-  clearAllSectionTimers();
+  clearInterval(timeTrackerNowTimer.value);
 }
 onUnmounted(stopTimers);
 onDeactivated(stopTimers);
@@ -557,28 +495,21 @@ onActivated(() => {
   document.addEventListener('visibilitychange', handleVisibilityChange);
   startNowTimer();
   handleVisibilityChange();
-  syncBindingCards();
 });
 
-// 每分钟更新 nowMinutes，驱动"距离上次记录已过去多久"的实时计算
-let timeDay = new Date().toDateString();
-function startNowTimer() {
+function updateNow() {
+  if (!active || document.visibilityState === 'hidden') return;
   const now = new Date();
   timeTrackerToday.value = dayjs(now).format('YYYY-MM-DD');
   nowMinutes.value = now.getHours() * 60 + now.getMinutes();
-  timeTrackerNowTimer.value = setInterval(() => {
-    const now = new Date();
-    timeTrackerToday.value = dayjs(now).format('YYYY-MM-DD');
-    nowMinutes.value = now.getHours() * 60 + now.getMinutes();
-    if (now.toDateString() !== timeDay) {
-      timeDay = now.toDateString();
-      void timeTrackerCardRef.value?.loadData(true);
-    }
-  }, 60_000);
+}
+function startNowTimer() {
+  updateNow();
+  timeTrackerNowTimer.value = setInterval(updateNow, 60_000);
 }
 onMounted(startNowTimer);
 
-const overviewRequest = useActiveRequest({
+const overviewRequest = useHomeRequest({
   initialLoading: true,
   fetch: getDashboardTasks,
   apply: (tasks) => {
@@ -631,12 +562,13 @@ let bindingCardsRevision = accountBindingNavigationRevision.value;
 function syncBindingCards() {
   if (
     !active ||
+    document.visibilityState === 'hidden' ||
     bindingCardsRevision === accountBindingNavigationRevision.value
   )
     return;
   bindingCardsRevision = accountBindingNavigationRevision.value;
-  if (homeCards.enabled('section.github')) void verifyGithub();
-  void overviewRequest.load(true).then(startAllSectionTimers);
+  void githubBindingRequest.load(true);
+  void overviewRequest.load(true);
 }
 watch(accountBindingNavigationRevision, syncBindingCards);
 
@@ -645,15 +577,20 @@ onMounted(() => {
   if (homeCards.enabled('section.links')) void quickNavStore.load();
   if (homeCards.enabled('section.github')) {
     restoreGithubCache();
-    void verifyGithub();
+    void githubBindingRequest.load();
   }
   void loadWatchedTasks();
   void loadPinnedThoughts();
-  void overviewRequest.load().then(startAllSectionTimers);
+  void overviewRequest.load();
 });
 
 async function refreshCard(item: OverviewItem, force = false) {
-  if (!active || (!force && (item.loading || item.refreshing)) || !item.type) {
+  if (
+    !active ||
+    document.visibilityState === 'hidden' ||
+    (!force && (item.loading || item.refreshing)) ||
+    !item.type
+  ) {
     return;
   }
 
@@ -671,6 +608,7 @@ async function loadCard(item: OverviewItem) {
   const current = () =>
     active &&
     generation === dataGeneration &&
+    document.visibilityState !== 'hidden' &&
     !lockedCardMenu(item.cardKey) &&
     cardVersions.get(type) === version &&
     overviewItems.value.includes(item);
@@ -690,6 +628,7 @@ async function loadCard(item: OverviewItem) {
     if (current()) {
       item.loading = false;
       item.refreshing = false;
+      cardLastSettled.set(type, Date.now());
       setupCardRefresh(item);
     }
   }
@@ -699,7 +638,7 @@ function handleCardClick(item: OverviewItem) {
   refreshCard(item);
 }
 
-function handleTitleClick(url: string) {
+function handleCardAction(url: string) {
   if (url === ACTION_OPEN_TIME_TRACKER_MODAL) {
     timeTrackerModalRef.value?.open();
   } else if (url === ACTION_OPEN_EXERCISE_MODAL) {
@@ -834,7 +773,7 @@ watch(
           class="min-w-0 cursor-pointer"
           @click="handleCardClick(item)"
           @retry="refreshCard(item)"
-          @title-click="handleTitleClick"
+          @action="handleCardAction"
         />
       </template>
     </HomeCardSortGrid>
@@ -874,15 +813,17 @@ watch(
             :loading="timeTrackerCardRef?.loading"
             :refresh="refreshTimeTracker"
           >
-            <span
-              class="select-none text-base font-semibold transition-colors hover:text-primary"
+            <button
+              type="button"
+              class="home-card-title select-none text-base font-semibold transition-colors hover:text-primary"
               title="进入时迹"
               @click.stop="navTo({ url: '/time/time-tracker' })"
-              ><BusinessIcon
+            >
+              <BusinessIcon
                 card-key="section.time"
                 class="mr-2 inline-block size-4 align-middle"
-              />时迹</span
-            >
+              />时迹
+            </button>
             <button
               type="button"
               class="relative flex min-w-11 items-center justify-center gap-1 rounded-full bg-secondary/60 px-2 py-1 transition-colors before:absolute before:inset-x-0 before:top-1/2 before:h-11 before:-translate-y-1/2 hover:bg-secondary disabled:opacity-50"
@@ -938,15 +879,17 @@ watch(
             :loading="watchedLoading"
           >
             <div class="flex items-center gap-2">
-              <span
-                class="cursor-pointer select-none text-base font-semibold transition-colors hover:text-primary"
+              <button
+                type="button"
+                class="home-card-title cursor-pointer select-none text-base font-semibold transition-colors hover:text-primary"
                 title="进入待办"
                 @click="navTo({ url: '/task/todo' })"
-                ><BusinessIcon
+              >
+                <BusinessIcon
                   card-key="section.watched"
                   class="mr-2 inline-block size-4 align-middle"
-                />待办</span
-              >
+                />待办
+              </button>
             </div>
           </RefreshableCardHeader>
 
@@ -989,12 +932,12 @@ watch(
                     task.isCompleted === 1,
                 }"
                 :aria-label="task.isCompleted === 1 ? '标记未完成' : '完成待办'"
-                :aria-busy="taskBusy === task.id"
-                :disabled="!!taskBusy"
+                :aria-busy="taskBusy.has(task.id)"
+                :disabled="taskBusy.has(task.id)"
                 @click="handleCompleteTask(task)"
               >
                 <VbenIcon
-                  v-if="taskBusy === task.id"
+                  v-if="taskBusy.has(task.id)"
                   icon="mdi:loading"
                   class="size-3 animate-spin"
                 />
@@ -1078,21 +1021,25 @@ watch(
             :refresh="loadPinnedThoughts"
             :loading="thoughtsLoading"
           >
-            <span
-              class="select-none text-base font-semibold transition-colors hover:text-primary"
+            <button
+              type="button"
+              class="home-card-title select-none text-base font-semibold transition-colors hover:text-primary"
               title="进入闪念"
               @click.stop="navTo({ url: '/record/think' })"
-              ><BusinessIcon
+            >
+              <BusinessIcon
                 card-key="section.thoughts"
                 class="mr-2 inline-block size-4 align-middle"
-              />闪念</span
-            >
-            <span
-              class="flex h-6 w-6 items-center justify-center rounded-full text-lg leading-none text-muted-foreground transition-colors hover:bg-accent hover:text-primary"
-              title="记录闪念"
+              />闪念
+            </button>
+            <button
+              type="button"
+              class="flex size-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-primary"
+              aria-label="记录闪念"
               @click.stop="openNewThought"
-              >+</span
             >
+              <VbenIcon icon="mdi:plus" class="size-5" />
+            </button>
           </RefreshableCardHeader>
 
           <div
@@ -1132,29 +1079,25 @@ watch(
             }"
             class="flex-1 space-y-1 overflow-y-auto p-2.5 pt-1.5 sm:p-3 sm:pt-1.5"
           >
-            <div
+            <button
+              type="button"
               v-for="(thought, index) in pinnedThoughts"
               :key="thought.id"
-              class="group relative flex cursor-pointer items-start gap-2 rounded-xl p-2 transition-all hover:bg-accent hover:text-accent-foreground"
+              class="group relative flex w-full cursor-pointer items-start gap-2 rounded-xl p-2 text-left transition-all hover:bg-accent hover:text-accent-foreground"
               :style="{ animationDelay: `${index * 50}ms` }"
-              @click="openThinkModal(thought)"
+              @click="openThinkModal(thought.id)"
             >
-              <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-                <div class="flex items-start justify-between gap-2">
-                  <span
-                    class="line-clamp-3 flex-1 whitespace-pre-wrap text-xs font-medium leading-snug text-foreground"
-                    :class="{ 'select-none blur-sm': thought.hiddenContent }"
-                  >
-                    {{ thought.content }}
-                  </span>
-                  <span
-                    class="mt-0.5 flex-shrink-0 whitespace-nowrap text-[10px] text-muted-foreground"
-                  >
-                    {{ formatThoughtTime(thought.createTime) }}
-                  </span>
-                </div>
-              </div>
-            </div>
+              <span
+                class="line-clamp-3 min-w-0 flex-1 whitespace-pre-wrap break-words text-xs font-medium leading-snug text-foreground"
+              >
+                {{ thought.content }}
+              </span>
+              <span
+                class="mt-0.5 flex-shrink-0 whitespace-nowrap text-[10px] text-muted-foreground"
+              >
+                {{ formatThoughtTime(thought.createTime) }}
+              </span>
+            </button>
           </div>
         </div>
 
@@ -1228,13 +1171,14 @@ watch(
               <span class="inline-flex text-foreground">
                 <BusinessIcon card-key="section.exercise" class="size-4" />
               </span>
-              <span
-                class="cursor-pointer select-none text-base font-semibold transition-colors hover:text-primary"
+              <button
+                type="button"
+                class="home-card-title cursor-pointer select-none text-base font-semibold transition-colors hover:text-primary"
                 title="进入运动记录"
                 @click="navTo({ url: '/record/exercise' })"
               >
                 运动
-              </span>
+              </button>
             </div>
 
             <button

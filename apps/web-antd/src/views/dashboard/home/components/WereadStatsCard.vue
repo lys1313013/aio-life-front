@@ -103,7 +103,7 @@ function persistGranularity(value: WereadStatsGranularity) {
 }
 
 const request = useActiveRequest<WereadStatsSection>({
-  enabled: () => active && available.value && !locked.value,
+  enabled: canRefresh,
   fetch: () => getWereadStats(granularity.value),
   reloadOnActivate: () => false,
   apply: (result) => {
@@ -336,7 +336,14 @@ function scheduleRefresh() {
   );
 }
 function resume() {
-  if (canRefresh() && (stale() || failed.value)) void request.load();
+  if (
+    canRefresh() &&
+    (!loaded.value ||
+      failed.value ||
+      !lastSuccess.value ||
+      Date.now() - lastSuccess.value >= RETURN_STALE_MS)
+  )
+    void request.load();
   scheduleRefresh();
 }
 function visibilityChanged() {
@@ -397,17 +404,6 @@ onMounted(() => {
 });
 onActivated(() => {
   active = true;
-  if (
-    available.value &&
-    !locked.value &&
-    (!loaded.value ||
-      failed.value ||
-      data.value?.connected === false ||
-      !lastSuccess.value ||
-      Date.now() - lastSuccess.value >= RETURN_STALE_MS)
-  ) {
-    void request.load();
-  }
   resume();
 });
 onDeactivated(() => {

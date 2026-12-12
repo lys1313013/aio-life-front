@@ -9,6 +9,7 @@ import Home from './home-content.vue';
 
 const mocks = vi.hoisted(() => ({
   detail: vi.fn(),
+  push: vi.fn(),
   exerciseReload: vi.fn(),
   thoughts: vi.fn(),
   watched: vi.fn(),
@@ -30,13 +31,15 @@ vi.mock('#/store/home-cards', () => ({
     enabled: () => true,
     order: () => 0,
     items: [],
+    resetting: false,
+    working: new Set<string>(),
     sections: mocks.sections,
   }),
 }));
 vi.mock('#/store/quick-nav', () => ({
   useQuickNavStore: () => ({ load: vi.fn() }),
 }));
-vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock('vue-router', () => ({ useRouter: () => ({ push: mocks.push }) }));
 vi.mock('#/store/menu-visuals', () => ({
   useMenuVisualsStore: () => ({
     cardMenu: vi.fn(),
@@ -162,6 +165,7 @@ describe('首页卡片失败恢复', () => {
     );
     await retryButton(wrapper).trigger('click');
     expect(card.props('refreshing')).toBe(true);
+    expect(retryButton(wrapper).classes()).toContain('card-header-error');
     expect(retryButton(wrapper).attributes('disabled')).toBeDefined();
     await card.trigger('click');
     expect(mocks.detail).toHaveBeenCalledTimes(2);
@@ -236,6 +240,102 @@ describe('首页卡片失败恢复', () => {
       error: false,
       value: '30 分钟',
     });
+  });
+
+  it('短暂隐藏后保留刚加载的闪念，并在摘要中省略隐藏正文', async () => {
+    mocks.sections.push({ cardKey: 'section.thoughts' });
+    const hiddenText = '模拟的隐藏正文';
+    mocks.thoughts.mockResolvedValueOnce([
+      { id: '1', content: hiddenText, hiddenContent: true },
+    ]);
+    const wrapper = mount(Home);
+    await flushPromises();
+    expect(wrapper.text()).toContain('内容已隐藏');
+    expect(wrapper.html()).not.toContain(hiddenText);
+    const visibility = vi.mocked(
+      Object.getOwnPropertyDescriptor(document, 'visibilityState')!.get!,
+    );
+    visibility.mockReturnValue('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    visibility.mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await flushPromises();
+    expect(mocks.thoughts).toHaveBeenCalledTimes(1);
+    expect(mocks.detail).toHaveBeenCalledTimes(1);
+  });
+
+  it('概览隐藏前的迟到响应不能覆盖上次展示的数据', async () => {
+    const wrapper = mount(Home);
+    await flushPromises();
+    const card = wrapper.getComponent(AnalysisCard);
+    let release!: (value: typeof detail) => void;
+    mocks.detail.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+    );
+    await card.trigger('click');
+    const visibility = vi.mocked(
+      Object.getOwnPropertyDescriptor(document, 'visibilityState')!.get!,
+    );
+    visibility.mockReturnValue('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    release({ ...detail, value: '过期详情' });
+    await flushPromises();
+    visibility.mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await flushPromises();
+
+    expect(card.props('refreshing')).toBe(false);
+    expect(card.props('value')).toBe(detail.value);
+    expect(mocks.detail).toHaveBeenCalledTimes(2);
+  });
+
+  it('已配置跳转的首页标题和快捷新增提供独立按钮且不刷新', async () => {
+    for (const cardKey of [
+      'section.time',
+      'section.watched',
+      'section.thoughts',
+      'section.exercise',
+    ])
+      mocks.sections.push({ cardKey });
+    mocks.watched.mockResolvedValue([
+      {
+        id: '1',
+        taskId: '2',
+        content: '模拟待办',
+        isCompleted: 0,
+      },
+    ]);
+    mocks.detail.mockResolvedValue({
+      ...detail,
+      iconClickUrl: '/record/exercise',
+      titleClickUrl: 'action:open-exercise-modal',
+    });
+    const wrapper = mount(Home);
+    await flushPromises();
+
+    for (const title of ['进入时迹', '进入待办', '进入闪念', '进入运动记录'])
+      await wrapper.get(`button[title="${title}"]`).trigger('click');
+    const overview = wrapper.getComponent(AnalysisCard);
+    await overview
+      .get('button[aria-label="打开运动图标入口"]')
+      .trigger('click');
+    await overview.get('button.home-card-title').trigger('click');
+    await wrapper.get('button[aria-label="记录闪念"]').trigger('click');
+
+    expect(mocks.push.mock.calls.flat()).toEqual([
+      '/time/time-tracker',
+      '/task/todo',
+      '/record/think',
+      '/record/exercise',
+      '/record/exercise',
+      '/record/exercise',
+    ]);
+    expect(mocks.detail).toHaveBeenCalledTimes(1);
+    expect(mocks.thoughts).toHaveBeenCalledTimes(1);
+    expect(mocks.watched).toHaveBeenCalledTimes(1);
   });
 
   it('空响应结束加载并允许重试', async () => {

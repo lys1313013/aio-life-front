@@ -17,11 +17,11 @@ import dayjs from 'dayjs';
 
 import { queryByDateRange } from '#/api/core/time-tracker';
 import { listCategories } from '#/api/core/time-tracker-category';
-import { useActiveRequest } from '#/composables/useActiveRequest';
 import TimeTrackerModal from '#/views/time/time-tracker/components/TimeTrackerModal.vue';
 
 import TimeCardDay from './components/TimeCardDay.vue';
 import { createTimeCardSwipe } from './utils/time-card-swipe';
+import { useHomeRequest } from './utils/useHomeRequest';
 
 const props = defineProps<{ sorting?: boolean; today: string }>();
 const emit = defineEmits<{
@@ -35,6 +35,7 @@ const timeTrackerModalRef = ref<InstanceType<typeof TimeTrackerModal>>();
 const displayedDate = ref('');
 // 空值跟随今天，历史日期在刷新和返回首页时保留。
 let selectedDate = '';
+let requestedDate = '';
 const snapshots = shallowRef<Record<string, TimeSlot[]>>({});
 const categories = shallowRef<TimeTrackerCategoryEntity[]>([]);
 const animateChartDate = ref('');
@@ -73,11 +74,19 @@ function display(date: string) {
   );
 }
 
-const request = useActiveRequest({
+function targetDate() {
+  return selectedDate || dayjs().format('YYYY-MM-DD');
+}
+
+const request = useHomeRequest({
+  intervalSeconds: 300,
   initialLoading: true,
+  onStart: () => {
+    requestedDate = targetDate();
+  },
   fetch: async () => {
     const today = dayjs().format('YYYY-MM-DD');
-    const date = selectedDate || today;
+    const date = requestedDate;
     const startDate = shiftDate(date, -1);
     const endDate = date === today ? date : shiftDate(date, 1);
     const [nextCategories, records] = await Promise.all([
@@ -92,7 +101,7 @@ const request = useActiveRequest({
     return { date, days, nextCategories };
   },
   apply: ({ date, days, nextCategories }) => {
-    if (date !== (selectedDate || dayjs().format('YYYY-MM-DD'))) {
+    if (date !== targetDate()) {
       void Promise.resolve().then(() => loadData(true));
       return;
     }
@@ -110,6 +119,18 @@ const request = useActiveRequest({
 });
 const { failed, loaded, loading } = request;
 const loadData = (force = false) => request.load(force);
+watch(
+  () => props.today,
+  (today) => {
+    if (
+      selectedDate ||
+      displayedDate.value === today ||
+      (loading.value && requestedDate === today)
+    )
+      return;
+    void loadData(true);
+  },
+);
 const busy = computed(() => snapStep.value !== 0 || snapDuration.value > 0);
 const moving = computed(() => dragOffset.value !== 0 || busy.value);
 

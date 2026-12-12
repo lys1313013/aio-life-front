@@ -111,6 +111,52 @@ it('触底合并分页请求，去重并在末页停止', async () => {
   await list.trigger('scroll');
   expect(mocks.recent).toHaveBeenCalledTimes(2);
 });
+it('短暂后台保留后续页并忽略后台前的迟到分页', async () => {
+  const first = await mocks.recent();
+  const listPage = { ...first, nextCursor: 'page-2' };
+  mocks.recent.mockClear();
+  mocks.recent.mockResolvedValueOnce(listPage).mockResolvedValueOnce({
+    ...first,
+    books: [{ ...first.books[0], bookId: 'page-2', title: '第二页' }],
+    nextCursor: 'page-3',
+  });
+  const visibility = vi.spyOn(document, 'visibilityState', 'get');
+  try {
+    visibility.mockReturnValue('visible');
+    const wrapper = mount(WereadRecentCard);
+    await flushPromises();
+    const list = wrapper.get('[aria-label="最近阅读列表"]');
+    await list.trigger('scroll');
+    await flushPromises();
+    expect(wrapper.text()).toContain('第二页');
+
+    let release!: (value: unknown) => void;
+    mocks.recent.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+    );
+    await list.trigger('scroll');
+    visibility.mockReturnValue('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    release({
+      ...first,
+      books: [{ ...first.books[0], bookId: 'stale', title: '过期第三页' }],
+    });
+    await flushPromises();
+
+    visibility.mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await flushPromises();
+    expect(mocks.recent.mock.calls).toEqual([[], ['page-2'], ['page-3']]);
+    expect(wrapper.text()).toContain('第二页');
+    expect(wrapper.text()).not.toContain('过期第三页');
+  } finally {
+    visibility.mockRestore();
+  }
+});
+
 it('按卡片宽度切换单排与两排，并在横向滚动接近末端时分页', async () => {
   const first = await mocks.recent();
   mocks.recent.mockClear();

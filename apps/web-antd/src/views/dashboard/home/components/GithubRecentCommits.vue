@@ -7,7 +7,8 @@ import { Skeleton } from 'ant-design-vue';
 import dayjs from 'dayjs';
 
 import { getRecentCommitsApi } from '#/api/core/github';
-import { useActiveRequest } from '#/composables/useActiveRequest';
+
+import { useHomeRequest } from '../utils/useHomeRequest';
 
 const PAGE_SIZE = 10;
 
@@ -93,8 +94,14 @@ function setupObserver() {
   observer.observe(sentinel.value);
 }
 
-const request = useActiveRequest({
+const request = useHomeRequest({
+  intervalSeconds: 3600,
   initialLoading: true,
+  onSuspend: () => {
+    observer?.disconnect();
+    loadingMore.value = false;
+  },
+  onResume: () => setupObserver(),
   onStart: () => {
     observer?.disconnect();
     loadingMore.value = false;

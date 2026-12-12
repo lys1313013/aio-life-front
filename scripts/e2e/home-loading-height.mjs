@@ -36,7 +36,7 @@ const defaults = () =>
     icon,
     sortOrder,
     group: cardKey.split('.')[0],
-    enabled: true,
+    isEnabled: 1,
   }));
 const browser = await chromium.launch({
   channel: process.env.CI ? undefined : 'chrome',
@@ -142,7 +142,7 @@ try {
       ],
       hasMore: false,
     },
-    '/timeRecord/query': [],
+    '/timeRecord/queryByDateRange': [],
     '/timeTrackerCategory/all': [],
   };
   const businessMenus = [
@@ -477,7 +477,11 @@ try {
     const enabledTypes = ['github', 'exercise'].slice(0, count);
     cards = defaults().map((item) => ({
       ...item,
-      enabled: enabledTypes.some((type) => item.cardKey === `overview.${type}`),
+      isEnabled: enabledTypes.some(
+        (type) => item.cardKey === `overview.${type}`,
+      )
+        ? 1
+        : 0,
     }));
     fixtures['/dashboard/tasks'] = fixtures['/dashboard/tasks'].slice(0, count);
     if (count === 2)
@@ -523,7 +527,7 @@ try {
       for (const path of [
         '/thought/dashboard',
         '/taskDetails/watched',
-        '/timeRecord/query',
+        '/timeRecord/queryByDateRange',
         '/github/recent-commits',
       ])
         failedSections.add(path);
@@ -565,7 +569,7 @@ try {
       for (const path of [
         '/thought/dashboard',
         '/taskDetails/watched',
-        '/timeRecord/query',
+        '/timeRecord/queryByDateRange',
         '/github/recent-commits',
       ])
         failedSections.add(path);

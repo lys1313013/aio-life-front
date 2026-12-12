@@ -190,3 +190,43 @@ it('翻日失败保留已显示日期和记录，重试加载原目标日期', a
   );
   expect(wrapper.vm.failed).toBe(false);
 });
+
+it('午夜从后台返回只查询一次新当天，丢弃上一天迟到的刷新', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+  vi.setSystemTime(new Date('2026-03-01T23:50:00'));
+  const visibility = vi.spyOn(document, 'visibilityState', 'get');
+  try {
+    visibility.mockReturnValue('visible');
+    const wrapper = mountCard();
+    await flushPromises();
+    let release!: (records: unknown[]) => void;
+    mocks.records.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+    );
+    void wrapper.vm.loadData();
+    await flushPromises();
+
+    visibility.mockReturnValue('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    vi.setSystemTime(new Date('2026-03-02T00:01:00'));
+    release([]);
+    await flushPromises();
+    expect(wrapper.vm.date).toBe('2026-03-01');
+    expect(mocks.records).toHaveBeenCalledTimes(2);
+
+    visibility.mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await wrapper.setProps({ today: '2026-03-02' });
+    await flushPromises();
+    expect(mocks.records).toHaveBeenCalledTimes(3);
+    expect(mocks.records).toHaveBeenLastCalledWith({
+      condition: { startDate: '2026-03-01', endDate: '2026-03-02' },
+    });
+    expect(wrapper.vm.date).toBe('2026-03-02');
+  } finally {
+    visibility.mockRestore();
+  }
+});
