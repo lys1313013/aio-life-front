@@ -261,6 +261,7 @@ describe('任务明细编辑', () => {
     await title.setValue('第二次修改');
     await title.trigger('blur');
     expect(api.updateTask).toHaveBeenCalledTimes(1);
+    expect(api.updateTask.mock.calls[0]?.[0]).not.toHaveProperty('columnId');
     first.resolve(true);
     await flushPromises();
     expect(

@@ -161,26 +161,81 @@ const submitNewColumn = async () => {
 };
 
 // --- 拖拽排序 ---
-const onDragEnd = async (event: any) => {
-  const toColumnId = event.to.dataset.columnId;
-  const toColumn = columns.value.find((col) => col.id === toColumnId);
-  if (!toColumn) return;
+const sortingTaskColumns = ref(new Set<string>());
+const canDropTask = (event: { to: HTMLElement }) =>
+  !sortingTaskColumns.value.has(event.to.dataset.columnId ?? '');
 
+const onDragEnd = async (event: {
+  from: HTMLElement;
+  item: HTMLElement;
+  oldDraggableIndex?: number;
+  oldIndex?: number;
+  to: HTMLElement;
+}) => {
+  const oldIndex = event.oldDraggableIndex ?? event.oldIndex;
+  const taskId = event.item.dataset.taskId;
+  const fromColumnId = event.from.dataset.columnId;
+  const toColumnId = event.to.dataset.columnId;
+  if (!taskId || !fromColumnId || !toColumnId || oldIndex === undefined) return;
+
+  const fromColumn = columns.value.find((col) => col.id === fromColumnId);
+  const toColumn = columns.value.find((col) => col.id === toColumnId);
+  // Sortable 的 DOM 索引会计入列底新增入口，任务始终按 ID 查找。
+  const movedTask = toColumn?.tasks.find((task) => task.id === taskId);
+  if (!fromColumn || !toColumn || !movedTask) return;
+  if (fromColumn === toColumn && toColumn.tasks.indexOf(movedTask) === oldIndex)
+    return;
+
+  sortingTaskColumns.value.add(fromColumnId);
+  sortingTaskColumns.value.add(toColumnId);
+  movedTask.columnId = toColumnId;
   const sortedTasks = toColumn.tasks.map((task, index) => ({
     id: task.id,
     columnId: toColumnId,
     sortOrder: index + 1,
   }));
 
-  await reSortTask(sortedTasks);
+  try {
+    await reSortTask(sortedTasks);
+  } catch {
+    const currentIndex = toColumn.tasks.indexOf(movedTask);
+    if (currentIndex !== -1) {
+      toColumn.tasks.splice(currentIndex, 1);
+      movedTask.columnId = fromColumnId;
+      fromColumn.tasks.splice(oldIndex, 0, movedTask);
+    }
+  } finally {
+    sortingTaskColumns.value.delete(fromColumnId);
+    sortingTaskColumns.value.delete(toColumnId);
+  }
 };
 
-const onColumnDragEnd = async () => {
+const sortingColumns = ref(false);
+const onColumnDragEnd = async (event: {
+  item: HTMLElement;
+  oldDraggableIndex?: number;
+  oldIndex?: number;
+}) => {
+  const oldIndex = event.oldDraggableIndex ?? event.oldIndex;
+  const id = event.item.dataset.taskColumnId;
+  const index = columns.value.findIndex((column) => column.id === id);
+  if (oldIndex === undefined || index === -1 || index === oldIndex) return;
   const sortedData = columns.value.map((col, index) => ({
     id: col.id,
     sortOrder: index + 1,
   }));
-  await reSortColumn(sortedData);
+  sortingColumns.value = true;
+  try {
+    await reSortColumn(sortedData);
+  } catch {
+    const currentIndex = columns.value.findIndex((column) => column.id === id);
+    if (currentIndex !== -1) {
+      const [movedColumn] = columns.value.splice(currentIndex, 1);
+      if (movedColumn) columns.value.splice(oldIndex, 0, movedColumn);
+    }
+  } finally {
+    sortingColumns.value = false;
+  }
 };
 
 // --- 任务编辑抽屉 ---
@@ -308,6 +363,7 @@ const vFocus = {
         item-key="id"
         class="columns-container"
         handle=".column-header"
+        :disabled="sortingColumns"
         :animation="200"
         ghost-class="todo-column-ghost"
         drag-class="todo-column-drag"
@@ -319,6 +375,7 @@ const vFocus = {
         <template #item="{ element: column }">
           <div
             class="kanban-column"
+            :data-task-column-id="column.id"
             :style="{ backgroundColor: getColumnBg(column.bgColor) }"
           >
             <div class="column-header">
@@ -364,6 +421,8 @@ const vFocus = {
               group="tasks"
               item-key="id"
               :data-column-id="column.id"
+              :disabled="sortingTaskColumns.has(column.id)"
+              :move="canDropTask"
               class="task-list"
               :animation="200"
               ghost-class="todo-task-ghost"
@@ -374,7 +433,11 @@ const vFocus = {
               @end="onDragEnd"
             >
               <template #item="{ element }">
-                <div class="kanban-task" @click="openTaskEditor(element)">
+                <div
+                  class="kanban-task"
+                  :data-task-id="element.id"
+                  @click="openTaskEditor(element)"
+                >
                   <div class="task-header">
                     <span class="task-title">{{ element.content }}</span>
                     <APopconfirm

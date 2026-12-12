@@ -120,7 +120,6 @@ const savedDetails = new Map<string, string>();
 function taskPayload(task: Task) {
   return {
     id: task.id,
-    columnId: task.columnId,
     content: task.content.trim(),
     detail: task.detail ?? '',
     dueDate: task.dueDate,
