@@ -7,7 +7,7 @@ import {
   PictureOutlined,
   UserOutlined,
 } from '@ant-design/icons-vue';
-import { Empty } from 'ant-design-vue';
+import { Button, Empty } from 'ant-design-vue';
 
 import { getByDictType } from '#/api/core/common';
 import { queryEventRecords } from '#/api/core/event-record';
@@ -16,6 +16,7 @@ import AuthImage from '#/components/AuthImage.vue';
 import ContentLoading from '#/components/ContentLoading.vue';
 import GlobalFloatBtn from '#/components/global-float-btn/index.vue';
 
+import { usePagedRecords } from '../composables/usePagedRecords';
 import FormDrawerDemo from './form-drawer-demo.vue';
 
 interface RowType {
@@ -30,8 +31,15 @@ interface RowType {
   files?: Array<{ id: string }>;
 }
 
-const loading = ref(false);
-const dataSource = ref<RowType[]>([]);
+const {
+  failed,
+  hasMore,
+  initialLoading,
+  items: dataSource,
+  load: fetchData,
+  loading,
+  loadNext,
+} = usePagedRecords<RowType>(queryEventRecords);
 const modalVisible = ref(false);
 const formBusy = ref(false);
 const currentRow = ref<null | RowType>(null);
@@ -52,25 +60,9 @@ const getEventTypeLabel = (value: string) => {
   return option ? option.label : value;
 };
 
-const fetchData = async () => {
-  loading.value = true;
-  try {
-    const res = await queryEventRecords({
-      page: 1,
-      pageSize: 100,
-    });
-    dataSource.value = res.items || [];
-  } catch (error) {
-    // 全局拦截器已提示
-    console.error('加载数据失败:', error);
-  } finally {
-    loading.value = false;
-  }
-};
-
-onMounted(async () => {
-  await loadDictOptions();
-  await fetchData();
+onMounted(() => {
+  void loadDictOptions();
+  void fetchData();
 });
 
 const openFormDrawer = (row?: RowType) => {
@@ -90,11 +82,11 @@ const tableReload = () => {
 
 <template>
   <div class="vp-raw min-h-full w-full bg-background/50 p-0 sm:p-4">
-    <ContentLoading v-if="loading" min-height="calc(100vh - 160px)" />
+    <ContentLoading v-if="initialLoading" min-height="calc(100vh - 160px)" />
     <template v-else>
       <div class="px-2 py-4 sm:px-0">
         <div
-          v-if="dataSource.length === 0 && !loading"
+          v-if="dataSource.length === 0 && !failed"
           class="py-12 text-center"
         >
           <Empty description="暂无活动记录" />
@@ -172,6 +164,15 @@ const tableReload = () => {
         </div>
       </div>
     </template>
+
+    <Button
+      v-if="hasMore || failed"
+      class="mx-auto my-4 block"
+      :loading="loading"
+      @click="loadNext"
+    >
+      {{ failed ? '重试加载' : '加载更多' }}
+    </Button>
 
     <GlobalFloatBtn @click="openFormDrawer()" />
 

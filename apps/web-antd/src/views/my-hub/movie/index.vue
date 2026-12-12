@@ -56,6 +56,8 @@ const modalVisible = ref(false);
 const importVisible = ref(false);
 const currentRow = ref<any>(null);
 const loading = ref(false);
+const listFailed = ref(false);
+let retryAppend = false;
 const hasMore = ref(true);
 const records = ref<MovieApi.MovieVO[]>([]);
 const total = ref(0);
@@ -112,31 +114,38 @@ const statusMap: Record<ProgressStatus, { color: string; label: string }> = {
 
 let listRequest = 0;
 const loadData = async (isLoadMore = false) => {
+  if (isLoadMore && (loading.value || !hasMore.value)) return;
   const revision = ++listRequest;
-  if (!isLoadMore) {
-    loading.value = true;
-    queryForm.value.page = 1;
-    hasMore.value = true;
-  }
+  const page = isLoadMore ? queryForm.value.page + 1 : 1;
+  const params = { ...queryForm.value, page };
+  loading.value = true;
+  listFailed.value = false;
 
   try {
-    const res = await MovieApi.pageList(queryForm.value);
+    const res = await MovieApi.pageList(params);
     if (revision !== listRequest) return;
     const newRecords = res.items || [];
-    const totalCount = res.total ?? 0;
-    total.value = totalCount;
+    total.value = res.total ?? 0;
+    queryForm.value.page = page;
 
     if (isLoadMore) {
-      records.value = [...records.value, ...newRecords];
+      const known = new Set(records.value.map((item) => item.id));
+      records.value = [
+        ...records.value,
+        ...newRecords.filter((item) => !known.has(item.id)),
+      ];
     } else {
       records.value = newRecords;
     }
 
-    // 判断是否还有更多数据
-    hasMore.value = records.value.length < totalCount;
-  } catch (error) {
-    // 全局拦截器已提示
-    console.error('Failed to load movie records', error);
+    hasMore.value =
+      newRecords.length === params.pageSize &&
+      (res.total === null || page * params.pageSize < res.total);
+  } catch {
+    if (revision === listRequest) {
+      retryAppend = isLoadMore;
+      listFailed.value = true;
+    }
   } finally {
     if (revision === listRequest) loading.value = false;
   }
@@ -147,12 +156,9 @@ const handleScroll = (e: Event) => {
   // 触底判断：滚动高度 + 视口高度 >= 实际内容高度 - 阈值（提前100px加载）
   if (
     target.scrollHeight - target.scrollTop - target.clientHeight < 100 &&
-    !loading.value &&
-    hasMore.value
+    !listFailed.value
   ) {
-    loading.value = true;
-    queryForm.value.page += 1;
-    loadData(true);
+    void loadData(true);
   }
 };
 
@@ -325,7 +331,7 @@ const tableReload = () => {
           size="large"
         >
           <div
-            v-if="!loading && records.length === 0"
+            v-if="!loading && !listFailed && records.length === 0"
             class="mt-20 flex flex-col items-center justify-center"
           >
             <Empty description="空空如也，快去添加观影记录吧" />
@@ -403,8 +409,15 @@ const tableReload = () => {
           v-if="records.length > 0 && loading"
           class="py-4 text-center text-sm text-gray-400"
         >
-          <span>正在加载更多...</span>
+          <span>加载中</span>
         </div>
+        <Button
+          v-else-if="listFailed"
+          class="mx-auto my-4 block"
+          @click="loadData(retryAppend)"
+        >
+          重试加载
+        </Button>
       </div>
     </div>
 

@@ -42,10 +42,22 @@ import GlobalFloatBtn from '#/components/global-float-btn/index.vue';
 import ImageUpload from '#/components/ImageUpload.vue';
 import { fetchAuthImageUrl } from '#/utils/file';
 
+import { usePagedRecords } from '../composables/usePagedRecords';
+
 // ========== 状态 ==========
-const loading = ref(false);
-const feedbacks = ref<FeedbackVO[]>([]);
-const activeTab = ref<string>('');
+const activeTab = ref('');
+const {
+  clear,
+  failed,
+  hasMore,
+  initialLoading,
+  items: feedbacks,
+  load: loadData,
+  loading,
+  loadNext,
+} = usePagedRecords<FeedbackVO>((params) =>
+  queryMyFeedbacks({ ...params, status: activeTab.value || undefined }),
+);
 
 const statusOptions = [
   { label: '全部', value: '' },
@@ -116,24 +128,6 @@ const commentLoading = ref(false);
 const imageUrlMap = ref<Record<string, string>>({});
 
 // ========== 加载数据 ==========
-const loadData = async () => {
-  try {
-    loading.value = true;
-    const res = await queryMyFeedbacks({
-      status: activeTab.value || undefined,
-      page: 1,
-      pageSize: 50,
-    });
-    feedbacks.value = res.items || [];
-    // 预加载图片 URL
-    await preloadImages(feedbacks.value);
-  } catch (error) {
-    console.error('加载反馈列表失败', error);
-  } finally {
-    loading.value = false;
-  }
-};
-
 const preloadImages = async (items: FeedbackVO[]) => {
   const promises: Promise<void>[] = [];
   for (const item of items) {
@@ -220,8 +214,10 @@ const handleCancel = async (id: string) => {
 };
 
 const handleTabChange = (key: string) => {
+  if (activeTab.value === key) return;
   activeTab.value = key;
-  loadData();
+  clear();
+  void loadData();
 };
 
 const handleAddComment = async () => {
@@ -279,19 +275,20 @@ const getImageUrl = (fileId: string) => {
     </div>
 
     <!-- List -->
-    <ContentLoading v-if="loading" min-height="calc(100vh - 260px)" />
+    <ContentLoading v-if="initialLoading" min-height="calc(100vh - 260px)" />
     <template v-else>
-      <div v-if="feedbacks.length === 0 && !loading" class="py-20">
+      <div v-if="feedbacks.length === 0 && !failed" class="py-20">
         <AEmpty description="暂无反馈记录">
           <AButton type="primary" @click="handleAdd">提交反馈</AButton>
         </AEmpty>
       </div>
 
       <div v-else class="space-y-3">
-        <div
+        <button
           v-for="item in feedbacks"
           :key="item.id"
-          class="apple-card cursor-pointer rounded-xl border border-border bg-card p-4"
+          type="button"
+          class="apple-card w-full rounded-xl border border-border bg-card p-4 text-left outline-none focus-visible:ring-2 focus-visible:ring-primary"
           @click="loadDetail(item.id)"
         >
           <div class="mb-2 flex items-start justify-between gap-2">
@@ -330,9 +327,18 @@ const getImageUrl = (fileId: string) => {
               📎 {{ item.files.length }} 张图
             </span>
           </div>
-        </div>
+        </button>
       </div>
     </template>
+
+    <AButton
+      v-if="hasMore || failed"
+      class="mx-auto my-4 block"
+      :loading="loading"
+      @click="loadNext"
+    >
+      {{ failed ? '重试加载' : '加载更多' }}
+    </AButton>
 
     <!-- 创建弹窗 -->
     <AModal
@@ -380,7 +386,7 @@ const getImageUrl = (fileId: string) => {
     <ADrawer
       v-model:open="drawerVisible"
       title="反馈详情"
-      width="600px"
+      width="min(600px, 100vw)"
       :destroy-on-close="true"
     >
       <ASpin :spinning="detailLoading">

@@ -238,9 +238,8 @@ const handleParseDouban = async () => {
         message.warning('未能提取到有效信息');
       }
     }
-  } catch (error) {
-    console.error('解析豆瓣链接失败:', error);
-    message.error('解析失败，请检查链接或稍后重试');
+  } catch {
+    // 请求客户端已提示。
   } finally {
     parseLoading.value = false;
   }
@@ -252,12 +251,11 @@ const handleUploadCover = async ({ file, onSuccess, onError }: any) => {
     const res = await MovieApi.uploadCover(file as File);
     if (res) {
       formApi.setValues({ coverImgUrl: '', fileId: res.id });
-      previewImg.value = await fetchAuthImageUrl(res.id);
+      previewImg.value = await fetchAuthImageUrl(res.id).catch(() => '');
       message.success('上传海报成功');
       onSuccess?.(res, file);
     }
   } catch (error) {
-    message.error('上传封面失败');
     onError?.(error);
   } finally {
     uploadLoading.value = false;

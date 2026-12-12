@@ -66,6 +66,11 @@ export default {
   data() {
     return {
       videos: [],
+      videoPage: 0,
+      videosLoading: false,
+      videosFailed: false,
+      videosRetryAppend: false,
+      videosHasMore: false,
       statsLoading: true,
       statsLoaded: false,
       statsFailed: false,
@@ -132,12 +137,16 @@ export default {
     },
   },
   async mounted() {
-    await this.query();
+    if (!this.videosLoading) await this.query();
   },
   activated() {
     this.coverActive = true;
     this.pollCovers();
-    if (!this.statsLoaded && !this.statsLoading) this.updateVideoCounts();
+    if (this.videoPage === 0 && !this.videosLoading && !this.videosFailed) {
+      void this.query();
+    } else if (!this.statsLoaded && !this.statsLoading) {
+      void this.updateVideoCounts();
+    }
   },
   deactivated() {
     this.coverActive = false;
@@ -145,6 +154,7 @@ export default {
     this.queryRevision++;
     this.statsRevision++;
     this.statsLoading = false;
+    this.videosLoading = false;
   },
   beforeUnmount() {
     this.coverActive = false;
@@ -152,6 +162,7 @@ export default {
     this.queryRevision++;
     this.statsRevision++;
     this.statsLoading = false;
+    this.videosLoading = false;
   },
   methods: {
     stopCovers() {
@@ -167,9 +178,13 @@ export default {
       const revision = this.coverRevision;
       this.coverTimer = setTimeout(async () => {
         try {
-          const covers = await queryVideoCovers(ids);
+          const requests = [];
+          for (let start = 0; start < ids.length; start += 100) {
+            requests.push(queryVideoCovers(ids.slice(start, start + 100)));
+          }
+          const batches = await Promise.all(requests);
           if (!this.coverActive || revision !== this.coverRevision) return;
-          for (const cover of covers) {
+          for (const cover of batches.flat()) {
             const video = this.videos.find((v) => v.id === cover.id);
             if (video) {
               video.coverFileId = cover.coverFileId;
@@ -192,21 +207,43 @@ export default {
         video.coverState = 'FAILED';
       }
     },
-    async query() {
-      this.stopCovers();
+    async query(append = false) {
+      if (append && (this.videosLoading || !this.videosHasMore)) return;
       const revision = ++this.queryRevision;
-      const statsRequest = this.updateVideoCounts();
-      const res = await query({
-        page: 1,
-        pageSize: 50,
-        condition: {
-          status: this.tabKey === 'all' ? undefined : this.tabKey,
-        },
-      });
-      if (revision !== this.queryRevision) return;
-      this.videos = res.items || [];
-      this.pollCovers();
-      await statsRequest;
+      const page = append ? this.videoPage + 1 : 1;
+      const pageSize = 50;
+      this.videosLoading = true;
+      this.videosFailed = false;
+      if (!append) void this.updateVideoCounts();
+      try {
+        const res = await query({
+          page,
+          pageSize,
+          condition: {
+            status: this.tabKey === 'all' ? undefined : this.tabKey,
+          },
+        });
+        if (revision !== this.queryRevision) return;
+        const known = new Set(append ? this.videos.map((item) => item.id) : []);
+        const next = res.items.filter((item) => !known.has(item.id));
+        this.stopCovers();
+        this.videos = append ? [...this.videos, ...next] : next;
+        this.videoPage = page;
+        this.videosHasMore =
+          res.items.length === pageSize &&
+          (res.total === null || page * pageSize < res.total);
+        this.pollCovers();
+      } catch {
+        if (revision !== this.queryRevision) return;
+        this.videosRetryAppend = append;
+        this.videosFailed = true;
+      } finally {
+        if (revision === this.queryRevision) this.videosLoading = false;
+      }
+    },
+
+    loadNextPage() {
+      return this.query(!this.videosFailed || this.videosRetryAppend);
     },
 
     async updateVideoCounts() {
@@ -328,7 +365,7 @@ export default {
           message.error(`解析失败：${res.message}`);
         }
       } catch {
-        message.error('解析失败，请检查URL格式');
+        // 请求客户端已提示。
       } finally {
         this.isParsing = false;
       }
@@ -357,7 +394,11 @@ export default {
 
     onTabChange(key) {
       this.tabKey = key;
-      this.query();
+      this.stopCovers();
+      this.videos = [];
+      this.videoPage = 0;
+      this.videosHasMore = false;
+      void this.query();
     },
 
     updateProgressFromEpisode() {
@@ -564,7 +605,13 @@ export default {
             </span>
           </template>
 
-          <div class="mt-4 pb-6">
+          <div v-if="tabKey === tab.key" class="mt-4 pb-6">
+            <div
+              v-if="videosLoading && videoPage === 0"
+              class="flex min-h-32 items-center justify-center"
+            >
+              <ASpin size="small" aria-label="加载视频" />
+            </div>
             <!-- 视频列表 -->
             <div class="video-grid">
               <div
@@ -681,6 +728,14 @@ export default {
                 </div>
               </div>
             </div>
+            <AButton
+              v-if="videosHasMore || videosFailed"
+              class="mx-auto mt-4 block"
+              :loading="videosLoading"
+              @click="loadNextPage"
+            >
+              {{ videosFailed ? '重试加载' : '加载更多' }}
+            </AButton>
           </div>
         </ATabPane>
       </ATabs>

@@ -43,6 +43,7 @@ import {
   query,
 } from '#/api/core/exerciseRecord';
 import { getByDictType } from '#/api/core/userDictType';
+import { MAX_PAGE_SIZE } from '#/api/pagination';
 import { AppModal as Modal } from '#/components/app-modal';
 import GlobalFloatBtn from '#/components/global-float-btn/index.vue';
 
@@ -756,7 +757,7 @@ const gridOptions = computed<VxeGridProps<RowType>>(() => ({
     ? { pageSize: 20 }
     : {
         pageSize: 50,
-        pageSizes: [10, 20, 30, 50, 100, 200, 1000, 10_000],
+        pageSizes: [10, 20, 30, 50, 100, MAX_PAGE_SIZE],
       },
   proxyConfig: {
     ajax: {

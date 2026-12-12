@@ -233,9 +233,8 @@ const handleParseDouban = async () => {
         message.warning('未能提取到有效信息');
       }
     }
-  } catch (error) {
-    console.error('解析豆瓣链接失败:', error);
-    message.error('解析失败，请检查链接或稍后重试');
+  } catch {
+    // 请求客户端已提示。
   } finally {
     parseLoading.value = false;
   }
@@ -247,12 +246,11 @@ const handleUploadCover = async ({ file, onSuccess, onError }: any) => {
     const res = await ReadRecordApi.uploadCover(file as File);
     if (res) {
       formApi.setValues({ coverImgUrl: '', fileId: res.id });
-      previewImg.value = await fetchAuthImageUrl(res.id);
+      previewImg.value = await fetchAuthImageUrl(res.id).catch(() => '');
       message.success('上传封面成功');
       onSuccess?.(res, file);
     }
   } catch (error) {
-    message.error('上传封面失败');
     onError?.(error);
   } finally {
     uploadLoading.value = false;
@@ -363,7 +361,15 @@ const handleDelete = async () => {
               </div>
             </div>
           </Upload>
-          <Button v-if="retryCoverWorkId && !previewImg" type="link" size="small" :loading="retrying" @click="retryCover">重试封面</Button>
+          <Button
+            v-if="retryCoverWorkId && !previewImg"
+            type="link"
+            size="small"
+            :loading="retrying"
+            @click="retryCover"
+          >
+            重试封面
+          </Button>
         </div>
 
         <div class="min-w-0 flex-1 self-center">
@@ -403,7 +409,10 @@ const handleDelete = async () => {
       </div>
     </div>
 
-    <div v-if="values?.publication || values?.rating || values?.markedDate" class="mb-3 space-y-1 text-sm text-muted-foreground">
+    <div
+      v-if="values?.publication || values?.rating || values?.markedDate"
+      class="mb-3 space-y-1 text-sm text-muted-foreground"
+    >
       <p v-if="values.publication">出版信息 · {{ values.publication }}</p>
       <p v-if="values.rating">个人评分 · {{ values.rating }}/5</p>
       <p v-if="values.markedDate">豆瓣标记日期 · {{ values.markedDate }}</p>
