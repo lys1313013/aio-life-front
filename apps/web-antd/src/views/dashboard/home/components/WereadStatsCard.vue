@@ -31,7 +31,14 @@ import { findMenuChain } from '#/utils/menu-chain';
 
 import CardRefreshIndicator from './CardRefreshIndicator.vue';
 
-const emit = defineEmits<{ visibility: [visible: boolean] }>();
+const props = defineProps<{
+  initialData?: WereadStatsSection;
+  preview?: 'month' | 'week';
+}>();
+const emit = defineEmits<{
+  details: [data: WereadStatsSection];
+  visibility: [visible: boolean];
+}>();
 const router = useRouter();
 const access = useAccessStore();
 const user = useUserStore();
@@ -49,7 +56,9 @@ const granularityOptions = [
 const identity = computed(
   () => user.userInfo?.userId || user.userInfo?.id || '',
 );
-const granularity = ref<WereadStatsGranularity>(readGranularity());
+const granularity = ref<WereadStatsGranularity>(
+  props.preview ?? props.initialData?.granularity ?? readGranularity(),
+);
 const data = ref<null | WereadStatsSection>(null);
 const denied = ref(false);
 const lastSuccess = ref(0);
@@ -122,6 +131,7 @@ const request = useActiveRequest<WereadStatsSection>({
   onSettled: scheduleRefresh,
 });
 const { loading, loaded, failed } = request;
+defineExpose({ refresh: () => request.load() });
 
 const visible = computed(
   () =>
@@ -191,6 +201,15 @@ const change = computed<null | {
 const skeletonBars = computed(() =>
   granularity.value === 'week' ? 7 : granularity.value === 'month' ? 31 : 12,
 );
+
+const monthPeak = computed(() =>
+  Math.max(1, ...(data.value?.buckets ?? []).map((bucket) => bucket.seconds)),
+);
+function openPreview() {
+  if (locked.value) openPage();
+  else if (failed.value) void request.load();
+  else if (data.value) emit('details', data.value);
+}
 
 const chartRef = ref<EchartsUIType>();
 const { renderEcharts } = useEcharts(chartRef);
@@ -365,7 +384,7 @@ function changeGranularity(value: unknown) {
 }
 
 watch(granularity, (next) => {
-  persistGranularity(next);
+  if (!props.preview) persistGranularity(next);
   if (resettingForIdentity || !available.value || locked.value) return;
   void request.load(true);
 });
@@ -376,20 +395,30 @@ watch(
   },
   { flush: 'sync' },
 );
+// 详情首次打开沿用刚点击的摘要。切换账号或重新解锁后必须重新读取。
+let initialSnapshot = props.initialData;
 watch(
   [identity, available, locked],
   () => {
+    const initial = initialSnapshot;
+    initialSnapshot = undefined;
     request.invalidate();
     clearTimer();
     resettingForIdentity = true;
-    granularity.value = readGranularity();
+    granularity.value =
+      props.preview ?? initial?.granularity ?? readGranularity();
     resettingForIdentity = false;
     denied.value = false;
     data.value = null;
     lastSuccess.value = 0;
     loaded.value = false;
     failed.value = false;
-    if (available.value && !locked.value) void request.load();
+    if (!available.value || locked.value) return;
+    if (initial) {
+      data.value = initial;
+      lastSuccess.value = Date.now();
+      loaded.value = true;
+    } else void request.load();
   },
   { flush: 'sync', immediate: true },
 );
@@ -419,9 +448,118 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
+  <button
+    v-if="preview && visible"
+    type="button"
+    class="reading-preview flex min-w-0 flex-col justify-between rounded-lg bg-muted text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+    :aria-label="
+      locked
+        ? '解锁微信读书'
+        : failed
+          ? `重试${periodLabel}阅读`
+          : `查看${periodLabel}阅读统计`
+    "
+    :aria-busy="loading"
+    :title="
+      data && !failed
+        ? `${periodLabel}阅读 ${totalText}，日均 ${averageText}`
+        : undefined
+    "
+    @click.stop="openPreview"
+  >
+    <span
+      class="flex w-full items-center justify-between text-xs font-medium text-muted-foreground"
+    >
+      {{ periodLabel }}阅读
+      <span v-if="failed && data" class="text-[11px] text-destructive"
+        >刷新失败</span
+      >
+      <CardRefreshIndicator v-else-if="loading && data" />
+    </span>
+    <span
+      v-if="locked || (!data && failed)"
+      class="text-xs text-muted-foreground"
+    >
+      {{ locked ? '解锁' : '加载失败，点击重试' }}
+    </span>
+    <template v-else-if="data">
+      <span class="flex items-baseline gap-1.5 whitespace-nowrap tabular-nums">
+        <span
+          v-for="part in totalParts"
+          :key="part.unit"
+          class="inline-flex items-baseline gap-0.5"
+        >
+          <span class="text-lg font-medium leading-5 lg:text-xl lg:leading-6">{{
+            part.value
+          }}</span>
+          <span class="text-[11px] font-medium text-muted-foreground">{{
+            part.unit === '分' ? '分钟' : part.unit
+          }}</span>
+        </span>
+      </span>
+      <span v-if="preview === 'week'" class="flex w-full justify-between">
+        <span
+          v-for="day in data.buckets"
+          :key="day.key"
+          class="flex flex-col items-center gap-0.5"
+          :title="`${bucketTitle(day, 'week')}，${formatDuration(day.seconds)}`"
+        >
+          <span
+            class="reading-mark"
+            :class="{ 'reading-active': day.seconds > 0 }"
+          >
+            <svg
+              v-if="day.seconds > 0"
+              viewBox="0 0 14 14"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path
+                d="m3 7 2.7 2.7L11 4.3"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </span>
+          <span class="text-[10px] leading-3 text-muted-foreground">{{
+            day.label.replace('周', '')
+          }}</span>
+        </span>
+      </span>
+      <span v-else class="flex h-7 w-full gap-0.5">
+        <span
+          v-for="day in data.buckets"
+          :key="day.key"
+          class="reading-track flex flex-1 items-end rounded-full"
+          :title="`${bucketTitle(day, 'month')}，${formatDuration(day.seconds)}`"
+        >
+          <span
+            v-if="day.seconds > 0"
+            class="reading-active min-h-0.5 w-full rounded-full"
+            :style="{ height: `${(day.seconds / monthPeak) * 100}%` }"
+          ></span>
+        </span>
+      </span>
+    </template>
+    <template v-else>
+      <span
+        class="h-4 w-2/3 animate-pulse rounded bg-muted-foreground/20"
+      ></span>
+      <span
+        class="h-7 w-full animate-pulse rounded bg-muted-foreground/10"
+      ></span>
+    </template>
+  </button>
   <section
-    v-if="visible"
-    class="dashboard-section relative flex h-[240px] min-w-0 flex-col rounded-xl border border-border bg-card text-card-foreground sm:h-[250px] lg:h-[280px]"
+    v-else-if="!preview && visible"
+    class="dashboard-section relative flex min-w-0 flex-col text-card-foreground"
+    :class="
+      props.initialData
+        ? 'h-[min(320px,60vh)]'
+        : 'h-[240px] rounded-xl border border-border bg-card sm:h-[250px] lg:h-[280px]'
+    "
     aria-label="微信读书阅读统计"
     :aria-busy="loading"
   >
@@ -568,3 +706,35 @@ onBeforeUnmount(() => {
     </div>
   </section>
 </template>
+
+<style scoped>
+.reading-preview {
+  padding: 7px 10px;
+}
+
+.reading-mark,
+.reading-track {
+  background: hsl(var(--foreground) / 9%);
+}
+
+.reading-mark {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+}
+
+.reading-active {
+  color: hsl(var(--card));
+  background: hsl(219deg 75% 56%);
+}
+
+.dark .reading-active {
+  background: hsl(217deg 100% 78%);
+}
+
+@media (min-width: 1024px) {
+  .reading-preview {
+    padding: 10px;
+  }
+}
+</style>

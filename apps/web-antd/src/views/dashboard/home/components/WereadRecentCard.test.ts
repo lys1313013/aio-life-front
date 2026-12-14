@@ -23,6 +23,14 @@ vi.mock('@vben/stores', () => ({
   useUserStore: () => user,
 }));
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: mocks.push }) }));
+vi.mock('#/components/app-modal', () => ({
+  AppModal: { template: '<div><slot /></div>' },
+}));
+vi.mock('#/api/core/home-sections', () => ({ getWereadStats: vi.fn() }));
+vi.mock('@vben/plugins/echarts', () => ({
+  EchartsUI: { template: '<div />' },
+  useEcharts: () => ({ renderEcharts: vi.fn() }),
+}));
 vi.mock('#/api/core/weread', () => ({ getWereadRecent: mocks.recent }));
 vi.mock('#/store/menu-visuals', () => ({
   useMenuVisualsStore: () => ({
@@ -98,6 +106,10 @@ it('触底合并分页请求，去重并在末页停止', async () => {
   await list.trigger('scroll');
   expect(mocks.recent).toHaveBeenCalledTimes(2);
   expect(mocks.recent).toHaveBeenLastCalledWith('200:book6');
+  const pending = list.get('[aria-label="正在加载更多书籍"]');
+  expect(pending.findAll('.weread-cover')).toHaveLength(1);
+  await pending.trigger('click');
+  expect(mocks.recent).toHaveBeenCalledTimes(2);
   release({
     connected: true,
     books: [
@@ -108,6 +120,7 @@ it('触底合并分页请求，去重并在末页停止', async () => {
   });
   await flushPromises();
   expect(wrapper.findAll('a')).toHaveLength(2);
+  expect(list.find('.weread-skeleton').exists()).toBe(false);
   await list.trigger('scroll');
   expect(mocks.recent).toHaveBeenCalledTimes(2);
 });

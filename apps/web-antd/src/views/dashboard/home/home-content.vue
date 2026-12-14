@@ -87,6 +87,23 @@ const homeCards = useHomeCardsStore();
 const menuVisuals = useMenuVisualsStore();
 const menuAccess = useAccessStore();
 const locks = useSecondaryLockStore();
+// 两项设置始终独立保存。共享同一个菜单权限时，在最近阅读的位置合并展示。
+const mergeWeread = computed(() => {
+  const menuId = menuVisuals.cardMenu('section.weread')?.menuId;
+  return (
+    !!menuId &&
+    menuId === menuVisuals.cardMenu('section.weread-stats')?.menuId &&
+    homeCards.enabled('section.weread') &&
+    homeCards.enabled('section.weread-stats')
+  );
+});
+const sections = computed(() =>
+  mergeWeread.value
+    ? homeCards.sections.filter(
+        (item) => item.cardKey !== 'section.weread-stats',
+      )
+    : homeCards.sections,
+);
 const sectionMenus: Record<string, string[]> = {
   'section.exercise': ['/record/exercise', '/my-hub/exercise'],
   'section.github': ['/coding/github'],
@@ -778,7 +795,7 @@ watch(
       </template>
     </HomeCardSortGrid>
     <HomeCardSortGrid
-      :items="homeCards.sections"
+      :items="sections"
       group="section"
       :visible="sectionVisible"
       class="mt-2 grid items-stretch gap-2 sm:mt-3 sm:gap-3 md:grid-cols-2 lg:grid-cols-3"
@@ -1142,6 +1159,7 @@ watch(
 
         <WereadRecentCard
           v-if="section.cardKey === 'section.weread'"
+          :with-stats="mergeWeread"
           :key="section.cardKey + accountBindingNavigationRevision"
           @visibility="sectionVisibility[section.cardKey] = $event"
         />

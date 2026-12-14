@@ -76,9 +76,9 @@ export interface WereadRecent {
   books: WereadRecentBook[];
   nextCursor: null | string;
 }
-export function getWereadRecent(cursor?: string) {
+export function getWereadRecent(cursor?: string, pageSize = 6) {
   return requestClient.get<WereadRecent>('/weread/recent', {
-    params: { cursor, pageSize: 6 },
+    params: { cursor, pageSize },
     timeout: 120_000,
   });
 }

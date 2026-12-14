@@ -62,7 +62,7 @@ const cards = [
     cardKey: 'section.membership',
     group: 'section',
     title: '会员',
-    enabled: true,
+    isEnabled: 1,
     sortOrder: 2,
     ...memberVisual,
   },
@@ -70,7 +70,7 @@ const cards = [
     cardKey: 'section.weread',
     group: 'section',
     title: '微信读书',
-    enabled: true,
+    isEnabled: 1,
     sortOrder: 0,
     ...visual,
   },
@@ -78,22 +78,20 @@ const cards = [
     cardKey: 'section.thoughts',
     group: 'section',
     title: '闪念',
-    enabled: true,
+    isEnabled: 1,
     sortOrder: 1,
     icon: 'lucide:lightbulb',
   },
 ];
 const covers = ['#deb241', '#eeeee8', '#6abecb'].map(
   (color, i) =>
-    `data:image/svg+xml,${encodeURIComponent(
-      `<svg xmlns="http://www.w3.org/2000/svg" width="84" height="128"><rect width="84" height="128" fill="${color}"/><text x="42" y="56" fill="#333" text-anchor="middle" font-size="12">BOOK ${i + 1}</text></svg>`,
-    )}`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="84" height="128"><rect width="84" height="128" fill="${color}"/><text x="42" y="56" fill="#333" text-anchor="middle" font-size="12">BOOK ${i + 1}</text></svg>`,
 );
 const books = ['西西弗神话', '思考，快与慢', '动物农场'].map((title, i) => ({
   bookId: String(i + 1),
   title,
   author: ['阿尔贝·加缪', '丹尼尔·卡尼曼', '乔治·奥威尔'][i],
-  cover: covers[i],
+  cover: `/mock-book-${i}.svg`,
   readUpdateTime: String(1_791_163_200 - i * 86_400),
   progress: [42, 68, 15][i],
   deepLink: `https://weread.qq.com/web/reader/fixture-${i}`,
@@ -110,6 +108,18 @@ try {
         hasTouch: true,
       });
       const page = await context.newPage();
+      await page.route('**/mock-book-*.svg', (route) => {
+        const index = Number(
+          route
+            .request()
+            .url()
+            .match(/mock-book-(\d+)/)[1],
+        );
+        return route.fulfill({
+          contentType: 'image/svg+xml',
+          body: covers[index],
+        });
+      });
       page.on('response', (response) => {
         if (response.status() >= 400)
           console.error(

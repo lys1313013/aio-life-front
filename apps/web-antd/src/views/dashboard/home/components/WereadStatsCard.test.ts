@@ -1,3 +1,5 @@
+import type { WereadStatsSection } from '#/api/core/home-sections';
+
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { KeepAlive, reactive } from 'vue';
 
@@ -401,4 +403,47 @@ it('切换加载期间汇总文案沿用旧数据粒度', async () => {
   await flushPromises();
   expect(wrapper.text()).toContain('比上周');
   expect(wrapper.text()).not.toContain('比上年');
+});
+
+it('摘要保持周、月各自粒度，详情首屏复用摘要且不覆盖账号偏好', async () => {
+  storage.getItem.mockReturnValue('year');
+  const monthBuckets = Array.from({ length: 30 }, (_, i) => ({
+    key: `2026-11-${String(i + 1).padStart(2, '0')}`,
+    label: String(i + 1),
+    seconds: [2100, 1800][i] ?? 0,
+  }));
+  const summary = payload({ granularity: 'month', buckets: monthBuckets });
+  mocks.stats.mockImplementation(async (mode: string) =>
+    mode === 'month' ? summary : payload(),
+  );
+  const week = mount(WereadStatsCard, { props: { preview: 'week' } });
+  const month = mount(WereadStatsCard, { props: { preview: 'month' } });
+  await flushPromises();
+  expect(week.findAll('.reading-mark')).toHaveLength(7);
+  expect(week.findAll('.reading-active')).toHaveLength(2);
+  expect(month.findAll('.reading-track')).toHaveLength(30);
+  expect(month.findAll('.reading-active')).toHaveLength(2);
+  expect(month.find('.reading-active').attributes('style')).toContain('100%');
+  expect(mocks.chart).not.toHaveBeenCalled();
+  await month.get('button').trigger('click');
+  const initialData = month.emitted<[WereadStatsSection]>('details')?.[0]?.[0];
+  expect(initialData).toEqual(summary);
+  const detail = mount(WereadStatsCard, { props: { initialData } });
+  await flushPromises();
+  expect(detail.text()).toContain('比上月');
+  expect(mocks.stats.mock.calls).toEqual([['week'], ['month']]);
+  expect(storage.setItem).not.toHaveBeenCalled();
+});
+
+it('摘要局部刷新失败保留时长，再点重试且不打开详情', async () => {
+  const wrapper = mount(WereadStatsCard, { props: { preview: 'week' } });
+  await flushPromises();
+  mocks.stats.mockRejectedValueOnce(new Error('模拟失败'));
+  await wrapper.vm.refresh();
+  expect(wrapper.text()).toContain('刷新失败');
+  expect(wrapper.text()).toContain('1小时5分钟');
+  await wrapper.get('[aria-label="重试本周阅读"]').trigger('click');
+  await flushPromises();
+  expect(wrapper.emitted('details')).toBeUndefined();
+  expect(wrapper.find('[aria-label="查看本周阅读统计"]').exists()).toBe(true);
 });
