@@ -5730,6 +5730,8 @@ export interface WeeklyAnalysisVO_Category {
   minutes: number;
   previousMinutes: number;
   value: null | string;
+  previousValue: null | string;
+  share: null | string;
   change: null | string;
 }
 

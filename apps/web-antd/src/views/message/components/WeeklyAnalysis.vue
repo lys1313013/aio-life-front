@@ -54,43 +54,50 @@ onMounted(load);
         </div>
       </div>
       <section v-if="report.time" class="panel">
-        <h2>时间分布</h2>
-        <div v-for="row in report.periods" :key="row.label" class="period">
-          <span>{{ row.label }}</span>
-          <div class="track">
-            <span
-              v-for="(width, index) in row.widths"
-              :key="index"
-              :class="`tone-${index}`"
-              :style="{ width: `${width}%` }"
-            ></span>
-          </div>
-          <span>{{ row.value }}</span>
-        </div>
-        <div class="legend">
-          <span v-for="(part, index) in report.segments" :key="index"
-            ><i :class="`tone-${index}`"></i>{{ part.name }}</span
-          >
-        </div>
+        <h2>时间花在哪了</h2>
         <p>{{ report.time.metric?.insight }}</p>
-        <button
+        <table
           v-if="report.categories.length > 0"
+          class="usage"
+          aria-label="时迹分类对比"
+        >
+          <thead>
+            <tr>
+              <th>分类 · 占比</th>
+              <th>上期</th>
+              <th>本期</th>
+              <th>变化</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="(row, index) in showTime
+                ? report.categories
+                : report.leading"
+              :key="index"
+            >
+              <th scope="row">
+                {{ row.name }} <span>{{ row.share }}</span>
+                <i class="track"><i :style="{ width: `${row.width}%` }"></i></i>
+              </th>
+              <td>{{ row.previousValue }}</td>
+              <td>{{ row.value }}</td>
+              <td>{{ row.change }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <button
+          v-if="report.categories.length > report.leading.length"
           class="toggle"
           :aria-expanded="showTime"
           @click="showTime = !showTime"
         >
-          {{ showTime ? '收起分类变化' : '查看分类变化' }}
+          {{
+            showTime
+              ? '收起分类'
+              : `查看全部 ${report.categories.length} 个分类`
+          }}
         </button>
-        <template v-if="showTime">
-          <div
-            v-for="(row, index) in report.categories"
-            :key="index"
-            class="detail"
-          >
-            <span>{{ row.name }} · {{ row.value }}</span
-            ><span>{{ row.change }}</span>
-          </div>
-        </template>
       </section>
       <div class="lower">
         <section v-if="report.exercise" class="panel">
@@ -208,7 +215,6 @@ h2 {
   margin-bottom: 14px;
 }
 p,
-.legend,
 .days {
   color: hsl(var(--muted-foreground));
   font-size: 13px;
@@ -233,48 +239,59 @@ p {
   margin: 4px 0;
   font-size: clamp(16px, 2.25vw, 24px);
 }
-.period {
-  display: grid;
-  grid-template-columns: 2.2em 1fr 7em;
-  align-items: center;
-  gap: 8px;
+.usage {
+  width: 100%;
+  margin-top: 14px;
+  table-layout: fixed;
   font-size: 13px;
-  margin: 10px 0;
-}
-.period > :last-child {
   text-align: right;
 }
-.track {
-  display: flex;
-  height: 12px;
+.usage th,
+.usage td {
+  padding: 7px 0;
+  text-align: right;
+  font-weight: 400;
+}
+.usage th:first-child {
+  width: 36%;
+  text-align: left;
+}
+.usage thead,
+.usage td:nth-child(2),
+.usage span {
+  color: hsl(var(--muted-foreground));
+}
+.usage span {
+  font-size: 12px;
+  margin-left: 4px;
+}
+.usage td:nth-child(3),
+.usage tbody th {
+  font-weight: 600;
+}
+.track,
+.track i {
+  display: block;
+  height: 5px;
   border-radius: 4px;
-  overflow: hidden;
+}
+.track {
+  margin-top: 5px;
   background: hsl(var(--muted));
 }
-.tone-0 {
+.track i {
   background: #5279bd;
 }
-.tone-1 {
-  background: #a6b3c9;
-}
-.tone-2 {
-  background: #9081bf;
-}
-.tone-3 {
-  background: #cdd4e0;
-}
-.legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 16px;
-  margin: 12px 0;
-}
-.legend i {
-  display: inline-block;
-  width: 9px;
-  height: 9px;
-  border-radius: 2px;
-  margin-right: 5px;
+@media (max-width: 600px) {
+  .usage {
+    font-size: 12px;
+  }
+  .usage th:first-child {
+    width: 27%;
+  }
+  .usage th:last-child {
+    width: 26%;
+  }
 }
 .days {
   display: grid;
@@ -330,7 +347,7 @@ button[aria-pressed='true'] i {
   background: hsl(var(--muted));
 }
 .distribution {
-  height: 210px;
+  height: 305px;
 }
 .placeholder .lower .panel {
   min-height: 208px;

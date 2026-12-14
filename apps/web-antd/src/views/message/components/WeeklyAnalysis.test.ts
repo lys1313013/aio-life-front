@@ -57,7 +57,7 @@ describe('一周生活分析', () => {
     expect(wrapper.emitted('back')).toHaveLength(1);
   });
 
-  it('两期分类共用同一比例尺，合并小项后仍保留仅上期存在的分类', () => {
+  it('按本期占比显示前三项，展开后保留仅上期存在的分类', () => {
     const view = analysisView({
       ...empty,
       time: {
@@ -70,14 +70,17 @@ describe('一周生活分析', () => {
           minutes,
           previousMinutes: 20,
           value: null,
+          previousValue: null,
+          share: null,
           change: null,
         })),
       },
     });
-    expect(view.periods.map((row) => row.widths)).toEqual([
-      [25, 15, 8, 2],
-      [20, 20, 20, 40],
-    ]);
+    expect(view.leading.map((row) => row.width)).toEqual([50, 30, 16]);
+    expect(view.categories.at(-1)).toMatchObject({
+      width: 0,
+      previousMinutes: 20,
+    });
     expect(view.categories).toHaveLength(5);
   });
 

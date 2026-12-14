@@ -4,35 +4,10 @@ export const weekdays = ['一', '二', '三', '四', '五', '六', '日'];
 
 export function analysisView(report: WeeklyAnalysisVO) {
   const { time, exercise, reading } = report;
-  const categories = time?.categories ?? [];
-  const segments = categories
-    .slice(0, 3)
-    .map(({ name, minutes, previousMinutes }) => ({
-      name,
-      minutes,
-      previousMinutes,
-    }));
-  if (categories.length > 3) {
-    const rest = categories.slice(3);
-    segments.push({
-      name: '其他分类',
-      minutes: rest.reduce((sum, row) => sum + row.minutes, 0),
-      previousMinutes: rest.reduce((sum, row) => sum + row.previousMinutes, 0),
-    });
-  }
-  const scale = Math.max(time?.minutes ?? 0, time?.previousMinutes ?? 0, 1);
-  const periods = [
-    {
-      label: '本期',
-      value: time?.metric?.value,
-      widths: segments.map((row) => (row.minutes * 100) / scale),
-    },
-    {
-      label: '上期',
-      value: time?.previousValue,
-      widths: segments.map((row) => (row.previousMinutes * 100) / scale),
-    },
-  ];
+  const categories = (time?.categories ?? []).map((row) => ({
+    ...row,
+    width: time?.minutes ? (row.minutes * 100) / time.minutes : 0,
+  }));
   const workouts = exercise?.workouts ?? [];
   const days = reading?.days ?? [];
   const peak = Math.max(0, ...days.map((day) => day.seconds));
@@ -41,8 +16,7 @@ export function analysisView(report: WeeklyAnalysisVO) {
     metrics: [time?.metric, exercise?.metric, reading?.metric].filter(
       (metric) => metric != null,
     ),
-    segments,
-    periods,
+    leading: categories.slice(0, 3),
     categories,
     workouts,
     activity: weekdays.map((label, index) => ({
