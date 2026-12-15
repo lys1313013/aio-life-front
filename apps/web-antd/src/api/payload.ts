@@ -5658,6 +5658,7 @@ export interface UserVO {
   id: null | string;
   username: null | string;
   nickname: null | string;
+  avatarUrl: null | string;
   email: null | string;
   role: null | string;
   createTime: null | string;

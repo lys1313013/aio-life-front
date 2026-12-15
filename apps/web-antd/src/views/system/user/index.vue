@@ -1,31 +1,23 @@
 <script lang="ts" setup>
 import type { VbenFormProps } from '#/adapter/form';
 import type { VxeGridProps } from '#/adapter/vxe-table';
+import type { UserVO } from '#/api/payload';
 
 import {
   ColumnWidthOutlined,
   DeleteOutlined,
   EditOutlined,
   PlusOutlined,
+  UserOutlined,
 } from '@ant-design/icons-vue';
-import { Badge, Button, message, Popconfirm } from 'ant-design-vue';
+import { Avatar, Badge, Button, message, Popconfirm } from 'ant-design-vue';
 
 import { useVbenModal } from '#/adapter/modal';
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import { deleteUserApi, getUserListApi } from '#/api/system/user';
+import { getPublicImageUrl } from '#/utils/public-image';
 
 import FormModal from './form-modal.vue';
-
-interface RowType {
-  id: string;
-  username: string;
-  nickname: string;
-  role: string;
-  email: string;
-  createTime: string;
-  lastActiveTime?: string;
-  isOnline: boolean;
-}
 
 const [FormModalComponent, formModalApi] = useVbenModal({
   connectedComponent: FormModal,
@@ -49,7 +41,7 @@ const formOptions: VbenFormProps = {
   },
 };
 
-const gridOptions: VxeGridProps<RowType> = {
+const gridOptions: VxeGridProps<UserVO> = {
   checkboxConfig: {
     highlight: true,
     labelField: 'username',
@@ -57,7 +49,12 @@ const gridOptions: VxeGridProps<RowType> = {
   columns: [
     { title: 'ID', field: 'id', width: 80 },
     { field: 'username', title: '用户名' },
-    { field: 'nickname', title: '昵称' },
+    {
+      field: 'nickname',
+      slots: { default: 'nickname' },
+      title: '昵称',
+      minWidth: 140,
+    },
     { field: 'role', title: '角色' },
     { field: 'email', title: '邮箱' },
     { field: 'createTime', title: '创建时间', width: 180 },
@@ -114,11 +111,12 @@ const openColumnConfig = () => {
   gridApi.grid?.openCustom();
 };
 
-function openFormModal(row?: RowType) {
+function openFormModal(row?: UserVO) {
   formModalApi.setData({ values: row || {} }).open();
 }
 
-async function handleDelete(row: RowType) {
+async function handleDelete(row: UserVO) {
+  if (!row.id) return;
   try {
     await deleteUserApi(row.id);
     message.success('删除成功');
@@ -145,6 +143,18 @@ function handleReload() {
         <Button class="ml-auto" type="text" @click="openColumnConfig">
           <ColumnWidthOutlined />
         </Button>
+      </template>
+      <template #nickname="{ row }">
+        <div class="flex items-center gap-2">
+          <Avatar
+            :src="getPublicImageUrl(row.avatarUrl)"
+            :size="28"
+            class="shrink-0"
+          >
+            <template #icon><UserOutlined /></template>
+          </Avatar>
+          <span class="truncate">{{ row.nickname }}</span>
+        </div>
       </template>
       <template #isOnline="{ row }">
         <Badge
