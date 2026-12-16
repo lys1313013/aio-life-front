@@ -15,6 +15,7 @@ export const CATEGORY_COLOR_PRESETS = [
 // 预设图标列表 (运动相关)
 export const EXERCISE_ICON_PRESETS = [
   { icon: 'mdi:run' },
+  { icon: 'svg:uphill-walk' },
   { icon: 'mdi:bike' },
   { icon: 'mdi:swim' },
   { icon: 'mdi:dumbbell' },

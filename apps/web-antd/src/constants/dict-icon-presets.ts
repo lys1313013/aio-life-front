@@ -7,6 +7,7 @@ interface DictIconPreset {
 
 const EXERCISE_ICON_LABELS: Record<string, string> = {
   'mdi:run': '跑步',
+  'svg:uphill-walk': '爬坡',
   'mdi:bike': '骑行',
   'mdi:swim': '游泳',
   'mdi:dumbbell': '哑铃',

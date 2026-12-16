@@ -52,6 +52,7 @@ import { SvgAbWheelIcon } from '@vben/icons';
 | 臀推 | `svg:hip-thrust` |
 | 绳索下压 | `svg:cable-triceps-pushdown` |
 | 椭圆机 | `svg:elliptical-trainer` |
+| 爬坡（上台阶） | `svg:uphill-walk` |
 
 新增图标已加入运动预设；移动端通过 `npm run icons:sync` 同步，不复制或手改生成目录。
 
