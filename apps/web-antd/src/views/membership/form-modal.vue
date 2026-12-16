@@ -262,30 +262,18 @@ const recalculateMonthlyAmount = () => {
     return;
   }
 
-  const amount = (() => {
-    switch (formState.value.billingCycle) {
-      case 'half_year': {
-        return price / 6;
-      }
-      case 'quarter': {
-        return price / 3;
-      }
-      case 'two_weeks': {
-        return (price / 14) * 30;
-      }
-      case 'week': {
-        return (price / 7) * 30;
-      }
-      case 'year': {
-        return price / 12;
-      }
-      default: {
-        return price;
-      }
-    }
-  })();
-
-  formState.value.monthlyAmount = Math.round(amount * 100) / 100;
+  const cycle = BILLING_CYCLES.find(
+    (item) => item.value === formState.value.billingCycle,
+  );
+  if (!cycle) {
+    formState.value.monthlyAmount = undefined;
+    return;
+  }
+  // 价格精度为两位，先转成分再折算，避免半分钱向下舍入。
+  const cents = Math.round(price * 100);
+  const monthlyCents =
+    cycle.days === undefined ? cents / cycle.months : (cents * 30) / cycle.days;
+  formState.value.monthlyAmount = Math.round(monthlyCents) / 100;
 };
 </script>
 

@@ -348,6 +348,34 @@ describe('会员共享编辑器', () => {
     expect(wrapper.emitted('update:open')).toEqual([[false]]);
   });
 
+  it.each([
+    ['two_months', '两月', 2.01, 1.01],
+    ['two_years', '两年', 100, 4.17],
+    ['three_years', '三年', 100, 2.78],
+    ['five_years', '五年', 100, 1.67],
+  ] as const)(
+    '选择 %s 后按周期折算并提交月均',
+    async (billingCycle, label, price, monthlyAmount) => {
+      const wrapper = render({ ...existing, price });
+      await flushPromises();
+      const field = wrapper
+        .findAllComponents({ name: 'EditorField' })
+        .find((item) => item.props('name') === 'billingCycle')!;
+      const option = field
+        .findAllComponents({ name: 'EditorOption' })
+        .find((item) => item.props('value') === billingCycle);
+      expect(option?.text()).toBe(label);
+      const selector = field.getComponent({ name: 'EditorSelect' });
+      selector.vm.$emit('update:value', billingCycle);
+      selector.vm.$emit('change', billingCycle);
+      submit(wrapper);
+      await flushPromises();
+      expect(api.update).toHaveBeenCalledWith(
+        expect.objectContaining({ billingCycle, monthlyAmount, price }),
+      );
+    },
+  );
+
   it('重新打开新增时清除旧记录，日期快捷操作和月均计算仍有效', async () => {
     const wrapper = render(existing);
     await wrapper.setProps({ open: false });

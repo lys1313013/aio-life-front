@@ -34,10 +34,14 @@ export const QUICK_DATES = [
 ];
 
 export const BILLING_CYCLES = [
-  { value: 'week', label: '周' },
-  { value: 'two_weeks', label: '两周' },
-  { value: 'month', label: '月' },
-  { value: 'quarter', label: '季' },
-  { value: 'half_year', label: '半年' },
-  { value: 'year', label: '年' },
+  { value: 'week', label: '周', days: 7 },
+  { value: 'two_weeks', label: '两周', days: 14 },
+  { value: 'month', label: '月', months: 1 },
+  { value: 'two_months', label: '两月', months: 2 },
+  { value: 'quarter', label: '季', months: 3 },
+  { value: 'half_year', label: '半年', months: 6 },
+  { value: 'year', label: '年', months: 12 },
+  { value: 'two_years', label: '两年', months: 24 },
+  { value: 'three_years', label: '三年', months: 36 },
+  { value: 'five_years', label: '五年', months: 60 },
 ];
