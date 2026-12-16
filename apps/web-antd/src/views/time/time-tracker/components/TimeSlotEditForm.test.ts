@@ -77,11 +77,40 @@ describe('时迹编辑器的闭区间输入', () => {
       },
     ]);
     const [start, end] = wrapper.findAllComponents(TimeWheelPicker);
-    expect([start!.props('min'), start!.props('max')]).toEqual([600, 659]);
+    expect(start!.props('ranges')).toEqual([
+      { min: 0, max: 539 },
+      { min: 600, max: 679 },
+      { min: 701, max: 1439 },
+    ]);
     expect([end!.props('min'), end!.props('max')]).toEqual([600, 679]);
     end!.vm.$emit('update:value', '11:10');
     await wrapper.vm.$nextTick();
-    expect(start!.props('max')).toBe(670);
+    expect(end!.props('value')).toBe('11:10');
+    start!.vm.$emit('update:value', '12:00');
+    await wrapper.vm.$nextTick();
+    expect(end!.props('value')).toBe('13:10');
+    expect([end!.props('min'), end!.props('max')]).toEqual([720, 1439]);
+    wrapper.unmount();
+  });
+
+  it('手输跨段不受中间值影响，已占用分钟不能提交', async () => {
+    const wrapper = mountForm(0, 659, [
+      {
+        id: 'other',
+        date: '2026-09-12',
+        startMinute: 660,
+        endMinute: 720,
+        categoryId: 'read',
+      },
+    ]);
+    const start = wrapper.get('input[aria-label="开始时间"]');
+    await start.trigger('focus');
+    for (const value of ['1', '13', '130', '1300']) await start.setValue(value);
+    await start.trigger('blur');
+    expect(getEndTimeValue(wrapper)).toBe('23:59');
+    await start.setValue('12:00');
+    expect(start.attributes('aria-invalid')).toBe('true');
+    expect(wrapper.get('[aria-label="记录时长"]').text()).toBe('—');
     wrapper.unmount();
   });
 

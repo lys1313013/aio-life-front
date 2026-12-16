@@ -50,7 +50,7 @@ vi.mock('ant-design-vue', () => ({
 
 vi.mock('./TimeSlotEditForm.vue', () => ({
   default: {
-    props: ['slot', 'categories'],
+    props: ['slot', 'categories', 'existingSlots'],
     template: '<div data-test="editor" />',
   },
 }));
@@ -68,9 +68,9 @@ function recommendation(startMinute: number, endMinute: number) {
 describe('新增时迹前检查当天剩余时间', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.query.mockResolvedValue([]);
     mocks.listCategories.mockResolvedValue([]);
     mocks.loading.mockReturnValue(mocks.hideLoading);
-    mocks.query.mockResolvedValue({ items: [], total: 0 });
     mocks.getById.mockResolvedValue({});
   });
 
@@ -209,12 +209,12 @@ describe('新增时迹前检查当天剩余时间', () => {
 describe('时迹服务端 ID', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.query.mockResolvedValue([]);
     mocks.listCategories.mockResolvedValue([]);
     mocks.loading.mockReturnValue(mocks.hideLoading);
   });
 
   it('新增不发送临时 ID，成功事件使用后端返回的 ID', async () => {
-    mocks.query.mockResolvedValue({ items: [], total: 0 });
     mocks.recommendNext.mockResolvedValue({
       recommend: recommendation(540, 569),
     });
@@ -234,6 +234,21 @@ describe('时迹服务端 ID', () => {
       action: 'add',
       slot: { id: '2099999999999999999' },
     });
+    wrapper.unmount();
+  });
+  it('保存时再次核对当天，保留草稿并同步另一端新增的占用分钟', async () => {
+    const record = { ...recommendation(540, 569), id: 'current' };
+    const other = { ...recommendation(569, 600), id: 'other' };
+    mocks.getById.mockResolvedValue(record);
+    mocks.query.mockResolvedValue([record, other]);
+    const wrapper = mount(TimeTrackerModal);
+    await wrapper.vm.open(record, undefined, [record]);
+    const editor = wrapper.findComponent(TimeSlotEditForm);
+    editor.vm.$emit('save', { ...record, title: '保留' });
+    await flushPromises();
+    expect(mocks.update).not.toHaveBeenCalled();
+    expect(editor.props('existingSlots')).toEqual([record, other]);
+    expect(mocks.error).toHaveBeenCalledWith('时间与已有记录重叠，请重新选择');
     wrapper.unmount();
   });
   it('编辑保留历史 ID，保存失败不发出成功事件', async () => {
@@ -258,6 +273,7 @@ describe('时迹服务端 ID', () => {
 describe('录入日期选择', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.query.mockResolvedValue([]);
     mocks.listCategories.mockResolvedValue([]);
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date(2026, 8, 22, 9));

@@ -54,6 +54,30 @@ function selectedTime(wrapper: Awaited<ReturnType<typeof openPicker>>) {
 afterEach(() => vi.useRealTimers());
 
 describe('时迹时间滚轮', () => {
+  it('方向键跳过占用分钟和整小时，部分占用的小时仍可选', async () => {
+    const wrapper = await openPicker('10:59');
+    await wrapper.setProps({
+      ranges: [
+        { min: 0, max: 659 },
+        { min: 721, max: 1439 },
+      ],
+    });
+    const minutes = wrapper.get('[aria-label="分钟"]');
+    expect(
+      wrapper.get('[aria-label="12:00"]').attributes('disabled'),
+    ).toBeDefined();
+    await minutes.trigger('keydown', { key: 'ArrowDown' });
+    expect(selectedTime(wrapper)).toBe('12:01');
+    await wrapper
+      .get('[aria-label="小时"]')
+      .trigger('keydown', { key: 'ArrowUp' });
+    expect(selectedTime(wrapper)).toBe('10:01');
+    await wrapper
+      .get('[aria-label="小时"] button:nth-child(13)')
+      .trigger('click');
+    expect(selectedTime(wrapper)).toBe('12:01');
+    wrapper.unmount();
+  });
   it('分钟 00 向前跨到上小时 59，再向后跨回下一小时 00', async () => {
     vi.useFakeTimers();
     const wrapper = await openPicker();

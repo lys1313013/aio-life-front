@@ -39,7 +39,12 @@ import {
 
 import { categoryPath, orderCategoryTree } from '../category-tree';
 import { getCategoryColor, getCategoryIconById } from '../config';
-import { parseTimeInput, timeSelectionBounds } from '../time-selection';
+import {
+  endBounds,
+  freeTimeRanges,
+  linkedEndMinute,
+  parseTimeInput,
+} from '../time-selection';
 import { getSlotDuration, minutesToTime } from '../utils';
 import RelateRecordSelector from './RelateRecordSelector.vue';
 import TimeWheelPicker from './TimeWheelPicker.vue';
@@ -260,32 +265,44 @@ onMounted(() => {
 
 const startMinute = computed(() => parseTimeInput(formState.value.startMinute));
 const endMinute = computed(() => parseTimeInput(formState.value.endMinute));
-const selectionBounds = computed(() => {
-  const record = {
-    id: formState.value.id,
-    date: props.slot.date,
-    startMinute: startMinute.value ?? props.slot.startMinute,
-    endMinute: endMinute.value ?? props.slot.endMinute,
+const freeRanges = computed(() =>
+  freeTimeRanges(props.slot, props.existingSlots || []),
+);
+const endRange = computed(() =>
+  endBounds(freeRanges.value, startMinute.value ?? props.slot.startMinute),
+);
+
+// 连续手输时按输入前的区间联动，防止 1300 的中间值 130 改变原时长。
+let inputRange: undefined | { end: number; start: number };
+function rememberRange() {
+  inputRange = {
+    start: startMinute.value ?? props.slot.startMinute,
+    end: endMinute.value ?? props.slot.endMinute,
   };
-  return {
-    startMinute: timeSelectionBounds(
-      record,
-      props.existingSlots || [],
-      'startMinute',
-    ),
-    endMinute: timeSelectionBounds(
-      record,
-      props.existingSlots || [],
-      'endMinute',
-    ),
-  };
-});
+}
+function changeStart(text: string) {
+  const next = parseTimeInput(text);
+  const previous =
+    inputRange?.start ?? startMinute.value ?? props.slot.startMinute;
+  const end = inputRange?.end ?? endMinute.value;
+  formState.value.startMinute = text;
+  if (
+    next === null ||
+    end === null ||
+    endBounds(freeRanges.value, next).max < next
+  )
+    return;
+  formState.value.endMinute = minutesToTime(
+    linkedEndMinute(freeRanges.value, next, previous, end),
+  );
+}
 
 type TimeField = 'endMinute' | 'startMinute';
 function timeError(field: TimeField) {
   const minute = field === 'startMinute' ? startMinute.value : endMinute.value;
   if (minute === null) return '请输入有效时间，如 09:30 或 0930';
-  const { min, max } = selectionBounds.value[field];
+  const { min, max } = endRange.value;
+  if (field === 'startMinute') return min > max ? '此时段已被占用' : '';
   if (min > max) return '此时段已被占用';
   if (minute < min || minute > max)
     return `可选范围 ${minutesToTime(min)}–${minutesToTime(max)}`;
@@ -359,6 +376,7 @@ watch(
   () => props.slot,
   (newSlot, oldSlot) => {
     if (newSlot) {
+      inputRange = undefined;
       // 如果是新打开的或者切换了时间段，完全重新初始化
       if (!oldSlot || newSlot.id !== oldSlot.id) {
         initializeForm(newSlot);
@@ -620,10 +638,12 @@ const handleDelete = () => {
       <div class="compact-time-range">
         <Form.Item name="startMinute" class="compact-time-field">
           <TimeWheelPicker
-            v-model:value="formState.startMinute"
+            :value="formState.startMinute"
             label="开始"
-            :min="selectionBounds.startMinute.min"
-            :max="selectionBounds.startMinute.max"
+            :ranges="freeRanges"
+            @focus="rememberRange"
+            @blur="inputRange = undefined"
+            @update:value="changeStart"
             :show-now="false"
             :disabled="busy"
           />
@@ -638,8 +658,8 @@ const handleDelete = () => {
           <TimeWheelPicker
             v-model:value="formState.endMinute"
             label="结束"
-            :min="selectionBounds.endMinute.min"
-            :max="selectionBounds.endMinute.max"
+            :min="endRange.min"
+            :max="endRange.max"
             :show-now="true"
             :disabled="busy"
           />

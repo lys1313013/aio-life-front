@@ -20,7 +20,8 @@ import { listCategories } from '#/api/core/time-tracker-category';
 import { AppModal as Modal } from '#/components/app-modal';
 
 import { defaultConfig } from '../config';
-import { hasOverlap, isValidSlot } from '../utils';
+import { endBounds, freeTimeRanges } from '../time-selection';
+import { isValidSlot } from '../utils';
 import TimeSlotEditForm from './TimeSlotEditForm.vue';
 
 const emit = defineEmits(['success']);
@@ -248,14 +249,19 @@ const handleSave = async (formData: TimeSlotFormData) => {
     relateType: formData.relateType,
   };
 
-  // 检查重叠时，只考虑同一天内的时间段，且排除当前正在编辑的记录
-  const sameDaySlots = existingSlots.value.filter(
-    (s) => s.date === targetDate && s.id !== newSlot.id,
-  );
-
-  if (isValidSlot(newSlot) && !hasOverlap(sameDaySlots, newSlot)) {
+  const overlaps = () =>
+    newSlot.endMinute >
+    endBounds(freeTimeRanges(newSlot, existingSlots.value), newSlot.startMinute)
+      .max;
+  if (isValidSlot(newSlot) && !overlaps()) {
     try {
       loading.value = true;
+      // 弹窗打开期间其他端可能新增时迹，冲突时保留草稿并更新滚轮。
+      existingSlots.value = await query({ condition: { date: targetDate } });
+      if (overlaps()) {
+        message.error('时间与已有记录重叠，请重新选择');
+        return;
+      }
       if (isEditMode.value) {
         await update(newSlot as any);
         visible.value = false;

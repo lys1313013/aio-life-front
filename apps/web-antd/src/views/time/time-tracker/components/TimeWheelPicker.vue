@@ -1,11 +1,17 @@
 <script setup lang="ts">
+import type { MinuteRange } from '../time-selection';
+
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 
 import { ClockCircleOutlined } from '@ant-design/icons-vue';
 import { Form, Popover, theme } from 'ant-design-vue';
 import dayjs from 'dayjs';
 
-import { clampTimeSelection, parseTimeInput } from '../time-selection';
+import {
+  clampTimeSelection,
+  nearestTime,
+  parseTimeInput,
+} from '../time-selection';
 import { minutesToTime } from '../utils';
 
 defineOptions({ inheritAttrs: false });
@@ -15,10 +21,11 @@ const props = withDefaults(
     label: string;
     max?: number;
     min?: number;
+    ranges?: MinuteRange[];
     showNow?: boolean;
     value: string;
   }>(),
-  { min: 0, max: 1439 },
+  { min: 0, max: 1439, ranges: undefined },
 );
 const emit = defineEmits<{
   'update:value': [value: string];
@@ -36,16 +43,29 @@ const hours = Array.from({ length: 24 }, (_, i) => i);
 // 绝对分钟连续排列：09:59 的下一行就是 10:00，不把跨小时误判成跳选。
 const minutes = Array.from({ length: 1440 }, (_, i) => i);
 const rowHeight = 32;
-const available = computed(() => props.min <= props.max && !props.disabled);
+const available = computed(
+  () =>
+    !props.disabled &&
+    (props.ranges ? props.ranges.length > 0 : props.min <= props.max),
+);
+const enabledMinutes = computed(() => {
+  if (!props.ranges) return null;
+  const enabled = Array.from({ length: 1440 }).fill(false);
+  for (const range of props.ranges)
+    enabled.fill(true, range.min, range.max + 1);
+  return enabled;
+});
 const nowMinute = ref(0);
 let resizeObserver: ResizeObserver | undefined;
 let scrollTimer: ReturnType<typeof setTimeout> | undefined;
 let clockTimer: ReturnType<typeof setInterval> | undefined;
 
 function isDisabled(value: number) {
-  return !available.value || value < props.min || value > props.max;
+  if (enabledMinutes.value) return !enabledMinutes.value[value];
+  return value < props.min || value > props.max;
 }
 function hourDisabled(hour: number) {
+  if (props.ranges) return nearestTime(hour * 60, props.ranges, true) < 0;
   return (
     !available.value || hour * 60 > props.max || hour * 60 + 59 < props.min
   );
@@ -60,8 +80,11 @@ function alignColumns() {
   if (minuteColumn.value)
     minuteColumn.value.scrollTop = selected.value * rowHeight;
 }
-function updateSelection(value: number) {
-  selected.value = clampTimeSelection(value, props.min, props.max);
+function updateSelection(value: number, withinHour = false) {
+  const next = props.ranges
+    ? nearestTime(value, props.ranges, withinHour)
+    : clampTimeSelection(value, props.min, props.max);
+  if (next >= 0) selected.value = next;
 }
 function closeWheel() {
   open.value = false;
@@ -78,14 +101,14 @@ function confirmSelection() {
   emit('update:value', minutesToTime(selected.value));
   closeWheel();
 }
-function select(value: number) {
+function select(value: number, withinHour = false) {
   clearTimeout(scrollTimer);
   if (!available.value) return;
-  updateSelection(value);
+  updateSelection(value, withinHour);
   alignColumns();
 }
 function selectHour(hour: number) {
-  if (!hourDisabled(hour)) select(hour * 60 + (selected.value % 60));
+  if (!hourDisabled(hour)) select(hour * 60 + (selected.value % 60), true);
 }
 function onScroll(field: 'hour' | 'minute', event: Event) {
   if (!open.value || !available.value) return;
@@ -97,12 +120,10 @@ function onScroll(field: 'hour' | 'minute', event: Event) {
   if (Math.abs(column.scrollTop - expected) < 1) return;
   clearTimeout(scrollTimer);
   const index = Math.round(column.scrollTop / rowHeight);
-  const value = clampTimeSelection(
+  updateSelection(
     field === 'hour' ? index * 60 + (selected.value % 60) : index,
-    props.min,
-    props.max,
+    field === 'hour',
   );
-  if (value !== selected.value) updateSelection(value);
   if (field === 'minute' && hourColumn.value) {
     hourColumn.value.scrollTop = Math.floor(selected.value / 60) * rowHeight;
   } else if (field === 'hour' && minuteColumn.value) {
@@ -115,10 +136,20 @@ function onScroll(field: 'hour' | 'minute', event: Event) {
 function onKey(field: 'hour' | 'minute', event: KeyboardEvent) {
   if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
   event.preventDefault();
-  select(
-    selected.value +
-      (event.key === 'ArrowUp' ? -1 : 1) * (field === 'hour' ? 60 : 1),
-  );
+  const step = event.key === 'ArrowUp' ? -1 : 1;
+  if (field === 'hour') {
+    for (
+      let h = Math.floor(selected.value / 60) + step;
+      h >= 0 && h < 24;
+      h += step
+    ) {
+      if (!hourDisabled(h)) return selectHour(h);
+    }
+  } else {
+    for (let m = selected.value + step; m >= 0 && m < 1440; m += step) {
+      if (!isDisabled(m)) return select(m);
+    }
+  }
 }
 function selectAndClose(value: number) {
   if (isDisabled(value)) return;
@@ -152,11 +183,7 @@ watch(open, async (visible) => {
   if (!visible) return;
   updateClock();
   clockTimer = setInterval(updateClock, 1000);
-  selected.value = clampTimeSelection(
-    minuteValue.value ?? props.min,
-    props.min,
-    props.max,
-  );
+  updateSelection(minuteValue.value ?? props.min);
   await nextTick();
   alignColumns();
   hourColumn.value?.focus({ preventScroll: true });
@@ -178,7 +205,7 @@ watch(
   { flush: 'post' },
 );
 watch(
-  () => [props.min, props.max, props.disabled],
+  () => [props.min, props.max, props.disabled, props.ranges],
   () => {
     if (!available.value) open.value = false;
     else if (open.value) select(selected.value);
@@ -298,9 +325,7 @@ onBeforeUnmount(() => {
       :value="value"
       :aria-label="inputLabel"
       :disabled="disabled"
-      :aria-invalid="
-        minuteValue === null || minuteValue < min || minuteValue > max
-      "
+      :aria-invalid="minuteValue === null || isDisabled(minuteValue)"
       class="time-wheel-input"
       inputmode="numeric"
       autocomplete="off"
