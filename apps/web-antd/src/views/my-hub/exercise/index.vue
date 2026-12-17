@@ -42,8 +42,8 @@ import {
   getStatisticsSummary,
   query,
 } from '#/api/core/exerciseRecord';
-import { getByDictType } from '#/api/core/userDictType';
-import { MAX_PAGE_SIZE } from '#/api/pagination';
+import { query as queryDictData } from '#/api/core/userDictData';
+import { fetchAllPages, MAX_PAGE_SIZE } from '#/api/pagination';
 import { AppModal as Modal } from '#/components/app-modal';
 import GlobalFloatBtn from '#/components/global-float-btn/index.vue';
 
@@ -72,8 +72,20 @@ const selectedExerciseType = ref<string | undefined>(undefined);
 // 每日统计时间区间筛选
 const globalDateRange = ref<[Dayjs, Dayjs] | undefined>(undefined);
 
-const dictOptions = ref<Array<{ id: string; label: string; value: string }>>(
-  [],
+interface ExerciseType {
+  id: string;
+  dictLabel: string;
+  isEnabled?: number;
+}
+
+const exerciseTypes = ref<ExerciseType[]>([]);
+const typeLabels = computed(
+  () => new Map(exerciseTypes.value.map((item) => [item.id, item.dictLabel])),
+);
+const dictOptions = computed(() =>
+  exerciseTypes.value
+    .filter((item) => item.isEnabled !== 0)
+    .map((item) => ({ label: item.dictLabel, value: item.id })),
 );
 
 const statisticsData = ref<ExerciseStatisticsPoint[]>([]);
@@ -85,13 +97,12 @@ let dailyTypeInitialized = false;
 let typesRequest: Promise<void> | undefined;
 
 const loadExerciseTypes = () => {
-  typesRequest ??= getByDictType('exercise_type')
-    .then((res) => {
-      dictOptions.value = res.dictDetailList.map((item: any) => ({
-        id: item.id,
-        label: item.dictLabel || item.label,
-        value: item.id,
-      }));
+  // 历史记录可能关联停用项，显示名称时需要完整字典。
+  typesRequest ??= fetchAllPages<ExerciseType>((params) =>
+    queryDictData({ ...params, condition: { dictType: 'exercise_type' } }),
+  )
+    .then((items) => {
+      exerciseTypes.value = items;
     })
     .catch((error) => {
       typesRequest = undefined;
@@ -100,11 +111,8 @@ const loadExerciseTypes = () => {
   return typesRequest;
 };
 
-// 添加一个计算属性或方法来查找标签
-const getExerciseTypeLabel = (value: string) => {
-  const option = dictOptions.value.find((item) => item.value === value);
-  return option ? option.label : String(value);
-};
+const getExerciseTypeLabel = (id: string) =>
+  typeLabels.value.get(id) || '未知类型';
 
 // 根据运动类型 value 派生稳定的 tag 颜色
 const typeColorMap = [
@@ -140,12 +148,14 @@ const monthlyStats = computed(() => {
 });
 
 const exerciseTypeStats = computed(() => {
-  const typeData: Record<string, number> = {};
+  const counts = new Map<string, number>();
   for (const point of statisticsData.value) {
     const label = getExerciseTypeLabel(point.exerciseTypeId);
-    typeData[label] = (typeData[label] ?? 0) + 1;
+    counts.set(label, (counts.get(label) ?? 0) + 1);
   }
-  return Object.entries(typeData).map(([name, value]) => ({ name, value }));
+  return Array.from(counts, ([name, value]) => ({ name, value })).sort(
+    (a, b) => b.value - a.value,
+  );
 });
 const totalExercise = computed(() => statisticsData.value.length);
 
@@ -204,12 +214,8 @@ const updateCharts = () => {
   const monthlyData = monthlyStats.value;
   const typeData = exerciseTypeStats.value;
 
-  // 获取所有唯一的运动类型
-  const allTypes = [
-    ...new Set(
-      Object.values(monthlyData).flatMap((month) => Object.keys(month)),
-    ),
-  ];
+  // 两张图使用相同顺序，确保相同类型分配到相同颜色。
+  const allTypes = typeData.map((item) => item.name);
 
   // 准备柱状图数据，按类型分组
   const monthKeys = Object.keys(monthlyData).sort();
@@ -233,13 +239,14 @@ const updateCharts = () => {
       }),
       label: {
         show: true,
-        position: 'insideTop',
+        position: 'inside',
         formatter: (params: any) => {
           return params.value > 0 ? params.value : '';
         },
         fontSize: 10,
         color: '#fff',
       },
+      labelLayout: { hideOverlap: true },
       emphasis: {
         focus: 'series',
       },
@@ -269,6 +276,22 @@ const updateCharts = () => {
       disabled: true,
     } as any,
   } as any);
+
+  const shortTypeName = (name: string) => {
+    const chars = Array.from(name);
+    return chars.length > 7 ? `${chars.slice(0, 6).join('')}…` : name;
+  };
+  const typeLegend = {
+    data: allTypes,
+    bottom: '2%',
+    type: 'scroll',
+    orient: 'horizontal',
+    tooltip: { show: true },
+    formatter: shortTypeName,
+    itemWidth: 20,
+    pageButtonGap: 16,
+    animationDurationUpdate: 250,
+  } as const;
 
   // 渲染柱状图（按类型分类显示）
   renderLineChart({
@@ -300,17 +323,12 @@ const updateCharts = () => {
         return result;
       },
     },
-    legend: {
-      data: allTypes,
-      top: '5%',
-      type: 'scroll',
-      orient: 'horizontal',
-    },
+    legend: typeLegend,
     grid: {
       left: '3%',
       right: '4%',
-      bottom: 10,
-      top: 60,
+      bottom: 44,
+      top: 36,
       containLabel: true,
     },
     xAxis: {
@@ -336,83 +354,85 @@ const updateCharts = () => {
     series: seriesData as any,
   });
 
-  // 渲染饼图
-  const totalTimes = typeData.reduce((sum, item) => sum + item.value, 0);
-  const modifiedTypeData = typeData.map((item) => {
-    const percent = totalTimes > 0 ? (item.value / totalTimes) * 100 : 0;
-    if (percent < 1) {
-      return { ...item, label: { show: false }, labelLine: { show: false } };
-    }
-    return item;
+  // 底部留给分页图例，圆环周围只常驻次数最高的六项。
+  const totalTimes = totalExercise.value;
+  const legendHeightPercent = totalTimes > 0 ? 16 : 0;
+  const pieData = typeData.map(({ name, value }, index) => {
+    const show = index < 6;
+    const percent = ((value / totalTimes) * 100).toFixed(2);
+    return {
+      name,
+      value,
+      percent,
+      label: { show },
+      labelLine: { show },
+      tooltip: { formatter: `{b}: {c}次 (${percent}%)` },
+    };
   });
-
+  const formatPieLabel =
+    (compact: boolean) =>
+    ({ dataIndex }: { dataIndex: number }) => {
+      const item = pieData[dataIndex];
+      if (!item) return '';
+      const detail = compact
+        ? `${item.percent}%`
+        : `${item.value}次 (${item.percent}%)`;
+      return `${shortTypeName(item.name)}\n${detail}`;
+    };
   renderPieChart({
     title: {
-      text: `{val|${totalTimes}}`,
-      subtext: '总次数',
-      top: 'middle' as const,
-      left: 'center' as const,
+      text: `{value|${totalTimes}}\n{label|总次数}`,
+      left: '50%',
+      top: `${(100 - legendHeightPercent) / 2}%`,
+      textAlign: 'center',
+      textVerticalAlign: 'middle',
+      padding: 0,
       textStyle: {
         rich: {
-          val: {
-            fontSize: isMobile.value ? 16 : 20,
-            fontWeight: 'bold' as const,
-          },
+          value: { fontSize: 20, fontWeight: 'bold', lineHeight: 26 },
+          label: { fontSize: 12, fontWeight: 'normal', lineHeight: 18 },
         },
       },
-      subtextStyle: {
-        fontSize: 12,
-      },
     },
-    tooltip: {
-      trigger: 'item',
-      formatter: '{a} <br/>{b}: {c} ({d}%)',
-    },
-    legend: isMobile.value
-      ? {
-          type: 'scroll',
-          orient: 'horizontal',
-          bottom: 0,
-          left: 'center',
-          padding: [0, 0, 0, 0],
-          itemGap: 8,
-        }
-      : {
-          orient: 'vertical',
-          right: 10,
-          top: 'center',
-        },
+    tooltip: { trigger: 'item' },
+    legend: { ...typeLegend, show: totalTimes > 0 },
     series: [
       {
         name: '运动类型分布',
         type: 'pie',
-        radius: isMobile.value ? ['35%', '55%'] : ['40%', '65%'],
-        center: ['50%', '50%'],
-        avoidLabelOverlap: true,
-        itemStyle: {
-          borderWidth: 2,
-        },
+        bottom: `${legendHeightPercent}%`,
         label: {
-          show: true,
           position: 'outside',
-          formatter: (params: any) => {
-            return `${params.name}\n${params.value}次 (${params.percent}%)`;
-          },
-          fontSize: isMobile.value ? 10 : 12,
+          lineHeight: 16,
+          bleedMargin: 4,
         },
-        emphasis: {
-          label: {
-            show: true,
-            fontSize: 14,
-            fontWeight: 'bold',
-          },
+        labelLayout: { hideOverlap: true },
+        data: pieData,
+      },
+    ],
+    media: [
+      {
+        query: { maxWidth: 419 },
+        option: {
+          series: [
+            {
+              radius: ['36%', '56%'],
+              label: { fontSize: 11, formatter: formatPieLabel(true) },
+              labelLine: { length: 10, length2: 5 },
+            },
+          ],
         },
-        labelLine: {
-          show: true,
-          length: isMobile.value ? 5 : 10,
-          length2: isMobile.value ? 5 : 10,
+      },
+      {
+        option: {
+          series: [
+            {
+              radius: ['48%', '75%'],
+              label: { fontSize: 12, formatter: formatPieLabel(false) },
+              labelLine: { length: 10, length2: 10 },
+            },
+          ],
         },
-        data: modifiedTypeData,
       },
     ],
   });
@@ -557,8 +577,11 @@ const reloadStatsData = async (formValues: any, force = true) => {
     statisticsData.value = result;
     statisticsKey = key;
     if (!dailyTypeInitialized) {
-      selectedExerciseType.value =
+      const firstType =
         result[0]?.exerciseTypeId ?? dictOptions.value[0]?.value;
+      selectedExerciseType.value = dictOptions.value.find(
+        (item) => item.value === firstType,
+      )?.value;
       dailyTypeInitialized = true;
     }
     setTimeout(() => {
@@ -685,20 +708,21 @@ const gridOptions = computed<VxeGridProps<RowType>>(() => ({
     {
       type: 'checkbox',
       title: '',
-      width: 50,
+      width: 40,
       fixed: 'left',
       visible: !isMobile.value,
     },
     {
       title: '序号',
       type: 'seq',
-      width: 80,
+      width: 48,
       fixed: 'left',
       visible: !isMobile.value,
     },
     { title: '主键', visible: false },
     {
       field: 'exerciseDate',
+      minWidth: 104,
       title: '运动日期',
       sortable: true,
       headerAlign: 'center',
@@ -707,6 +731,7 @@ const gridOptions = computed<VxeGridProps<RowType>>(() => ({
     },
     {
       field: 'exerciseTypeId',
+      minWidth: 120,
       title: '运动类型',
       sortable: true,
       headerAlign: 'center',
@@ -716,16 +741,17 @@ const gridOptions = computed<VxeGridProps<RowType>>(() => ({
     },
     {
       field: 'exerciseCount',
+      minWidth: 68,
       title: '数量',
       sortable: true,
       headerAlign: 'center',
       align: 'right',
-      className: 'col-count',
       slots: { default: 'exerciseCount' },
       visible: !isMobile.value,
     },
     {
       field: 'description',
+      minWidth: 52,
       title: '备注',
       headerAlign: 'center',
       align: 'left',
@@ -737,7 +763,7 @@ const gridOptions = computed<VxeGridProps<RowType>>(() => ({
       slots: { default: 'action' },
       fixed: 'right',
       title: '操作',
-      width: 130,
+      width: 80,
       align: 'center',
       visible: !isMobile.value,
     },
@@ -977,15 +1003,18 @@ const tableReload = () => {
             class="total-content flex flex-col items-center justify-between gap-4 sm:flex-row"
           >
             <div class="total-info w-full flex-1 text-center sm:w-auto">
-              <div class="total-label">总运动次数</div>
-              <Button
-                v-if="statisticsError"
-                aria-label="重试运动统计"
-                type="text"
-                @click="reloadStatsData(mobileLoadState.formValues)"
-              >
-                <ReloadOutlined />
-              </Button>
+              <div class="total-label">
+                总运动次数
+                <Button
+                  v-if="statisticsError"
+                  class="retry-stats"
+                  aria-label="重试运动统计"
+                  type="text"
+                  @click="reloadStatsData(mobileLoadState.formValues)"
+                >
+                  <ReloadOutlined />
+                </Button>
+              </div>
               <div class="total-amount">{{ totalExercise }}次</div>
             </div>
             <div
@@ -1143,10 +1172,6 @@ const tableReload = () => {
     grid-template-columns: 1fr;
     height: auto;
   }
-
-  .chart-item {
-    height: 350px;
-  }
 }
 
 @media (max-width: 768px) {
@@ -1242,13 +1267,13 @@ const tableReload = () => {
 .table-card :deep(.ant-card-head) {
   min-height: 48px;
   padding: 0 16px;
-  border-bottom: 1px solid #f0f0f0;
+  border-bottom: 1px solid hsl(var(--border));
 }
 
 .table-card :deep(.ant-card-head-title) {
   font-size: 15px;
   font-weight: 600;
-  color: #1f1f1f;
+  color: hsl(var(--foreground));
 }
 
 .table-card :deep(.ant-card-body) {
@@ -1277,15 +1302,9 @@ const tableReload = () => {
 
 .table-card :deep(.vxe-header--column) {
   height: 44px;
-  padding: 0 12px;
   font-weight: 600;
-  color: #262626;
-  background-color: #fafafa !important;
-  border-bottom: 1px solid #e8e8e8;
-}
-
-.table-card :deep(.vxe-body--column) {
-  padding: 0 12px;
+  color: hsl(var(--foreground));
+  background-color: hsl(var(--muted)) !important;
 }
 
 .count-cell {
@@ -1296,38 +1315,30 @@ const tableReload = () => {
   text-align: right;
 }
 
-.table-card :deep(.col-count) {
-  padding-right: 8px !important;
-  padding-left: 4px !important;
-}
-
 .table-card :deep(.vxe-body--row:hover) {
-  background-color: #f0f9ff !important;
+  background-color: hsl(var(--primary) / 8%) !important;
 }
 
 .table-card :deep(.vxe-body--row.row--current) {
-  background-color: #e6f4ff !important;
+  background-color: hsl(var(--primary) / 12%) !important;
 }
 
 .table-card :deep(.vxe-footer--column) {
   height: 44px;
-  padding: 0 12px;
   font-weight: 600;
-  color: #1f1f1f;
-  background-color: #fafafa !important;
-  border-top: 1px solid #e8e8e8;
-}
-
-.table-card :deep(.vxe-footer--column.col--seq),
-.table-card :deep(.vxe-footer--column.col--checkbox) {
-  background-color: #fafafa !important;
+  color: hsl(var(--foreground));
+  background-color: hsl(var(--muted)) !important;
 }
 
 .type-tag {
+  max-width: 100%;
   margin: 0;
   padding: 2px 10px;
+  overflow: hidden;
   font-size: 12px;
   font-weight: 500;
+  text-overflow: ellipsis;
+  vertical-align: middle;
   border-radius: 10px;
 }
 
@@ -1360,9 +1371,19 @@ const tableReload = () => {
 }
 
 .total-label {
+  position: relative;
+  display: inline-block;
   margin-bottom: 8px;
   font-size: 16px;
   opacity: 0.9;
+}
+
+.retry-stats {
+  position: absolute;
+  top: 50%;
+  left: 100%;
+  color: inherit;
+  transform: translateY(-50%);
 }
 
 .total-amount {
@@ -1443,6 +1464,7 @@ const tableReload = () => {
 }
 
 .card-date {
+  flex-shrink: 0;
   margin-left: auto;
   font-size: 12px;
   color: hsl(var(--muted-foreground));

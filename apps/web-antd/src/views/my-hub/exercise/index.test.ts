@@ -17,7 +17,7 @@ vi.mock('#/api/core/exerciseRecord', () => ({
   getStatisticsSummary: mocks.summary,
   deleteBatch: vi.fn(),
 }));
-vi.mock('#/api/core/userDictType', () => ({ getByDictType: mocks.dictionary }));
+vi.mock('#/api/core/userDictData', () => ({ query: mocks.dictionary }));
 vi.mock('@vben/preferences', async () => {
   const { ref } = await import('vue');
   return { usePreferences: () => ({ isMobile: ref(false) }) };
@@ -65,7 +65,8 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.clearAllMocks();
   mocks.dictionary.mockResolvedValue({
-    dictDetailList: [{ id: typeId, dictLabel: '跑步' }],
+    items: [{ id: typeId, dictLabel: '跑步', isEnabled: 1 }],
+    total: 1,
   });
   mocks.query.mockResolvedValue({
     items: [
@@ -171,4 +172,79 @@ it('迟到的统计不能覆盖新筛选，失败保留内容并允许重试', a
     false,
   );
   expect(wrapper.get('.total-amount').text()).toBe('2次');
+});
+
+it('类型较多时按次数降序分页展示图例，保留停用项名称并隐藏未匹配的 ID', async () => {
+  const disabledId = '9223372036854775001';
+  const missingId = '9223372036854775002';
+  const longName = '名称很长的自定义运动类型';
+  const types = Array.from({ length: 200 }, (_, i) => ({
+    id: `9007199254741${String(i).padStart(4, '0')}`,
+    dictLabel: `类型${i}`,
+    isEnabled: 1,
+  }));
+  mocks.dictionary
+    .mockResolvedValueOnce({ items: types, total: 201 })
+    .mockResolvedValueOnce({
+      items: [{ id: disabledId, dictLabel: longName, isEnabled: 0 }],
+      total: 201,
+    });
+  const point = (exerciseTypeId: string, exerciseDate = '2026-10-19') => ({
+    exerciseTypeId,
+    exerciseDate,
+    exerciseCount: 20,
+    recordCount: 2,
+  });
+  mocks.summary.mockResolvedValue([
+    ...types.slice(0, 17).map((item) => point(item.id)),
+    point(disabledId),
+    point(disabledId, '2026-10-18'),
+    point(missingId),
+  ]);
+  await queryPage();
+  await vi.advanceTimersByTimeAsync(100);
+  expect(mocks.dictionary).toHaveBeenLastCalledWith({
+    page: 2,
+    pageSize: 200,
+    condition: { dictType: 'exercise_type' },
+  });
+  const pie = mocks.render.mock.calls.find(
+    ([chart]) => chart.series[0]?.type === 'pie',
+  )?.[0];
+  expect(pie.legend).toMatchObject({
+    type: 'scroll',
+    orient: 'horizontal',
+    bottom: '2%',
+  });
+  const bar = mocks.render.mock.calls.find(
+    ([chart]) => chart.series[0]?.type === 'bar',
+  )?.[0];
+  expect(bar.legend.bottom).toBe(pie.legend.bottom);
+  expect(bar.legend.data).toEqual(pie.legend.data);
+  expect(pie.legend.data).toHaveLength(19);
+  expect(pie.series[0].label.position).toBe('outside');
+  expect(pie.series[0].labelLayout.hideOverlap).toBe(true);
+  for (const [index, item] of pie.series[0].data.entries()) {
+    expect(item.label.show).toBe(index < 6);
+    expect(item.labelLine.show).toBe(item.label.show);
+  }
+  expect(pie.series[0].data).toHaveLength(19);
+  expect(pie.series[0].data[0]).toMatchObject({
+    name: longName,
+    value: 2,
+    tooltip: { formatter: expect.stringContaining('10.00%') },
+  });
+  expect(pie.legend.formatter(longName)).toContain('…');
+  const labels = pie.media.map((layout: any) =>
+    layout.option.series[0].label.formatter({ dataIndex: 0 }),
+  );
+  expect(labels).toEqual([
+    '名称很长的自…\n10.00%',
+    '名称很长的自…\n2次 (10.00%)',
+  ]);
+  expect(pie.series[0].data).toContainEqual(
+    expect.objectContaining({ name: '未知类型', value: 1 }),
+  );
+  expect(JSON.stringify(pie)).not.toContain(missingId);
+  expect(wrapper.get('.total-amount').text()).toBe('20次');
 });
