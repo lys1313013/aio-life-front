@@ -19,6 +19,8 @@ import {
 } from '#/api/core/wechat-web';
 import { useAuthStore } from '#/store';
 
+import { hideWechatLogin } from './wechat-login-entry';
+
 defineOptions({ name: 'QrCodeLogin' });
 const authStore = useAuthStore();
 const router = useRouter();
@@ -48,6 +50,13 @@ function stop() {
   if (timer) clearTimeout(timer);
   timer = undefined;
 }
+function unavailable() {
+  ++revision;
+  stop();
+  hideWechatLogin();
+  void router.replace(LOGIN_PATH);
+}
+
 async function revoke(value: null | WechatWebChallenge) {
   if (value) {
     try {
@@ -72,11 +81,15 @@ async function refresh() {
       return;
     }
     challenge.value = value;
+    if (!value?.qrCode) {
+      unavailable();
+      return;
+    }
     deadline = Date.now() + value.expiresIn * 1000;
     status.value = 'WAITING';
     schedule(current);
   } catch {
-    if (current === revision) status.value = 'ERROR';
+    if (current === revision) unavailable();
   }
 }
 function schedule(current: number) {
@@ -146,6 +159,7 @@ onBeforeUnmount(() => {
           :src="challenge.qrCode"
           alt="微信登录小程序码"
           class="block h-full w-full mix-blend-multiply"
+          @error="unavailable"
         />
       </div>
     </div>

@@ -1,27 +1,20 @@
 <script lang="ts" setup>
 import type { VbenFormSchema } from '@vben/common-ui';
 
-import { computed, onMounted, ref } from 'vue';
+import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
 
 import { AuthenticationLogin, z } from '@vben/common-ui';
 import { $t } from '@vben/locales';
 
-import { getWechatWebCapabilities } from '#/api/core/wechat-web';
 import { useAuthStore } from '#/store';
+
+import { useWechatLoginEntry } from './wechat-login-entry';
 
 defineOptions({ name: 'Login' });
 
 const authStore = useAuthStore();
-const wechatWebEnabled = ref(false);
-onMounted(async () => {
-  try {
-    const capabilities = await getWechatWebCapabilities();
-    wechatWebEnabled.value = capabilities.enabled;
-  } catch {
-    /* 账号密码登录保持可用，接口错误由请求层统一提示。 */
-  }
-});
+const wechatWebEnabled = useWechatLoginEntry();
 
 const formSchema = computed((): VbenFormSchema[] => {
   return [
@@ -94,25 +87,26 @@ const formSchema = computed((): VbenFormSchema[] => {
           {{ $t('authentication.createAccount') }}
         </RouterLink>
       </div>
+      <nav
+        aria-label="隐私与服务协议"
+        class="mt-4 flex flex-wrap justify-center gap-4 text-sm"
+        @keydown.enter.stop
+      >
+        <RouterLink
+          class="inline-flex min-h-11 items-center text-muted-foreground"
+          to="/auth/policy?kind=privacy"
+        >
+          隐私政策
+        </RouterLink>
+        <RouterLink
+          class="inline-flex min-h-11 items-center text-muted-foreground"
+          to="/auth/policy?kind=terms"
+        >
+          服务条款
+        </RouterLink>
+      </nav>
     </template>
   </AuthenticationLogin>
-  <nav
-    aria-label="隐私与服务协议"
-    class="mt-4 flex flex-wrap justify-center gap-4 text-sm"
-  >
-    <RouterLink
-      class="inline-flex min-h-11 items-center text-muted-foreground"
-      to="/auth/policy?kind=privacy"
-    >
-      隐私政策
-    </RouterLink>
-    <RouterLink
-      class="inline-flex min-h-11 items-center text-muted-foreground"
-      to="/auth/policy?kind=terms"
-    >
-      服务条款
-    </RouterLink>
-  </nav>
 </template>
 
 <style scoped>

@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
 import { LOGIN_PATH } from '@vben/constants';
@@ -26,6 +26,9 @@ const {
   retry,
 } = useQrLogin((token) => auth.completeLogin(token));
 const qrImage = ref('');
+const preparing = computed(
+  () => loading.value || (status.value === 'WAITING' && !qrImage.value),
+);
 watch(
   () => ticket.value?.qrContent,
   async (content) => {
@@ -53,38 +56,24 @@ watch(
     <h1 class="text-2xl font-semibold text-foreground">App 扫码登录</h1>
     <div
       class="relative flex h-64 w-64 max-w-full items-center justify-center rounded-xl bg-card"
+      :aria-busy="preparing"
     >
-      <Spin
-        v-if="loading || (!qrImage && !error)"
-        aria-label="正在生成二维码"
-      />
+      <Spin v-if="preparing" size="large" aria-label="正在生成二维码" />
       <img
-        v-else-if="qrImage && !terminal && status === 'WAITING'"
+        v-else-if="status === 'WAITING'"
         :src="qrImage"
         alt="AIO Life 登录二维码"
         class="h-full w-full rounded-xl"
       />
-      <div
-        v-else
-        class="flex flex-col items-center gap-4 p-4 text-center"
-        role="status"
-      >
-        <Spin v-if="!terminal" />
-        <span>{{ text }}</span>
-        <Button v-if="terminal" :loading="loading" @click="refresh">
-          刷新二维码
-        </Button>
-      </div>
+      <Button v-else-if="terminal" @click="refresh">刷新二维码</Button>
+      <Spin v-else />
     </div>
     <p
-      v-if="ticket && !terminal && status === 'WAITING'"
-      class="text-center text-sm text-muted-foreground"
-      role="status"
+      class="min-h-5 text-center text-sm"
+      :class="error ? 'text-destructive' : 'text-muted-foreground'"
+      :role="error ? 'alert' : 'status'"
     >
-      {{ text }}
-    </p>
-    <p v-if="error" role="alert" class="text-center text-sm text-destructive">
-      {{ error }}
+      {{ preparing ? '' : error || text }}
     </p>
     <Button
       v-if="error && !terminal"

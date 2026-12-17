@@ -10,11 +10,14 @@ const api = vi.hoisted(() => ({
   revokeWechatWebLogin: vi.fn().mockResolvedValue(undefined),
 }));
 const login = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+const replace = vi.hoisted(() => vi.fn());
 vi.mock('#/api/core/wechat-web', () => api);
 vi.mock('#/store', () => ({
   useAuthStore: () => ({ authWechatLogin: login }),
 }));
-vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock('vue-router', () => ({
+  useRouter: () => ({ push: vi.fn(), replace }),
+}));
 vi.mock('@vben/constants', () => ({ LOGIN_PATH: '/auth/login' }));
 vi.mock('@ant-design/icons-vue', () => ({
   ReloadOutlined: { template: '<i />' },
@@ -50,6 +53,22 @@ async function poll() {
 }
 
 describe('小程序扫码登录网页版', () => {
+  it('微信取码失败返回账号登录且不开始轮询', async () => {
+    api.createWechatWebLogin.mockRejectedValueOnce(new Error('502'));
+    await open();
+    expect(replace).toHaveBeenCalledExactlyOnceWith('/auth/login');
+    await poll();
+    expect(api.getWechatWebStatus).not.toHaveBeenCalled();
+  });
+  it('图片加载失败停止轮询并在离开时撤销票据', async () => {
+    await open();
+    await wrapper.get('img').trigger('error');
+    expect(replace).toHaveBeenCalledExactlyOnceWith('/auth/login');
+    await poll();
+    expect(api.getWechatWebStatus).not.toHaveBeenCalled();
+    wrapper.unmount();
+    expect(api.revokeWechatWebLogin).toHaveBeenCalledExactlyOnceWith(challenge);
+  });
   it('只有确认后才兑换，扫码状态不签发会话', async () => {
     api.getWechatWebStatus
       .mockResolvedValueOnce({ status: 'SCANNED' })

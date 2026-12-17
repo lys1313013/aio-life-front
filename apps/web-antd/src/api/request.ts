@@ -154,6 +154,9 @@ function createRequestClient(
     errorMessageResponseInterceptor((msg: string, error) => {
       // 忽略特定接口的报错
       if (
+        // 微信取码不可用时登录页会隐藏入口，账号注销页自行展示重试提示。
+        error?.config?.url === '/auth/wechat/web/capabilities' ||
+        error?.config?.url === '/auth/wechat/web/create' ||
         error?.config?.url?.includes('/dashboard/card') ||
         error?.config?.url?.includes('/message/unread-count')
       ) {
