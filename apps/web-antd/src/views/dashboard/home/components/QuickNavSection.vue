@@ -262,11 +262,8 @@ function dragChange() {
         </div>
       </div>
 
-      <!-- 编辑态：4 列可拖网格 + 末尾 "+" 格 -->
-      <div
-        v-else-if="editing"
-        class="grid grid-cols-5 gap-1 overflow-hidden p-2.5 pt-1.5 sm:p-3 sm:pt-1.5"
-      >
+      <!-- 编辑态：拖拽项和添加入口共用网格 -->
+      <div v-else-if="editing" class="qn-grid">
         <draggable
           v-model="draggableModel"
           :animation="150"
@@ -280,11 +277,11 @@ function dragChange() {
         >
           <template #item="{ element }">
             <div
-              class="group relative flex flex-col items-center justify-center rounded-xl py-2 transition-all hover:bg-accent sm:py-3"
+              class="group relative flex flex-col items-center justify-center rounded-xl transition-all hover:bg-accent"
             >
               <!-- 拖拽手柄 -->
               <span
-                class="qn-drag-handle absolute left-2 top-2 cursor-grab p-1 text-muted-foreground opacity-30 transition-opacity hover:opacity-100"
+                class="qn-drag-handle absolute left-0 top-0 w-1/2 max-w-6 cursor-grab py-1 text-muted-foreground opacity-30 transition-opacity hover:opacity-100"
                 title="拖拽排序"
                 aria-hidden="true"
               >
@@ -310,43 +307,42 @@ function dragChange() {
               <AButton
                 size="small"
                 type="text"
-                class="!absolute right-1 top-1 z-10 !h-6 !w-6 !p-0 text-muted-foreground hover:text-destructive"
+                class="!absolute right-0 top-0 z-10 !h-6 !w-1/2 max-w-6 !p-0 !pl-2 text-muted-foreground hover:text-destructive"
+                :aria-label="`移除${element.title}`"
                 @click.stop="removeItem(element.menuId)"
               >
                 ×
               </AButton>
-              <div class="flex flex-col items-center justify-center">
-                <VbenIcon
-                  :style="{
-                    color: menuVisuals.menuVisual(element.menuId, {
-                      icon: element.icon,
-                      iconColor: element.color,
-                    }).iconColor,
-                  }"
-                  :icon="
-                    menuVisuals.menuVisual(element.menuId, {
-                      icon: element.icon,
-                      iconColor: element.color,
-                    }).icon
-                  "
-                  class="size-5 sm:size-6"
-                />
-                <span
-                  class="mt-1 truncate text-[10px] sm:mt-1.5 sm:text-xs"
-                  :class="{
-                    'line-through opacity-50': element.isEnabled === 0,
-                  }"
-                  >{{ element.title }}</span
-                >
-              </div>
+              <VbenIcon
+                :style="{
+                  color: menuVisuals.menuVisual(element.menuId, {
+                    icon: element.icon,
+                    iconColor: element.color,
+                  }).iconColor,
+                }"
+                :icon="
+                  menuVisuals.menuVisual(element.menuId, {
+                    icon: element.icon,
+                    iconColor: element.color,
+                  }).icon
+                "
+                class="size-5 sm:size-6"
+              />
+              <span
+                class="qn-label"
+                :title="element.title"
+                :class="{
+                  'line-through opacity-50': element.isEnabled === 0,
+                }"
+                >{{ element.title }}</span
+              >
             </div>
           </template>
         </draggable>
 
-        <!-- 末尾 "+"格：非拖拽项，与 draggable 的 items 共用 4 列网格 -->
         <div
           v-if="draft.length < QUICK_NAV_MAX"
-          class="flex cursor-pointer flex-col items-center justify-center rounded-xl py-2 text-muted-foreground transition-all hover:bg-accent sm:py-3"
+          class="flex cursor-pointer flex-col items-center justify-center rounded-xl text-muted-foreground transition-all hover:bg-accent"
           @click="openPicker"
         >
           <span class="text-xl">+</span>
@@ -355,10 +351,10 @@ function dragChange() {
       </div>
 
       <!-- 默认态 -->
-      <div v-else class="grid grid-cols-5 gap-1 p-2.5 pt-1.5 sm:p-3 sm:pt-1.5">
+      <div v-else class="qn-grid">
         <template v-for="item in navItems" :key="item.title">
           <div
-            class="group flex cursor-pointer flex-col items-center justify-center rounded-xl py-2 transition-all hover:bg-accent sm:py-3"
+            class="group flex cursor-pointer flex-col items-center justify-center rounded-xl transition-all hover:bg-accent"
             @click="handleItemClick(item)"
           >
             <VbenIcon
@@ -366,9 +362,7 @@ function dragChange() {
               :icon="item.icon"
               class="size-5 transition-all duration-300 group-hover:scale-125 sm:size-6"
             />
-            <span class="mt-1 truncate text-[10px] sm:mt-1.5 sm:text-xs">{{
-              item.title
-            }}</span>
+            <span class="qn-label" :title="item.title">{{ item.title }}</span>
           </div>
         </template>
       </div>
@@ -386,6 +380,19 @@ function dragChange() {
 </template>
 
 <style scoped>
+.qn-grid {
+  container-type: inline-size;
+
+  @apply grid h-full grid-cols-5 grid-rows-3 gap-1 p-2.5 pt-1.5 sm:p-3 sm:pt-1.5;
+}
+
+/* 短标题也预留两行，保持同排图标对齐。 */
+.qn-label {
+  font-size: clamp(10px, 4cqi, 12px);
+
+  @apply mt-1 line-clamp-2 h-[2lh] w-full break-words break-keep text-center leading-tight;
+}
+
 .quick-nav-shell :deep(.qn-ghost) {
   opacity: 0.4;
 }
