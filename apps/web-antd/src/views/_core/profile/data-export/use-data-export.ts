@@ -69,12 +69,20 @@ export function useDataExport() {
       jobs.value = history.items;
       total.value = history.total;
       if (nextCatalog) {
-        const first = !catalog.value;
+        const available = nextCatalog.datasets
+          .filter((item) => item.state === 'AVAILABLE')
+          .map((item) => item.key);
+        if (catalog.value) {
+          const retained = selected.value.filter((key) =>
+            available.includes(key),
+          );
+          if (retained.length !== selected.value.length)
+            selected.value = retained;
+          if (catalog.value.version !== nextCatalog.version) requestKey = '';
+        } else {
+          selected.value = available;
+        }
         catalog.value = nextCatalog;
-        if (first)
-          selected.value = nextCatalog.datasets
-            .filter((item) => item.state !== 'UNAVAILABLE')
-            .map((item) => item.key);
       }
     } catch {
       if (version === revision && sequence === readSequence)

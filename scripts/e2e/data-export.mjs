@@ -42,17 +42,13 @@ try {
     '/me/data-exports/catalog': {
       version: 'v1',
       verificationMethod: 'PASSWORD',
+      artifactHours: 24,
       datasets: [
-        { key: 'tasks', title: '待办', state: 'AVAILABLE' },
-        {
-          key: 'cards',
-          title: '银行卡',
-          state: 'LOCKED',
-          lockedMenu: '/finance/bank-cards',
-        },
-        { key: 'graph', title: '人物关系', state: 'UNAVAILABLE' },
+        { key: 'user', title: '个人资料', state: 'AVAILABLE' },
+        { key: 'device', title: '设备', state: 'AVAILABLE' },
+        { key: 'relationship_nodes', title: '人物档案', state: 'UNAVAILABLE' },
       ],
-      exclusions: ['不含登录凭据、附件原件'],
+      exclusions: ['不含附件、登录凭据、密码库数据和完整卡号'],
     },
   };
   await page.route('**/*', async (route) => {
@@ -131,7 +127,9 @@ try {
       await panel.locator('details').evaluate((node) => {
         node.open = true;
       });
-      await expect(panel.getByText('人物关系', { exact: true })).toBeVisible();
+      await expect(panel.locator('summary')).toHaveText('导出范围（2 项）');
+      await expect(panel.getByText('个人资料', { exact: true })).toBeVisible();
+      await expect(panel.getByText('人物档案', { exact: true })).toBeVisible();
       assert.ok(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,
@@ -155,7 +153,7 @@ try {
   assert.equal(write.headers['x-export-grant'], 'single-use-grant');
   assert.match(write.headers['idempotency-key'], /^[a-z0-9-]{36}$/);
   assert.deepEqual(write.body, {
-    datasetKeys: ['tasks', 'cards'],
+    datasetKeys: ['user', 'device'],
     catalogVersion: 'v1',
   });
   await panel.getByRole('button', { name: '取消导出', exact: true }).click();
