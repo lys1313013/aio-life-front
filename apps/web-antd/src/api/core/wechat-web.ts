@@ -1,3 +1,6 @@
+import type { ApiRequests } from '#/api/payload';
+
+import { pickPayload } from '#/api/payload';
 import { requestClient } from '#/api/request';
 
 export interface WechatWebCredentials {
@@ -26,6 +29,27 @@ export async function getWechatWebCapabilities() {
 
 export async function createWechatWebLogin() {
   return requestClient.post<WechatWebChallenge>('/auth/wechat/web/create');
+}
+
+export async function createWechatPasswordChallenge() {
+  return requestClient.post<WechatWebChallenge>(
+    '/auth/wechat/web/password-challenges',
+  );
+}
+
+export async function createWechatEmailChallenge() {
+  return requestClient.post<WechatWebChallenge>(
+    '/auth/wechat/web/email-challenges',
+  );
+}
+
+export async function initializeWechatPassword(
+  data: ApiRequests['WechatWebLoginController_PasswordRequest'],
+) {
+  return requestClient.post<void>(
+    '/auth/wechat/web/password',
+    pickPayload('WechatWebLoginController_PasswordRequest', data),
+  );
 }
 
 // 密钥只放在请求体，不放进二维码、URL、路由或持久化存储。

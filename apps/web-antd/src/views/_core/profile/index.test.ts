@@ -9,7 +9,8 @@ const query = reactive({ tab: 'basic' });
 vi.mock('vue-router', () => ({
   useRoute: () => ({ query }),
 }));
-vi.mock('@vben/stores', () => ({ useUserStore: () => ({ userInfo: {} }) }));
+const userInfo = reactive({ hasPassword: true, wechatBound: true });
+vi.mock('@vben/stores', () => ({ useUserStore: () => ({ userInfo }) }));
 vi.mock('@vben/common-ui', () => ({
   Profile: {
     name: 'Profile',
@@ -38,7 +39,12 @@ vi.mock('./menu-display-setting.vue', () => ({
 vi.mock('./notification-setting.vue', () => ({
   default: { template: '<div />' },
 }));
-vi.mock('./password-setting.vue', () => ({ default: { template: '<div />' } }));
+vi.mock('./initial-password-setting.vue', () => ({
+  default: { template: '<div>微信验证</div>' },
+}));
+vi.mock('./password-setting.vue', () => ({
+  default: { template: '<div>旧密码</div>' },
+}));
 vi.mock('./secondary-password-setting.vue', () => ({
   default: { template: '<div />' },
 }));
@@ -50,9 +56,29 @@ enableAutoUnmount(afterEach);
 afterEach(() => {
   vi.restoreAllMocks();
   query.tab = 'basic';
+  userInfo.hasPassword = true;
 });
 
 describe('个人中心', () => {
+  it('微信无密码账号设密后直接切换到修改密码', async () => {
+    query.tab = 'password';
+    userInfo.hasPassword = false;
+    const wrapper = mount(ProfilePage);
+    const profile = wrapper.findComponent({ name: 'Profile' });
+    expect(profile.props('tabs')).toContainEqual({
+      label: '设置密码',
+      value: 'password',
+    });
+    expect(wrapper.text()).toBe('微信验证');
+    userInfo.hasPassword = true;
+    await nextTick();
+    expect(profile.props('tabs')).toContainEqual({
+      label: '修改密码',
+      value: 'password',
+    });
+    expect(wrapper.text()).toBe('旧密码');
+  });
+
   it('当前页面可以切到账号绑定标签', async () => {
     const wrapper = mount(ProfilePage);
     expect(wrapper.text()).toBe('基本设置');

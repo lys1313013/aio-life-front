@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 
 import { Profile } from '@vben/common-ui';
@@ -10,6 +10,7 @@ import CategoryManagementSetting from './category-management-setting.vue';
 import CbtiSetting from './cbti-setting.vue';
 import DataExportSetting from './data-export/index.vue';
 import HomeCardSetting from './home-card-setting.vue';
+import InitialPasswordSetting from './initial-password-setting.vue';
 import MbtiSetting from './mbti-setting.vue';
 import MenuDisplaySetting from './menu-display-setting.vue';
 import ProfileNotificationSetting from './notification-setting.vue';
@@ -21,7 +22,12 @@ import UserBindSetting from './user-bind.vue';
 const route = useRoute();
 const userStore = useUserStore();
 
-const tabs = ref([
+const firstPassword = computed(
+  () =>
+    userStore.userInfo?.wechatBound === true &&
+    userStore.userInfo.hasPassword === false,
+);
+const tabs = computed(() => [
   { label: '隐私与账号', value: 'privacy' },
   { label: '数据导出', value: 'data-export' },
   { label: '分类管理', value: 'categories' },
@@ -34,7 +40,7 @@ const tabs = ref([
     value: 'bind',
   },
   {
-    label: '修改密码',
+    label: firstPassword.value ? '设置密码' : '修改密码',
     value: 'password',
   },
   {
@@ -103,7 +109,13 @@ watch(
       <CategoryManagementSetting v-if="tabsValue === 'categories'" />
       <ProfileBase v-if="tabsValue === 'basic'" />
       <UserBindSetting v-if="tabsValue === 'bind'" />
-      <ProfilePasswordSetting v-if="tabsValue === 'password'" />
+      <template v-if="tabsValue === 'password'">
+        <InitialPasswordSetting
+          v-if="firstPassword"
+          :key="userStore.userInfo?.id"
+        />
+        <ProfilePasswordSetting v-else />
+      </template>
       <SecondaryPasswordSetting v-if="tabsValue === 'secondary-password'" />
       <MenuDisplaySetting v-if="tabsValue === 'menu-display'" />
       <HomeCardSetting v-if="tabsValue === 'home-cards'" />

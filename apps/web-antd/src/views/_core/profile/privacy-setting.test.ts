@@ -34,9 +34,9 @@ vi.mock('#/components/legal-policy/use-legal-policy', () => ({
 vi.mock('#/components/legal-policy/LegalPolicyContent.vue', () => ({
   default: { template: '<div />' },
 }));
-vi.mock('./closure-wechat-verification.vue', () => ({
+vi.mock('./wechat-verification.vue', () => ({
   default: {
-    name: 'ClosureWechatVerification',
+    name: 'WechatVerification',
     emits: ['verified'],
     template: '<div>微信验证</div>',
   },
@@ -157,12 +157,10 @@ describe('账号注销', () => {
     });
     const wrapper = await open();
     await wrapper.get('#closure-confirmation').setValue('注销账号');
-    wrapper
-      .findComponent({ name: 'ClosureWechatVerification' })
-      .vm.$emit('verified', {
-        scene: 'fixture-scene',
-        browserSecret: 'fixture-secret',
-      });
+    wrapper.findComponent({ name: 'WechatVerification' }).vm.$emit('verified', {
+      scene: 'fixture-scene',
+      browserSecret: 'fixture-secret',
+    });
     await flushPromises();
     wrapper.findComponent({ name: 'Popconfirm' }).vm.$emit('confirm');
     await flushPromises();

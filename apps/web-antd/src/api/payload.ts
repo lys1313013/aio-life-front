@@ -130,6 +130,12 @@ export interface BankCardTagReq {
   isEnabled: number;
 }
 
+export interface BindEmailReq {
+  email: string;
+  code: string;
+  verificationTicket?: null | string;
+}
+
 export interface BodyProfileSaveReq {
   version: number;
   heightCm?: null | number | string;
@@ -188,6 +194,11 @@ export interface CbtiTestReq {
 export interface ChangePasswordReq {
   oldPassword?: null | string;
   newPassword?: null | string;
+}
+
+export interface ChangeUsernameReq {
+  currentUsername: string;
+  newUsername: string;
 }
 
 export interface CloseAccountReq {
@@ -278,6 +289,15 @@ export interface DoubanMovieImportReq {
   doubanUserId?: null | string;
   duplicatePolicy?: null | string;
   records?: Array<DoubanMovieImportItemReq> | null;
+}
+
+export interface EmailBindingCodeReq {
+  email: string;
+  password?: null | string;
+  loginCode?: null | string;
+  scene?: null | string;
+  browserSecret?: null | string;
+  verificationTicket?: null | string;
 }
 
 export interface EventRecordCreateReq {
@@ -1290,6 +1310,13 @@ export interface UserUpdateReq {
   introduction?: null | string;
 }
 
+export interface VerifyEmailChangeReq {
+  currentCode?: null | string;
+  loginCode?: null | string;
+  scene?: null | string;
+  browserSecret?: null | string;
+}
+
 export interface WardrobeCategorySaveReq {
   name?: null | string;
   icon?: null | string;
@@ -1337,7 +1364,14 @@ export interface WechatWebLoginController_BrowserRequest {
 
 export interface WechatWebLoginController_ConfirmRequest {
   scene: string;
+  purpose: string;
   loginCode: string;
+}
+
+export interface WechatWebLoginController_PasswordRequest {
+  scene: string;
+  browserSecret: string;
+  newPassword: string;
 }
 
 export interface WechatWebLoginController_ScanRequest {
@@ -1361,6 +1395,7 @@ export interface ApiRequests {
   BankCardMoveReq: BankCardMoveReq;
   BankCardReq: BankCardReq;
   BankCardTagReq: BankCardTagReq;
+  BindEmailReq: BindEmailReq;
   BodyProfileSaveReq: BodyProfileSaveReq;
   BrowserExtensionAuthorizeReq: BrowserExtensionAuthorizeReq;
   BrowserExtensionExchangeReq: BrowserExtensionExchangeReq;
@@ -1368,6 +1403,7 @@ export interface ApiRequests {
   CbtiPersonalitySaveReq: CbtiPersonalitySaveReq;
   CbtiTestReq: CbtiTestReq;
   ChangePasswordReq: ChangePasswordReq;
+  ChangeUsernameReq: ChangeUsernameReq;
   CloseAccountReq: CloseAccountReq;
   CommonReq: CommonReq;
   DeviceCreateReq: DeviceCreateReq;
@@ -1377,6 +1413,7 @@ export interface ApiRequests {
   DoubanImportMetadataReq: DoubanImportMetadataReq;
   DoubanMovieImportItemReq: DoubanMovieImportItemReq;
   DoubanMovieImportReq: DoubanMovieImportReq;
+  EmailBindingCodeReq: EmailBindingCodeReq;
   EventRecordCreateReq: EventRecordCreateReq;
   EventRecordUpdateReq: EventRecordUpdateReq;
   ExerciseRecordCreateReq: ExerciseRecordCreateReq;
@@ -1489,6 +1526,7 @@ export interface ApiRequests {
   UserThirdPartyAccountUpdateReq: UserThirdPartyAccountUpdateReq;
   UserThirdPartyAccountVerifyReq: UserThirdPartyAccountVerifyReq;
   UserUpdateReq: UserUpdateReq;
+  VerifyEmailChangeReq: VerifyEmailChangeReq;
   WardrobeCategorySaveReq: WardrobeCategorySaveReq;
   WardrobeItemSaveReq: WardrobeItemSaveReq;
   WechatAuthRequests_Bind: WechatAuthRequests_Bind;
@@ -1497,6 +1535,7 @@ export interface ApiRequests {
   WechatAuthRequests_Register: WechatAuthRequests_Register;
   WechatWebLoginController_BrowserRequest: WechatWebLoginController_BrowserRequest;
   WechatWebLoginController_ConfirmRequest: WechatWebLoginController_ConfirmRequest;
+  WechatWebLoginController_PasswordRequest: WechatWebLoginController_PasswordRequest;
   WechatWebLoginController_ScanRequest: WechatWebLoginController_ScanRequest;
   WereadConnectionReq: WereadConnectionReq;
 }
@@ -1621,6 +1660,11 @@ const fields: Record<string, Record<string, null | string>> = {
     color: null,
     isEnabled: null,
   },
+  BindEmailReq: {
+    email: null,
+    code: null,
+    verificationTicket: null,
+  },
   BodyProfileSaveReq: {
     version: null,
     heightCm: null,
@@ -1673,6 +1717,10 @@ const fields: Record<string, Record<string, null | string>> = {
   ChangePasswordReq: {
     oldPassword: null,
     newPassword: null,
+  },
+  ChangeUsernameReq: {
+    currentUsername: null,
+    newUsername: null,
   },
   CloseAccountReq: {
     confirmation: null,
@@ -1754,6 +1802,14 @@ const fields: Record<string, Record<string, null | string>> = {
     doubanUserId: null,
     duplicatePolicy: null,
     records: 'DoubanMovieImportItemReq',
+  },
+  EmailBindingCodeReq: {
+    email: null,
+    password: null,
+    loginCode: null,
+    scene: null,
+    browserSecret: null,
+    verificationTicket: null,
   },
   EventRecordCreateReq: {
     title: null,
@@ -2653,6 +2709,12 @@ const fields: Record<string, Record<string, null | string>> = {
     role: null,
     introduction: null,
   },
+  VerifyEmailChangeReq: {
+    currentCode: null,
+    loginCode: null,
+    scene: null,
+    browserSecret: null,
+  },
   WardrobeCategorySaveReq: {
     name: null,
     icon: null,
@@ -2693,7 +2755,13 @@ const fields: Record<string, Record<string, null | string>> = {
   },
   WechatWebLoginController_ConfirmRequest: {
     scene: null,
+    purpose: null,
     loginCode: null,
+  },
+  WechatWebLoginController_PasswordRequest: {
+    scene: null,
+    browserSecret: null,
+    newPassword: null,
   },
   WechatWebLoginController_ScanRequest: {
     scene: null,
@@ -3042,6 +3110,7 @@ const queryFields: Record<string, string[]> = {
   '/auth/codes': [],
   '/auth/secondary-password/status': [],
   '/auth/secondary-lock/menus': [],
+  '/auth/username': [],
   '/auth/wechat/mini/capabilities': [],
   '/auth/wechat/web/capabilities': [],
   '/system/logs/{type:operation|access}': [
@@ -3764,6 +3833,24 @@ const requestModels: Array<{
   },
   {
     method: 'POST',
+    path: '/auth/email-binding/verify',
+    model: 'VerifyEmailChangeReq',
+    list: false,
+  },
+  {
+    method: 'POST',
+    path: '/auth/email-binding/code',
+    model: 'EmailBindingCodeReq',
+    list: false,
+  },
+  {
+    method: 'POST',
+    path: '/auth/email-binding',
+    model: 'BindEmailReq',
+    list: false,
+  },
+  {
+    method: 'POST',
     path: '/message/admin/send',
     model: 'MessageCreateReq',
     list: false,
@@ -3828,6 +3915,12 @@ const requestModels: Array<{
     list: false,
   },
   {
+    method: 'PUT',
+    path: '/auth/username',
+    model: 'ChangeUsernameReq',
+    list: false,
+  },
+  {
     method: 'POST',
     path: '/auth/wechat/mini/login',
     model: 'WechatAuthRequests_Login',
@@ -3849,6 +3942,12 @@ const requestModels: Array<{
     method: 'POST',
     path: '/auth/wechat/mini/password',
     model: 'WechatAuthRequests_InitializePassword',
+    list: false,
+  },
+  {
+    method: 'POST',
+    path: '/auth/wechat/web/password',
+    model: 'WechatWebLoginController_PasswordRequest',
     list: false,
   },
   {
@@ -5682,6 +5781,12 @@ export interface UserVO {
   isOnline: boolean | null;
 }
 
+export interface UsernameChangeVO {
+  accountUsername: null | string;
+  year: number;
+  remainingChanges: number;
+}
+
 export interface WardrobeItemVO {
   id: null | string;
   name: null | string;
@@ -5732,6 +5837,11 @@ export interface WechatWebLoginService_Challenge {
   browserSecret: null | string;
   qrCode: null | string;
   expiresIn: number;
+}
+
+export interface WechatWebLoginService_ScanResult {
+  status: null | string;
+  purpose: null | string;
 }
 
 export interface WeeklyAnalysisVO {

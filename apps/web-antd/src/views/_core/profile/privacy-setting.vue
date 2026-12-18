@@ -14,7 +14,7 @@ import LegalPolicyContent from '#/components/legal-policy/LegalPolicyContent.vue
 import { useLegalPolicy } from '#/components/legal-policy/use-legal-policy';
 import { useAuthStore } from '#/store';
 
-import ClosureWechatVerification from './closure-wechat-verification.vue';
+import WechatVerification from './wechat-verification.vue';
 
 const emit = defineEmits<{ exportData: [] }>();
 const auth = useAuthStore();
@@ -174,7 +174,8 @@ async function submit() {
             :disabled="saving"
           />
         </div>
-        <ClosureWechatVerification
+        <WechatVerification
+          purpose="closure"
           v-if="method === 'wechat'"
           :key="qrRevision"
           :disabled="saving"
