@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { VbenFormSchema } from '#/adapter/form';
 
-import { computed, onMounted, ref } from 'vue';
+import { computed, markRaw, onMounted, ref } from 'vue';
 
 import { ProfileBaseSetting } from '@vben/common-ui';
 
@@ -16,6 +16,8 @@ import { useAuthStore } from '#/store/auth';
 import { fetchAuthImageUrl } from '#/utils/file';
 
 import { avatarFileList, avatarProfilePayload } from './avatar-settings';
+import EmailBindingField from './email-binding-field.vue';
+import UsernameField from './username-field.vue';
 
 const authStore = useAuthStore();
 const profileBaseSettingRef = ref();
@@ -88,11 +90,21 @@ const formSchema = computed((): VbenFormSchema[] => {
       label: '昵称',
     },
     {
+      fieldName: 'accountUsername',
+      component: markRaw(UsernameField),
+      modelPropName: 'value',
+      label: '登录账号',
+      componentProps: {
+        disabled: saving.value || uploading.value > 0 || !ready.value,
+      },
+    },
+    {
       fieldName: 'email',
-      component: 'Input',
+      component: markRaw(EmailBindingField),
+      modelPropName: 'value',
       label: '邮箱',
       componentProps: {
-        disabled: true,
+        disabled: saving.value || uploading.value > 0 || !ready.value,
       },
     },
     {
