@@ -18,16 +18,24 @@ import dayjs from 'dayjs';
 import { queryByDateRange } from '#/api/core/time-tracker';
 import { listCategories } from '#/api/core/time-tracker-category';
 import TimeTrackerModal from '#/views/time/time-tracker/components/TimeTrackerModal.vue';
+import {
+  freeMinutesBefore,
+  freeTimeRanges,
+} from '#/views/time/time-tracker/time-selection';
+import { formatDuration } from '#/views/time/time-tracker/utils';
 
 import TimeCardDay from './components/TimeCardDay.vue';
 import { createTimeCardSwipe } from './utils/time-card-swipe';
 import { useHomeRequest } from './utils/useHomeRequest';
 
-const props = defineProps<{ sorting?: boolean; today: string }>();
+const props = defineProps<{
+  nowMinutes: number;
+  sorting?: boolean;
+  today: string;
+}>();
 const emit = defineEmits<{
   success: [];
   'update:date': [value: string];
-  'update:last-end': [value: number];
 }>();
 
 const viewport = ref<HTMLDivElement>();
@@ -37,6 +45,18 @@ const displayedDate = ref('');
 let selectedDate = '';
 let requestedDate = '';
 const snapshots = shallowRef<Record<string, TimeSlot[]>>({});
+const freeRanges = computed(() => {
+  const date = displayedDate.value;
+  const records = snapshots.value[date];
+  return date === props.today && records?.length
+    ? freeTimeRanges({ date }, records)
+    : null;
+});
+const unrecordedText = computed(() =>
+  freeRanges.value === null
+    ? ''
+    : formatDuration(freeMinutesBefore(freeRanges.value, props.nowMinutes)),
+);
 const categories = shallowRef<TimeTrackerCategoryEntity[]>([]);
 const animateChartDate = ref('');
 const dragOffset = ref(0);
@@ -61,17 +81,9 @@ const trackStyle = computed(() => ({
 }));
 
 function display(date: string) {
-  const records = snapshots.value[date];
-  if (!records) return;
+  if (!snapshots.value[date]) return;
   displayedDate.value = date;
   emit('update:date', date);
-  emit(
-    'update:last-end',
-    records.reduce(
-      (boundary, record) => Math.max(boundary, record.endMinute + 1),
-      0,
-    ),
-  );
 }
 
 function targetDate() {
@@ -283,6 +295,7 @@ onBeforeUnmount(() => {
 
 defineExpose({
   date: displayedDate,
+  unrecordedText,
   ignoreClick,
   loadData,
   loading,

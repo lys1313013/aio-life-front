@@ -227,8 +227,6 @@ const {
 const thinkModalVisible = ref(false);
 const editingThoughtId = ref<null | string>(null);
 const timeTrackerModalRef = ref();
-// 上次时迹记录末分钟结束后的边界（分钟数，0 表示今日无记录）
-const timeTrackerLastEnd = ref(0);
 const timeTrackerDate = ref('');
 const timeTrackerToday = ref(dayjs().format('YYYY-MM-DD'));
 const timeTrackerDateCaption = computed(() =>
@@ -236,24 +234,8 @@ const timeTrackerDateCaption = computed(() =>
     ? timeTrackerDate.value
     : '',
 );
-// 当前时间（分钟数），每分钟更新，用于计算"距离上次记录已过去多久"
 const nowMinutes = ref(new Date().getHours() * 60 + new Date().getMinutes());
 const timeTrackerNowTimer = ref<ReturnType<typeof setInterval>>();
-// 距离上次记录已过去的时长（格式化）
-const timeTrackerElapsedText = computed(() => {
-  if (
-    timeTrackerDate.value !== timeTrackerToday.value ||
-    timeTrackerLastEnd.value <= 0
-  )
-    return '';
-  const elapsed = nowMinutes.value - timeTrackerLastEnd.value;
-  if (elapsed <= 0) return '0m';
-  const h = Math.floor(elapsed / 60);
-  const m = elapsed % 60;
-  if (h > 0 && m > 0) return `${h}h${m}m`;
-  if (h > 0) return `${h}h`;
-  return `${m}m`;
-});
 const exerciseModalRef = ref();
 const exerciseSummaryCardRef = ref();
 const exerciseLoading = ref(true);
@@ -849,10 +831,10 @@ watch(
               @click.stop="openTimeTracker"
             >
               <span
-                v-if="timeTrackerElapsedText"
+                v-if="timeTrackerCardRef?.unrecordedText"
                 class="font-mono text-xs tabular-nums leading-none text-foreground"
               >
-                {{ timeTrackerElapsedText }}
+                {{ timeTrackerCardRef.unrecordedText }}
               </span>
               <span class="text-sm leading-none text-muted-foreground">+</span>
             </button>
@@ -865,9 +847,9 @@ watch(
                 }
               "
               :sorting="dragging"
+              :now-minutes="nowMinutes"
               :today="timeTrackerToday"
               @success="handleTimeTrackerSuccess"
-              @update:last-end="(v) => (timeTrackerLastEnd = v)"
               @update:date="(v) => (timeTrackerDate = v)"
             />
           </div>

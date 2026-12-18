@@ -48,14 +48,35 @@ beforeEach(() => {
 });
 enableAutoUnmount(afterEach);
 afterEach(() => vi.useRealTimers());
-it('刷新失败保留时迹、图表和上次记录边界，重试成功才更新', async () => {
+it('待记录时长累加零点至当前分钟的空档，时钟更新不重新请求', async () => {
+  mocks.records.mockResolvedValueOnce([
+    {
+      id: '9223372036854775807',
+      categoryId: 'category',
+      date: dayjs().format('YYYY-MM-DD'),
+      startMinute: 720,
+      endMinute: 750,
+    },
+  ]);
   const wrapper = mountCard();
   await flushPromises();
-  expect(wrapper.emitted('update:last-end')?.at(-1)).toEqual([91]);
+  expect(wrapper.vm.unrecordedText).toBe('12h29m');
+  await wrapper.setProps({ nowMinutes: 781 });
+  expect(wrapper.vm.unrecordedText).toBe('12h30m');
+  expect(mocks.records).toHaveBeenCalledTimes(1);
+  mocks.records.mockResolvedValueOnce([]);
+  await wrapper.vm.loadData();
+  expect(wrapper.vm.unrecordedText).toBe('');
+});
+
+it('刷新失败保留时迹、图表和待记录时长，重试成功才更新', async () => {
+  const wrapper = mountCard();
+  await flushPromises();
+  expect(wrapper.vm.unrecordedText).toBe('12h29m');
   const renders = mocks.render.mock.calls.length;
   mocks.records.mockRejectedValueOnce(new Error('offline'));
   await wrapper.vm.loadData();
-  expect(wrapper.emitted('update:last-end')?.at(-1)).toEqual([91]);
+  expect(wrapper.vm.unrecordedText).toBe('12h29m');
   expect(mocks.render).toHaveBeenCalledTimes(renders);
   expect(wrapper.text()).toContain('工作');
   expect(wrapper.vm.failed).toBe(true);
@@ -63,7 +84,7 @@ it('刷新失败保留时迹、图表和上次记录边界，重试成功才更�
   await flushPromises();
   expect(wrapper.vm.failed).toBe(false);
 });
-it('保存后查询使旧响应失效，明细和边界一起使用最新结果', async () => {
+it('保存后查询使旧响应失效，明细和待记录时长一起使用最新结果', async () => {
   let finish!: (data: unknown[]) => void;
   mocks.records.mockImplementationOnce(
     () =>
@@ -87,7 +108,7 @@ it('保存后查询使旧响应失效，明细和边界一起使用最新结果'
     { id: 'old', categoryId: 'category', startMinute: 60, endMinute: 90 },
   ]);
   await flushPromises();
-  expect(wrapper.emitted('update:last-end')?.at(-1)).toEqual([121]);
+  expect(wrapper.vm.unrecordedText).toBe('12h39m');
   expect(mocks.render).toHaveBeenCalledTimes(2);
 });
 
@@ -104,7 +125,7 @@ it('首次加载失败提供重试，不显示成功空态', async () => {
 
 function mountCard() {
   const wrapper = mount(TimeTracker, {
-    props: { today: dayjs().format('YYYY-MM-DD') },
+    props: { nowMinutes: 780, today: dayjs().format('YYYY-MM-DD') },
     global: { directives: { loading: {} } },
   });
   const surface = wrapper.get('.time-day-swipe');
@@ -151,6 +172,7 @@ it('右滑前一天、左滑后一天；跨月刷新保留浏览日期且不进�
     vi.advanceTimersByTime(360);
     await flushPromises();
     expect(wrapper.vm.date).toBe('2026-02-28');
+    expect(wrapper.vm.unrecordedText).toBe('');
     expect(mocks.records).toHaveBeenLastCalledWith({
       condition: { startDate: '2026-02-27', endDate: '2026-03-01' },
     });

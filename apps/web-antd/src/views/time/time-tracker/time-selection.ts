@@ -32,6 +32,16 @@ export function freeTimeRanges(
   return ranges;
 }
 
+// 空档包含首尾分钟，只统计当前分钟之前已经过去的部分。
+export function freeMinutesBefore(ranges: MinuteRange[], nowMinutes: number) {
+  let minutes = 0;
+  for (const { min, max } of ranges) {
+    if (min >= nowMinutes) break;
+    minutes += Math.min(max + 1, nowMinutes) - min;
+  }
+  return minutes;
+}
+
 export function endBounds(ranges: MinuteRange[], start: number) {
   const gap = ranges.find((range) => start >= range.min && start <= range.max);
   return { min: start, max: gap?.max ?? -1 };

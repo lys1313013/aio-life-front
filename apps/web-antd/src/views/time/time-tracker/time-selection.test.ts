@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   endBounds,
+  freeMinutesBefore,
   freeTimeRanges,
   linkedEndMinute,
   nearestTime,
@@ -20,6 +21,18 @@ const existing = [
 ];
 
 describe('时迹时间禁选范围', () => {
+  it('累计已过去的空档，合并重叠记录，不扣除未来分钟', () => {
+    const ranges = freeTimeRanges({}, [
+      { startMinute: 800, endMinute: 820 },
+      { startMinute: 760, endMinute: 790 },
+      { startMinute: 60, endMinute: 90 },
+      { startMinute: 80, endMinute: 119 },
+    ]);
+    expect(freeMinutesBefore(ranges, 0)).toBe(0);
+    expect(freeMinutesBefore(ranges, 780)).toBe(700);
+    expect(freeMinutesBefore([], 780)).toBe(0);
+  });
+
   it('排除自身与其他日期，合并乱序重叠记录，允许选择所有空档', () => {
     const ranges = freeTimeRanges(record, [
       ...[...existing].reverse(),
