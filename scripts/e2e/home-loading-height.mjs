@@ -357,13 +357,28 @@ try {
           const bounds = scroll.getBoundingClientRect();
           return [...card.querySelectorAll('[data-goal-id]')].map((row) => {
             const rect = row.getBoundingClientRect();
+            const ring = row.querySelector('[role="progressbar"]');
+            const button = ring.closest('button');
+            const rightInset = Number.parseFloat(
+              getComputedStyle(button).paddingRight,
+            );
             return {
               height: rect.height,
+              ringOnRight:
+                Math.abs(
+                  button.getBoundingClientRect().right -
+                    rightInset -
+                    ring.getBoundingClientRect().right,
+                ) < 1,
               visible: rect.top >= bounds.top && rect.bottom <= bounds.bottom,
             };
           });
         });
       assert.equal(goalGeometry.length, 3);
+      assert.ok(
+        goalGeometry.every((row) => row.ringOnRight),
+        `${width}: goal rings follow the titles on the right`,
+      );
       assert.ok(
         goalGeometry.every((row) => row.height === 64 && row.visible),
         `${width}: three goals fully visible`,

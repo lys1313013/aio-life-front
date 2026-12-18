@@ -6,6 +6,7 @@ import { findMenuChain } from '#/utils/menu-chain';
 
 import {
   dateDistance,
+  goalRingDasharray,
   hasMoreRecords,
   requirePinnedRows,
   sortMemberships,
@@ -15,6 +16,13 @@ afterEach(() => {
   vi.useRealTimers();
 });
 describe('业务首页数据规则', () => {
+  it('目标环计入两个圆头，99% 留有缺口，100% 闭合', () => {
+    const circumference = Math.PI * 49;
+    const arc = Number(goalRingDasharray(99)?.split(' ')[0]);
+    expect(arc + 5).toBeCloseTo(circumference * 0.99);
+    expect(goalRingDasharray(100)).toBeUndefined();
+  });
+
   it('分页使用数字总数，空页和末页停止，拒绝空值和不安全总数', () => {
     expect(hasMoreRecords(0, 1, 20, 0)).toBe(false);
     expect(hasMoreRecords(21, 1, 20, 20)).toBe(true);

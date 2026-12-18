@@ -2,6 +2,7 @@
 withDefaults(
   defineProps<{
     count?: number;
+    goal?: boolean;
     label?: string;
     media?: boolean;
     rowHeight?: number | string;
@@ -24,14 +25,19 @@ withDefaults(
     <div
       v-for="row in count"
       :key="row"
-      class="box-border flex items-center px-2 py-2"
+      class="box-border flex items-center px-2"
       :style="{
         height: typeof rowHeight === 'number' ? `${rowHeight}px` : rowHeight,
       }"
-      :class="media ? 'gap-2.5' : 'gap-3'"
+      :class="[media ? 'gap-2.5' : 'gap-3', goal ? 'py-1' : 'py-2']"
       aria-hidden="true"
     >
       <span
+        v-if="goal"
+        class="order-last size-14 shrink-0 rounded-full border-[5px] border-muted-foreground/15"
+      ></span>
+      <span
+        v-else
         class="shrink-0 bg-muted-foreground/20"
         :class="media ? 'media-skeleton-cover rounded-md' : 'size-9 rounded-xl'"
       ></span>

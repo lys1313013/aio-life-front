@@ -24,7 +24,10 @@ import MembershipLogo from '#/views/membership/MembershipLogo.vue';
 
 import {
   BUSINESS_CARD_MAX_HEIGHT,
+  GOAL_RING_RADIUS,
+  GOAL_RING_WIDTH,
   goalProgressColor,
+  goalRingDasharray,
 } from './business-card-data';
 import BusinessCardCover from './BusinessCardCover.vue';
 import BusinessCardSkeleton from './BusinessCardSkeleton.vue';
@@ -463,7 +466,7 @@ defineExpose({ reload: () => load(true) });
           >
             <span
               v-if="item.progressPercent !== undefined"
-              class="relative flex size-14 shrink-0 items-center justify-center"
+              class="relative order-last flex size-14 shrink-0 items-center justify-center"
               role="progressbar"
               :aria-label="`${item.title}进度`"
               :aria-valuenow="item.progressPercent"
@@ -472,27 +475,24 @@ defineExpose({ reload: () => load(true) });
             >
               <svg
                 class="absolute inset-0 size-full -rotate-90"
-                viewBox="0 0 64 64"
+                viewBox="0 0 56 56"
                 fill="none"
+                :stroke="goalProgressColor(item.progressPercent)"
+                :stroke-width="GOAL_RING_WIDTH"
                 aria-hidden="true"
               >
                 <circle
-                  cx="32"
-                  cy="32"
-                  r="28"
-                  stroke="currentColor"
-                  stroke-width="4"
-                  class="text-muted-foreground/20"
+                  cx="28"
+                  cy="28"
+                  :r="GOAL_RING_RADIUS"
+                  stroke-opacity="0.15"
                 />
                 <circle
                   v-if="item.progressPercent > 0"
-                  cx="32"
-                  cy="32"
-                  r="28"
-                  pathLength="100"
-                  :stroke-dasharray="`${item.progressPercent} 100`"
-                  :stroke="goalProgressColor(item.progressPercent)"
-                  stroke-width="4"
+                  cx="28"
+                  cy="28"
+                  :r="GOAL_RING_RADIUS"
+                  :stroke-dasharray="goalRingDasharray(item.progressPercent)"
                   stroke-linecap="round"
                 />
               </svg>
@@ -622,6 +622,7 @@ defineExpose({ reload: () => load(true) });
       </div>
       <BusinessCardSkeleton
         v-if="!readingShelves && loading && items.length === 0"
+        :goal="goal"
         :media="media"
         :count="skeletonCount || 1"
         :row-height="

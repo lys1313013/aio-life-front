@@ -5,11 +5,22 @@ import dayjs from 'dayjs';
 export const BUSINESS_CARD_MAX_HEIGHT = 280;
 export const BUSINESS_CARD_PAGE_SIZE = 20;
 
-// 配色 A：按完成进度分段，Web 与 mobile 保持一致。
+// 首页目标环按完成进度分段，与另一端保持一致。
 export function goalProgressColor(percent: number) {
-  if (percent <= 33) return '#788faf';
-  if (percent <= 66) return '#618f9d';
-  return '#69957a';
+  if (percent <= 33) return '#409cff';
+  if (percent <= 66) return '#16c5b2';
+  return '#30d158';
+}
+
+export const GOAL_RING_WIDTH = 5;
+export const GOAL_RING_RADIUS = (54 - GOAL_RING_WIDTH) / 2;
+
+export function goalRingDasharray(percent: number) {
+  if (percent >= 100) return undefined;
+  const circumference = 2 * Math.PI * GOAL_RING_RADIUS;
+  // 两个圆头合计占一个线宽，扣除后 99% 仍有缺口。
+  const arc = Math.max(0.01, (circumference * percent) / 100 - GOAL_RING_WIDTH);
+  return `${arc} ${circumference}`;
 }
 
 export interface BusinessCardItem {
