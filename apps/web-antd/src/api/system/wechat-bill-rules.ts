@@ -53,10 +53,14 @@ export async function getRuleSettings() {
 }
 
 export async function saveRule(
-  data: ApiRequests['WechatBillRuleSaveReq'],
-  id?: string,
+  ...[data, id]:
+    | [ApiRequests['WechatBillRuleSaveReq'], string?]
+    | [ApiRequests['WechatBillRuleUpdateReq'], string]
 ) {
-  const body = pickPayload('WechatBillRuleSaveReq', data);
+  const body = pickPayload(
+    id ? 'WechatBillRuleUpdateReq' : 'WechatBillRuleSaveReq',
+    data,
+  );
   return readRule(
     id
       ? await requestClient.put<WechatBillRuleVO>(`${path}/${id}`, body)

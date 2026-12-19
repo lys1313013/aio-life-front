@@ -134,7 +134,12 @@ const [Modal, modalApi] = useVbenModal({
       if (!valid) return;
       const newVar = toRaw(await formApi.submitForm());
       if (newVar.id) {
-        await update(newVar.id, { ...originalValues.value, ...newVar });
+        await update(newVar.id, {
+          grossAmount: newVar.grossAmount,
+          incomeDate: newVar.incomeDate,
+          incomeTypeId: newVar.incomeTypeId,
+          remark: newVar.remark === '' ? null : newVar.remark,
+        });
       } else {
         await add({
           ...newVar,

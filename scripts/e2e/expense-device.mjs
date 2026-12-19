@@ -28,7 +28,7 @@ try {
   };
   if (Object.hasOwn(fixtures, path)) data = fixtures[path];
   if (path === '/userDictType/getByDictType') data = { dictDetailList: [{ id: '81', dictLabel: '电子设备', dictValue: '1' }] };
-  if (path === '/expense/query') data = { items: [{ id: expenseId, bookkeepingAmount: 42.5, transactionAmount: 60, expenseTime: '2026-10-22 23:30:00', remark: '模拟账单', expenseTypeId: '81', payTypeId: '81', deviceId: linked?.id, deviceName: linked?.name }], total: 1, totalAmount: '42.50' };
+  if (path === '/expense/query') data = { items: [{ id: expenseId, bookkeepingAmount: 42.5, transactionAmount: 60, refundAmount: 17.5, expenseTime: '2026-10-22 23:30:00', remark: '模拟账单', expenseTypeId: '81', payTypeId: '81', deviceId: linked?.id, deviceName: linked?.name }], total: 1, totalAmount: '42.50' };
   if (path === '/device/query') {
    const current = Number(url.searchParams.get('page') || 1), name = url.searchParams.get('name') || '';
    pages.push(current); const matches = devices.filter(row => row.name.includes(name));
@@ -66,6 +66,23 @@ try {
  await page.getByRole('button', { name: '编辑支出', exact: true }).first().click();
  const editor = page.getByRole('dialog').filter({ has: page.getByRole('button', { name: '关联设备', exact: true }) });
  await expect(editor).toBeVisible();
+ const more = editor.getByRole('button', { name: '更多', exact: true });
+ const refund = editor.getByRole('textbox', { name: '退款金额', exact: true });
+ const booked = editor.getByPlaceholder('实际记账的钱');
+ await expect(refund).toHaveCount(0);
+ await more.click();
+ await expect(refund).toHaveValue('17.5');
+ await expect(booked).toHaveValue('42.5');
+ await refund.fill('60');
+ await expect(booked).toHaveValue('0');
+ await refund.fill('');
+ await expect(booked).toHaveValue('60');
+ await refund.fill('17.55');
+ await expect(booked).toHaveValue('42.45');
+ await booked.fill('40');
+ await refund.fill('17.5');
+ await expect(booked).toHaveValue('40');
+ await booked.fill('42.5');
  const preferencesModule = `/@fs${new URL('../../packages/@core/preferences/src/index.ts', import.meta.url).pathname}`;
  for (const width of [390, 768, 1440]) for (const theme of ['light', 'dark']) {
   await page.setViewportSize({ width, height: 1000 });
@@ -75,6 +92,7 @@ try {
   await page.screenshot({ path: `${output}/editor-${width}-${theme}.png` });
   const bounds = await editor.boundingBox(); assert(bounds.x >= 0 && bounds.x + bounds.width <= width + 1);
  }
+ await more.click();
  const remark = editor.getByRole('textbox').last();
  await remark.fill('尚未保存的备注');
  const open = async () => {
@@ -118,6 +136,20 @@ try {
  await expect(editor).toHaveCount(0);
  await expect(page.getByRole('button', { name: '关联设备', exact: true })).toHaveCount(0);
  await expect(page.getByText('用户确认的设备', { exact: true })).toBeVisible();
+ await page.getByRole('button', { name: '编辑支出', exact: true }).first().click();
+ await more.click();
+ await refund.fill('60.01');
+ await editor.getByRole('button', { name: /^确\s*定$|^保\s*存$/ }).click();
+ await expect(page.getByText(/退款金额不能超过交易金额/)).toBeVisible();
+ await refund.fill('10.25');
+ await expect(booked).toHaveValue('49.75');
+ await more.click();
+ const [saved] = await Promise.all([
+  page.waitForRequest(req => req.method() === 'PUT' && new URL(req.url()).pathname === '/api/expense'),
+  editor.getByRole('button', { name: /^确\s*定$|^保\s*存$/ }).click(),
+ ]);
+ assert.equal(saved.postDataJSON().refundAmount, 10.25);
+ assert.equal(Number(saved.postDataJSON().bookkeepingAmount), 49.75);
  assert.deepEqual(errors, []);
  console.log('Web passed: edit-only device action, preserved unsaved expense fields, local row update, paginated binding, unbind, prefill, failed save recovery, 12 viewport/theme screenshots.');
 } finally { await browser.close(); }

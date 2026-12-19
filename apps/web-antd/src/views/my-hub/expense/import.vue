@@ -803,7 +803,7 @@ function submitData() {
       message.warning('请为每笔账单选择支出类型');
       return;
     }
-    rows.push({ ...row, expenseTypeId: row.expenseTypeId });
+    rows.push({ ...row, expenseTypeId: row.expenseTypeId, refundAmount: row.successfulRefund });
   }
   submitLoading.value = true;
   saveBatch(rows)

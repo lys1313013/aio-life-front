@@ -48,6 +48,7 @@ export interface FinanceCalendarDetail {
   id: string;
   bookkeepingAmount?: null | number;
   transactionAmount?: null | number;
+  refundAmount?: number;
   grossAmount?: null | number;
   taxAmount?: null | number;
   incomeDate?: null | string;

@@ -80,7 +80,7 @@ enableAutoUnmount(afterEach);
 beforeEach(() => vi.clearAllMocks());
 
 it.each(['income', 'expense'] as const)(
-  '%s 保存表单字段时保留未显示的税额与交易信息',
+  '%s 清空备注时省略未显示的税额与交易信息',
   async (kind) => {
     const amountField = kind === 'income' ? 'grossAmount' : 'bookkeepingAmount';
     const original = {
@@ -95,7 +95,7 @@ it.each(['income', 'expense'] as const)(
       incomeDate: '2026-09-28',
     };
     mocks.data = { values: original };
-    mocks.values = { id: original.id, [amountField]: '100', remark: '已修改' };
+    mocks.values = { ...original, [amountField]: '0', remark: '' };
     mount(kind === 'income' ? IncomeForm : ExpenseForm);
     mocks.options.onOpenChange(true);
     await flushPromises();
@@ -103,11 +103,16 @@ it.each(['income', 'expense'] as const)(
     const update = kind === 'income' ? mocks.incomeUpdate : mocks.expenseUpdate;
     const payload =
       kind === 'income' ? update.mock.calls[0]![1] : update.mock.calls[0]![0];
-    expect(payload).toMatchObject({
-      ...original,
-      [amountField]: '100',
-      remark: '已修改',
-    });
+    expect(payload).toMatchObject({ [amountField]: '0', remark: null });
+    expect(payload).not.toHaveProperty('taxAmount');
+    expect(payload).not.toHaveProperty('transactionId');
+    expect(payload).not.toHaveProperty('counterpartyAcct');
+    if (kind === 'income') {
+      expect(update.mock.calls[0]![0]).toBe(original.id);
+      expect(payload).not.toHaveProperty('id');
+    } else {
+      expect(payload).toMatchObject({ id: original.id, transactionAmount: 99 });
+    }
     expect(mocks.close).toHaveBeenCalledOnce();
   },
 );

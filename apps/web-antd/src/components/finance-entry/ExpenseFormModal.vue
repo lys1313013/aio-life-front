@@ -6,8 +6,8 @@ import type {
 
 import { h, nextTick, onMounted, ref, toRaw } from 'vue';
 
-import { CloseOutlined, LinkOutlined } from '@ant-design/icons-vue';
-import { Button, message, Radio } from 'ant-design-vue';
+import { CloseOutlined, DownOutlined, LinkOutlined } from '@ant-design/icons-vue';
+import { Button, Input, message, Radio } from 'ant-design-vue';
 import dayjs from 'dayjs';
 
 import { useAppForm } from '#/adapter/form';
@@ -36,8 +36,17 @@ const emit = defineEmits([
 // 连续录入模式开关
 const continuousMode = ref(false);
 
-// 上一次交易金额，用于判断记账金额是否为级联填充值
-const prevTransactionAmount = ref<null | string | undefined>();
+const moreOpen = ref(false);
+let previousNet = '';
+
+function netAmount(transaction: unknown, refund: unknown) {
+  const gross = String(transaction ?? '').trim();
+  if (!gross) return '';
+  const cents = Math.round(Number(gross) * 100);
+  const returned = Math.round(Number(refund ?? 0) * 100);
+  if (!Number.isFinite(cents) || !Number.isFinite(returned)) return '';
+  return String((cents - returned) / 100);
+}
 
 const tableReload = () => {
   emit('tableReload');
@@ -161,18 +170,15 @@ const [Form, formApi] = useAppForm({
       label: '记账金额',
       rules: 'required',
       dependencies: {
-        triggerFields: ['transactionAmount'],
+        triggerFields: ['transactionAmount', 'refundAmount'],
         trigger(value, actions) {
-          // 记账金额为空（或仍等于上一次交易金额的级联值）时，跟随交易金额变化
-          if (
-            value.bookkeepingAmount === '' ||
-            value.bookkeepingAmount === null ||
-            value.bookkeepingAmount === undefined ||
-            String(value.bookkeepingAmount) === String(prevTransactionAmount.value ?? '')
-          ) {
-            actions.setFieldValue('bookkeepingAmount', value.transactionAmount);
+          const current = String(value.bookkeepingAmount ?? '').trim();
+          const next = netAmount(value.transactionAmount, value.refundAmount);
+          // 手工记账金额独立保留，只有仍在跟随上一次净额时才联动。
+          if (!current || (previousNet !== '' && Number(current) === Number(previousNet))) {
+            actions.setFieldValue('bookkeepingAmount', next);
           }
-          prevTransactionAmount.value = value.transactionAmount;
+          previousNet = next;
         },
       },
     },
@@ -225,6 +231,12 @@ const [Form, formApi] = useAppForm({
       fieldName: 'remark',
       label: '备注',
     },
+    {
+      component: 'Input',
+      fieldName: 'refundAmount',
+      formItemClass: 'col-span-full',
+      hideLabel: true,
+    },
   ],
   showDefaultActions: false,
 });
@@ -234,8 +246,10 @@ const resetForm = () => {
   formApi.setValues({
     bookkeepingAmount: '',
     transactionAmount: '',
+    refundAmount: '',
   });
-  prevTransactionAmount.value = '';
+  previousNet = '';
+  moreOpen.value = false;
   deviceSelection.value = null;
 };
 
@@ -257,6 +271,21 @@ const [Modal, modalApi] = useVbenModal({
         processedData.transactionAmount = null;
       }
 
+      const refund = String(processedData.refundAmount ?? '').trim();
+      if (refund && !/^(?:\d{1,8}(?:\.\d{0,2})?|\.\d{1,2})$/.test(refund)) {
+        moreOpen.value = true;
+        message.warning('请输入非负退款金额，最多两位小数');
+        return;
+      }
+      if (Number(refund) > 0 && !(Number(processedData.transactionAmount) >= Number(refund))) {
+        moreOpen.value = true;
+        message.warning('请填写交易金额，退款金额不能超过交易金额');
+        return;
+      }
+      if (processedData.refundAmount !== undefined) {
+        processedData.refundAmount = refund ? Number(refund) : null;
+      }
+
       // 处理日期字段，确保格式正确
       if (
         processedData.expenseTime && // 如果只有日期部分，添加时间部分
@@ -268,9 +297,14 @@ const [Modal, modalApi] = useVbenModal({
 
       if (processedData.id) {
         await updateData({
-          ...originalValues.value,
-          ...processedData,
           id: processedData.id,
+          transactionAmount: processedData.transactionAmount,
+          refundAmount: processedData.refundAmount,
+          bookkeepingAmount: processedData.bookkeepingAmount,
+          expenseTypeId: processedData.expenseTypeId,
+          payTypeId: processedData.payTypeId,
+          expenseTime: processedData.expenseTime,
+          remark: processedData.remark === '' ? null : processedData.remark,
         });
       } else {
         await insertData({
@@ -309,6 +343,7 @@ const [Modal, modalApi] = useVbenModal({
       // 使用 nextTick 确保 DOM 已经渲染完成
       nextTick(() => {
         formApi.resetForm();
+        moreOpen.value = false;
         const { values = {} } = modalApi.getData<Record<string, any>>() ?? {};
         originalValues.value = { ...values };
         deviceSelection.value = null;
@@ -331,7 +366,7 @@ const [Modal, modalApi] = useVbenModal({
             .format('YYYY-MM-DD HH:mm:ss');
         }
         formApi.setValues(processedValues);
-        prevTransactionAmount.value = processedValues.transactionAmount;
+        previousNet = netAmount(processedValues.transactionAmount, processedValues.refundAmount);
       });
     } else {
       // 弹窗关闭时重置连续录入模式
@@ -360,7 +395,34 @@ const [Modal, modalApi] = useVbenModal({
       <Radio.Button value="expense">支出</Radio.Button>
       <Radio.Button value="income">收入</Radio.Button>
     </Radio.Group>
-    <Form />
+    <Form>
+      <template #refundAmount="{ componentField, handleChange }">
+        <div class="w-full">
+          <Button
+            type="link"
+            class="!px-0"
+            aria-label="更多"
+            :aria-expanded="moreOpen"
+            @click="moreOpen = !moreOpen"
+          >
+            更多 <DownOutlined :rotate="moreOpen ? 180 : 0" />
+          </Button>
+          <label v-if="moreOpen" class="text-muted-foreground block text-xs">
+            退款金额
+            <Input
+              class="mt-2"
+              size="large"
+              inputmode="decimal"
+              aria-label="退款金额"
+              placeholder="累计退款金额"
+              :value="componentField.modelValue"
+              :disabled="saving"
+              @update:value="handleChange"
+            />
+          </label>
+        </div>
+      </template>
+    </Form>
     <div class="mb-4 mt-5 flex items-center gap-2">
       <span class="text-sm">关联设备</span>
       <span
