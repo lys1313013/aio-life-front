@@ -925,7 +925,7 @@ const handleDelete = () => {
       :destroy-on-close="true"
     >
       <Spin :spinning="exerciseTypesLoading">
-        <div class="category-grid">
+        <div class="category-grid exercise-type-grid">
           <button
             type="button"
             v-for="option in exerciseTypeOptions"
@@ -1298,6 +1298,14 @@ const handleDelete = () => {
   gap: 4px;
   padding: 4px;
   overflow-y: auto;
+}
+
+.exercise-type-grid {
+  scrollbar-width: none;
+}
+
+.exercise-type-grid::-webkit-scrollbar {
+  display: none;
 }
 
 .category-grid-item {
