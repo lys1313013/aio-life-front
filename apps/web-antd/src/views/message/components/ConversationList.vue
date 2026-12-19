@@ -94,7 +94,7 @@ watch(
               </span>
             </button>
             <Popconfirm
-              :title="`删除与${item.username}的会话及全部聊天记录？`"
+              :title="`从我的消息中删除「${item.username}」会话及全部记录？`"
               ok-text="删除"
               :ok-button-props="{ danger: true }"
               @confirm="emit('delete', item.userId)"

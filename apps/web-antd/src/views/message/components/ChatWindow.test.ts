@@ -59,6 +59,19 @@ function mountChat(rows: Message[], loading = false) {
   return { wrapper, list };
 }
 
+describe('消息删除提示', () => {
+  it('仅私聊提示对方仍可查看', async () => {
+    const rows = messages(1);
+    const { wrapper } = mountChat(rows);
+    expect(wrapper.find('[title*="对方仍可查看"]').exists()).toBe(true);
+    await wrapper.setProps({
+      messages: rows.map((row) => ({ ...row, type: 0 })),
+      targetId: 'system',
+    });
+    expect(wrapper.find('[title*="对方仍可查看"]').exists()).toBe(false);
+  });
+});
+
 describe('聊天记录初始定位', () => {
   it('首次打开已加载的会话直接显示最新消息', async () => {
     const { list } = mountChat(messages(20));

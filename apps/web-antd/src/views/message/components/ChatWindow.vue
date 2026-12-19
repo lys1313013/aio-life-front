@@ -179,7 +179,11 @@ watch(
             >
               <span>{{ formatDate(msg.createTime, 'MM-DD HH:mm') }}</span>
               <Popconfirm
-                title="确定删除这条消息？"
+                :title="
+                  msg.type === 0 || targetId === myId
+                    ? '删除这条消息？'
+                    : '删除这条消息？对方仍可查看。'
+                "
                 ok-text="删除"
                 :ok-button-props="{ danger: true }"
                 @confirm="emit('delete', targetId, msg.id)"
