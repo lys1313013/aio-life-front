@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import { mkdir, readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 
 import { chromium } from '@playwright/test';
+
+const require = createRequire(
+  new URL('../../apps/web-antd/package.json', import.meta.url),
+);
+const { buildSchema, parse, validate } = require('graphql');
 
 // 仅使用虚构业务数据和公开模型快照；不连接业务 API、不写入真实账号。
 const origin = process.env.QUERY_WEB_ORIGIN || 'http://127.0.0.1:5671';
@@ -180,6 +186,51 @@ try {
             );
           const input = request.postDataJSON();
           requests.push({ path, input });
+          if (input.query.startsWith('query ViewRows(')) {
+            const model = models.find(
+              ({ releaseId }) => releaseId === input.expectedRelease,
+            );
+            assert.ok(model);
+            assert.deepEqual(
+              validate(buildSchema(model.graphqlSdl), parse(input.query)),
+              [],
+            );
+            assert.equal(path, '/api/v1/queries/execute');
+            if (resultMode === 'error')
+              return route.fulfill({
+                status: 400,
+                json: { rscode: 'QUERY_INVALID', result: '模拟查询失败' },
+              });
+            const offset = input.variables.offset;
+            const rows =
+              resultMode === 'empty'
+                ? []
+                : model.name === 'income_month'
+                  ? [
+                      {
+                        month: '2026-11-01',
+                        incomeType: { name: '工资' },
+                        monthlyAmount: '0.00',
+                      },
+                    ]
+                  : Array.from({ length: offset > 0 ? 1 : 21 }, (_, index) => ({
+                      date: '2026-10-10',
+                      category: index === 1 ? null : { name: '学习' },
+                      durationMinutes: index % 2 === 0 ? 0 : 45,
+                      description:
+                        index === 0
+                          ? '复盘本月阅读计划和笔记内容。'.repeat(9)
+                          : '阅读',
+                    }));
+            return success({
+              queryId: 'fixture-visual',
+              dataset: model.name,
+              releaseId: model.releaseId,
+              rowCount: rows.length,
+              executedAt: '2026-11-11T06:00:00Z',
+              result: { [model.root]: rows },
+            });
+          }
           assert.equal(input.expectedRelease, 'time-record-v4');
           assert.equal(typeof input.variables.start, 'string');
           if (path === '/api/v1/queries/validate')
@@ -247,17 +298,8 @@ try {
           .fill('fixture');
         await page.locator('input[type="password"]').fill('fixture-password');
         await page.getByRole('button', { name: 'login', exact: true }).click();
-        await page
-          .getByRole('textbox', { name: 'GraphQL 查询', exact: true })
-          .waitFor();
-        await page
-          .getByRole('button', { name: '运行查询', exact: true })
-          .waitFor({ state: 'visible' });
-        await page.waitForFunction(
-          () =>
-            !document.querySelector('.query-toolbar .ant-btn-primary')
-              ?.disabled,
-        );
+        const form = page.locator('.view-form');
+        await form.waitFor();
         await page.evaluate(
           async ({ url, mode }) => {
             const { updatePreferences } = await import(url);
@@ -267,6 +309,188 @@ try {
         );
         const run = page.getByRole('button', { name: '运行查询', exact: true });
         const result = page.locator('.result-body');
+        const resultPanel = page.locator('.result-panel');
+        const selectOption = async (id, label) => {
+          const input = page.locator(id);
+          const dropdown = page
+            .locator('.ant-select-dropdown:visible')
+            .filter({ has: page.locator(`${id}_list`) });
+          await input.press('ArrowDown');
+          await dropdown.waitFor();
+          await input.fill(label);
+          await dropdown
+            .locator('.ant-select-item-option')
+            .filter({ hasText: new RegExp(`^${label}$`) })
+            .waitFor();
+          await input.press('Enter');
+        };
+        const choosePeriod = async (start, end) => {
+          for (const [id, value] of [
+            ['#view-range-start', start],
+            ['#view-range-end', end],
+          ]) {
+            const picker = page.locator(id);
+            await picker.click();
+            await picker.fill(value);
+            await picker.press('Enter');
+          }
+        };
+        assert.equal(
+          await page.getByRole('textbox', { name: 'GraphQL 查询' }).count(),
+          0,
+        );
+        await choosePeriod('2026-10-01', '2026-10-31');
+        await form
+          .getByRole('textbox', { name: '时迹分类', exact: true })
+          .fill('学习');
+        await form
+          .getByRole('textbox', { name: '时长（分钟）下限', exact: true })
+          .fill('0');
+        await form
+          .getByRole('textbox', { name: '时长（分钟）上限', exact: true })
+          .fill('60');
+        await selectOption('#view-columns', '描述');
+        await page.locator('#view-columns').press('Escape');
+        await selectOption('#view-sort-field', '时长（分钟）');
+        const direction = page.locator('#view-sort-direction');
+        await page
+          .locator('.ant-select')
+          .filter({ has: direction })
+          .locator('.ant-select-selector')
+          .click();
+        await page
+          .locator('.ant-select-dropdown:visible')
+          .filter({ has: page.locator('#view-sort-direction_list') })
+          .locator('.ant-select-item-option-selected')
+          .filter({ hasText: '降序' })
+          .waitFor();
+        await direction.press('ArrowDown');
+        await direction.press('Enter');
+        delay = 550;
+        await run.click();
+        await result
+          .getByText('复盘本月阅读计划和笔记内容。'.repeat(9), { exact: true })
+          .waitFor();
+        const timeQuery = requests.at(-1).input;
+        assert.match(timeQuery.query, /category\s*\{\s*name\s*\}/);
+        assert.match(timeQuery.query, /\bdescription\b/);
+        assert.equal(timeQuery.variables.limit, 21);
+        assert.equal(timeQuery.variables.offset, 0);
+        assert.deepEqual(timeQuery.variables.where.date, {
+          _gte: '2026-10-01',
+          _lt: '2026-11-01',
+        });
+        assert.deepEqual(timeQuery.variables.where.durationMinutes, {
+          _gte: 0,
+          _lte: 60,
+        });
+        assert.deepEqual(timeQuery.variables.where.category, {
+          name: { _eq: '学习' },
+        });
+        assert.deepEqual(timeQuery.variables.orderBy, [
+          { durationMinutes: 'Asc' },
+        ]);
+        assert.equal(await result.locator('tbody .ant-table-row').count(), 20);
+        assert.ok(
+          await result.getByRole('columnheader', { name: '时迹分类' }).count(),
+        );
+        assert.ok(await result.getByText('—', { exact: true }).count());
+        const next = page.getByRole('button', { name: '下一页', exact: true });
+        const height = await resultPanel.evaluate(
+          (el) => el.getBoundingClientRect().height,
+        );
+        await next.click();
+        assert.ok(
+          Math.abs(
+            height -
+              (await resultPanel.evaluate(
+                (el) => el.getBoundingClientRect().height,
+              )),
+          ) <= 2,
+        );
+        await page.getByText('第 2 页', { exact: true }).waitFor();
+        assert.equal(requests.at(-1).input.variables.offset, 20);
+        assert.equal(await result.locator('tbody .ant-table-row').count(), 1);
+        await page.getByRole('button', { name: '上一页', exact: true }).click();
+        await page.getByText('第 1 页', { exact: true }).waitFor();
+        await page.screenshot({
+          path: `${output}/${width}-${theme}-time-view.png`,
+          fullPage: true,
+          animations: 'disabled',
+        });
+        await selectOption('#query-workbench-dataset', '月收入 income_month');
+        await form
+          .getByRole('textbox', { name: '收入类型', exact: true })
+          .fill('工资');
+        await choosePeriod('2026-01', '2026-12');
+        await form
+          .getByRole('textbox', { name: '税前金额（元）下限', exact: true })
+          .fill('0.00');
+        await run.click();
+        await result.getByText('0.00', { exact: true }).waitFor();
+        const incomeQuery = requests.at(-1).input;
+        assert.equal(incomeQuery.expectedRelease, 'income-month-v2');
+        assert.deepEqual(incomeQuery.variables.where.incomeType, {
+          name: { _eq: '工资' },
+        });
+        assert.deepEqual(incomeQuery.variables.where.monthlyAmount, {
+          _gte: '0.00',
+        });
+        assert.deepEqual(incomeQuery.variables.where.month, {
+          _gte: '2026-01-01',
+          _lt: '2027-01-01',
+        });
+        assert.deepEqual(incomeQuery.variables.orderBy, [{ month: 'Desc' }]);
+        assert.equal(
+          await result
+            .locator('.ant-table-content')
+            .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+          true,
+          '默认月收入三列应同时可见',
+        );
+        await page.screenshot({
+          path: `${output}/${width}-${theme}-income-view.png`,
+          fullPage: true,
+          animations: 'disabled',
+        });
+        resultMode = 'error';
+        await run.click();
+        await page
+          .locator('.visual-form-actions [role="alert"]')
+          .getByText('模拟查询失败', { exact: true })
+          .waitFor();
+        assert.equal(
+          await result.getByText('0.00', { exact: true }).count(),
+          1,
+        );
+        resultMode = 'empty';
+        await run.click();
+        await result.getByText('暂无数据', { exact: true }).waitFor();
+        assert.equal(await result.locator('tbody .ant-table-row').count(), 0);
+        assert.equal(
+          await result.getByRole('columnheader', { name: '收入类型' }).count(),
+          1,
+        );
+        resultMode = 'rows';
+        await run.click();
+        await result.getByText('0.00', { exact: true }).waitFor();
+        assert.equal(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+          true,
+        );
+        await selectOption('#query-workbench-dataset', '时迹 time_record');
+        await form
+          .getByRole('textbox', { name: '时迹分类', exact: true })
+          .waitFor();
+        await page
+          .getByRole('button', { name: 'GraphQL', exact: true })
+          .click();
+        await page
+          .getByRole('textbox', { name: 'GraphQL 查询', exact: true })
+          .waitFor();
+        delay = 80;
         await page.getByRole('button', { name: '验证', exact: true }).click();
         await page.getByText('验证通过', { exact: true }).waitFor();
         await run.click();

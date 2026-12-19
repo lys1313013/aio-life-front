@@ -97,9 +97,9 @@ const prototypeRings: RingDefinition[] = [
     tone: 'purple',
     members: [
       'goal',
-      'task_column',
+      'task_project',
       'task',
-      'task_detail',
+      'task_step',
       'milestone',
       'anniversary_record',
       'memo',

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { VisualQuery } from './visual-query';
+
 import type {
   QueryDataset,
   QueryDatasetSummary,
@@ -15,8 +17,10 @@ import {
   CopyOutlined,
   DatabaseOutlined,
   FormatPainterOutlined,
+  LeftOutlined,
   PlayCircleOutlined,
   ReloadOutlined,
+  RightOutlined,
   SearchOutlined,
 } from '@ant-design/icons-vue';
 import {
@@ -52,6 +56,13 @@ import {
   selectedDocumentFields,
   toggleDocumentField,
 } from '../query-document';
+import {
+  buildVisualQuery,
+  initialVisualQuery,
+  visualPageSize,
+  visualView,
+} from './visual-query';
+import VisualQueryForm from './VisualQueryForm.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -74,8 +85,22 @@ const validated = ref(false);
 const execution = ref<QueryExecution>();
 const elapsed = ref(0);
 const executedInput = ref('');
+const advanced = ref(false);
+const visualForm = ref<VisualQuery>();
+const visualPage = ref({ offset: 0, hasNext: false, columns: [] as string[] });
+const pendingOffset = ref<number>();
 let modelVersion = 0;
 let actionVersion = 0;
+
+const view = computed(() =>
+  model.value ? visualView(model.value) : undefined,
+);
+const visualMode = computed(() => !!view.value && !advanced.value);
+const inputSnapshot = computed(() =>
+  visualMode.value
+    ? JSON.stringify(visualForm.value)
+    : JSON.stringify([query.value, variables.value]),
+);
 
 const options = computed(() =>
   datasets.value.map((item) => ({
@@ -126,15 +151,30 @@ const focusedField = computed<QueryField | undefined>(() => {
     : undefined;
 });
 const tableData = computed(() => resultTable(execution.value?.result || {}));
-const tableColumns = computed(() =>
-  tableData.value.columns.map((key) => ({
-    title: key,
+const visualColumnWidths: Record<string, number> = {
+  month: 92,
+  'incomeType.name': 100,
+  monthlyAmount: 132,
+  date: 112,
+  title: 180,
+  'category.name': 110,
+  durationMinutes: 116,
+  description: 240,
+};
+const tableColumns = computed(() => {
+  const currentView = visualMode.value ? view.value : undefined;
+  const columnKeys = currentView
+    ? visualPage.value.columns
+    : tableData.value.columns;
+  return columnKeys.map((key) => ({
+    title:
+      currentView?.columns.find((column) => column.value === key)?.label || key,
     dataIndex: [key],
     key,
-    ellipsis: true,
-    width: 180,
-  })),
-);
+    ellipsis: !currentView,
+    width: currentView ? (visualColumnWidths[key] ?? 160) : 180,
+  }));
+});
 const resultRows = computed(() =>
   tableData.value.rows.map((row, index) => ({
     ...row,
@@ -142,9 +182,13 @@ const resultRows = computed(() =>
   })),
 );
 const modified = computed(
+  () => !!execution.value && executedInput.value !== inputSnapshot.value,
+);
+const canGoNext = computed(
   () =>
-    !!execution.value &&
-    executedInput.value !== JSON.stringify([query.value, variables.value]),
+    visualPage.value.hasNext &&
+    visualPage.value.offset + visualPageSize <=
+      (model.value?.limits.maxOffset ?? 0),
 );
 
 async function loadCatalog() {
@@ -179,6 +223,8 @@ async function loadModel() {
   validated.value = false;
   operationError.value = '';
   modelError.value = '';
+  advanced.value = false;
+  visualForm.value = undefined;
   modelLoading.value = false;
   if (!selected.value) return;
   modelLoading.value = true;
@@ -196,6 +242,7 @@ async function loadModel() {
       detail.rangeFields[0] ||
       '';
     const path = typeof route.query.field === 'string' ? route.query.field : '';
+    if (view.value) visualForm.value = initialVisualQuery(view.value, path);
     if (path) {
       query.value = toggleDocumentField(query.value, detail, path, true);
       activeField.value = path;
@@ -222,11 +269,19 @@ watch(
       selected.value = name;
   },
 );
-watch([query, variables], () => {
+watch(inputSnapshot, () => {
   validated.value = false;
   operationError.value = '';
 });
 onMounted(loadCatalog);
+
+function switchMode(useAdvanced: boolean) {
+  if (advanced.value === useAdvanced) return;
+  advanced.value = useAdvanced;
+  execution.value = undefined;
+  validated.value = false;
+  resultTab.value = 'table';
+}
 
 function toggleField(path: string, checked: boolean) {
   if (!model.value) return;
@@ -252,22 +307,31 @@ function formatDocument() {
   }
 }
 
-async function run(action: 'execute' | 'validate') {
-  if (!model.value || busy.value) return;
+async function run(action: 'execute' | 'validate', pageOffset?: number) {
+  const detail = model.value;
+  if (!detail || busy.value) return;
+  const offset = pageOffset ?? 0;
+  const form = visualMode.value ? visualForm.value : undefined;
+  const viewColumns = form ? [...form.columns] : [];
   let input: QueryInput;
   try {
-    parse(query.value);
-    input = {
-      expectedRelease: model.value.releaseId,
-      query: query.value,
-      variables: queryVariables(variables.value),
-    };
+    if (form && view.value)
+      input = buildVisualQuery(detail, view.value, form, offset);
+    else {
+      parse(query.value);
+      input = {
+        expectedRelease: detail.releaseId,
+        query: query.value,
+        variables: queryVariables(variables.value),
+      };
+    }
   } catch (error) {
     operationError.value = queryErrorText(error);
     return;
   }
   const version = ++actionVersion;
-  const snapshot = JSON.stringify([query.value, variables.value]);
+  const snapshot = inputSnapshot.value;
+  pendingOffset.value = pageOffset;
   busy.value = action;
   operationError.value = '';
   validated.value = false;
@@ -275,14 +339,20 @@ async function run(action: 'execute' | 'validate') {
   try {
     if (action === 'validate') {
       await validateDataQuery(input);
-      if (
-        version === actionVersion &&
-        snapshot === JSON.stringify([query.value, variables.value])
-      )
+      if (version === actionVersion && snapshot === inputSnapshot.value)
         validated.value = true;
     } else {
       const data = await executeDataQuery(input);
       if (version !== actionVersion) return;
+      if (form) {
+        const rows = data.result[detail.root];
+        const hasNext = Array.isArray(rows) && rows.length > visualPageSize;
+        if (hasNext) {
+          data.result = { [detail.root]: rows.slice(0, visualPageSize) };
+          data.rowCount = visualPageSize;
+        }
+        visualPage.value = { offset, hasNext, columns: viewColumns };
+      }
       execution.value = data;
       executedInput.value = snapshot;
       elapsed.value = Math.round(performance.now() - started);
@@ -349,6 +419,7 @@ function showModel() {
     </Alert>
     <div class="query-toolbar">
       <Select
+        id="query-workbench-dataset"
         v-model:value="selected"
         aria-label="数据集"
         :options="options"
@@ -358,7 +429,28 @@ function showModel() {
         option-filter-prop="label"
         class="dataset-select"
       />
+      <div v-if="view" class="view-switch">
+        <button
+          type="button"
+          :class="{ 'is-active': visualMode }"
+          :aria-pressed="visualMode"
+          :disabled="!!busy"
+          @click="switchMode(false)"
+        >
+          表单查询
+        </button>
+        <button
+          type="button"
+          :class="{ 'is-active': advanced }"
+          :aria-pressed="advanced"
+          :disabled="!!busy"
+          @click="switchMode(true)"
+        >
+          GraphQL
+        </button>
+      </div>
       <Button
+        v-if="!visualMode"
         type="primary"
         aria-label="运行查询"
         :loading="busy === 'execute'"
@@ -369,6 +461,7 @@ function showModel() {
       </Button>
 
       <Button
+        v-if="!visualMode"
         aria-label="验证"
         :loading="busy === 'validate'"
         :disabled="!model || !!busy"
@@ -377,7 +470,7 @@ function showModel() {
         <CheckOutlined />验证
       </Button>
 
-      <Tooltip title="格式化">
+      <Tooltip v-if="!visualMode" title="格式化">
         <Button
           aria-label="格式化"
           :disabled="!model || !!busy"
@@ -405,6 +498,24 @@ function showModel() {
           </template>
         </Alert>
       </div>
+      <section v-else-if="visualMode && view && visualForm" class="query-panel">
+        <VisualQueryForm v-model="visualForm" :view="view" />
+        <div class="visual-form-actions">
+          <span v-if="operationError" role="alert" class="text-destructive">
+            {{ operationError }}
+          </span>
+          <Button
+            type="primary"
+            aria-label="运行查询"
+            class="ml-auto"
+            :loading="busy === 'execute' && pendingOffset === undefined"
+            :disabled="!!busy"
+            @click="run('execute')"
+          >
+            <PlayCircleOutlined />运行查询
+          </Button>
+        </div>
+      </section>
       <div v-else class="workbench-grid">
         <aside class="query-panel field-explorer">
           <div class="query-panel-title">
@@ -549,16 +660,19 @@ function showModel() {
       </div>
     </Spin>
     <Alert
-      v-if="operationError"
+      v-if="operationError && !visualMode"
       type="error"
       show-icon
       :message="operationError"
       class="mt-4"
     />
     <section class="query-panel result-panel mt-4">
-      <div class="query-panel-title result-toolbar">
+      <div
+        class="query-panel-title result-toolbar"
+        :class="{ 'visual-result-toolbar': visualMode }"
+      >
         <strong>查询结果</strong>
-        <div class="view-switch">
+        <div v-if="!visualMode" class="view-switch">
           <button
             :class="{ 'is-active': resultTab === 'table' }"
             @click="resultTab = 'table'"
@@ -590,8 +704,8 @@ function showModel() {
           </Button>
         </Tooltip>
       </div>
-      <Spin :spinning="busy === 'execute'">
-        <div class="result-body">
+      <Spin :spinning="busy === 'execute' && (!visualMode || !execution)">
+        <div class="result-body" :class="{ 'visual-result-body': visualMode }">
           <Empty
             v-if="!execution"
             :image="Empty.PRESENTED_IMAGE_SIMPLE"
@@ -606,22 +720,96 @@ function showModel() {
             :data-source="resultRows"
             row-key="__queryRowKey"
             size="small"
-            :pagination="{
-              pageSize: 20,
-              showSizeChanger: true,
-              hideOnSinglePage: true,
-              showTotal: (total: number) => `本次结果 ${total} 条`,
-            }"
+            :pagination="
+              visualMode
+                ? false
+                : {
+                    pageSize: 20,
+                    showSizeChanger: true,
+                    hideOnSinglePage: true,
+                    showTotal: (total: number) => `本次结果 ${total} 条`,
+                  }
+            "
             :scroll="{ x: 'max-content' }"
           >
             <template #bodyCell="{ text }">
-              <span :title="displayCell(text)">{{ displayCell(text) }}</span>
+              <span
+                :class="{ 'visual-result-cell': visualMode }"
+                :title="displayCell(text)"
+                >{{ displayCell(text) }}</span
+              >
             </template>
           </Table>
         </div>
       </Spin>
+      <div v-if="visualMode" class="visual-result-pagination">
+        <template v-if="execution">
+          <span>第 {{ visualPage.offset / visualPageSize + 1 }} 页</span>
+          <Button
+            size="small"
+            aria-label="上一页"
+            :loading="
+              busy === 'execute' &&
+              pendingOffset === visualPage.offset - visualPageSize
+            "
+            :disabled="visualPage.offset === 0 || !!busy || modified"
+            @click="run('execute', visualPage.offset - visualPageSize)"
+          >
+            <LeftOutlined />
+          </Button>
+          <Button
+            size="small"
+            aria-label="下一页"
+            :loading="
+              busy === 'execute' &&
+              pendingOffset === visualPage.offset + visualPageSize
+            "
+            :disabled="!canGoNext || !!busy || modified"
+            @click="run('execute', visualPage.offset + visualPageSize)"
+          >
+            <RightOutlined />
+          </Button>
+        </template>
+      </div>
     </section>
   </div>
 </template>
 
 <style scoped src="../query.css"></style>
+<style scoped>
+.visual-form-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px 16px;
+}
+
+.visual-result-pagination {
+  display: flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-inline: 16px;
+}
+
+.visual-result-cell {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.visual-result-toolbar .result-meta {
+  order: 0;
+  width: auto;
+}
+
+@media (max-width: 767px) {
+  .visual-result-body {
+    min-height: 152px;
+  }
+
+  .visual-result-body > .ant-empty {
+    margin: 24px 0;
+  }
+}
+</style>
