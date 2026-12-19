@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import type {
+  ChannelState,
   FeishuChannelConfig,
   FeishuRecipient,
   NotificationPreference,
+  ReminderCard,
   WechatSubscriptionConfig,
 } from '#/api/core/notification';
 
@@ -19,6 +21,7 @@ import {
   message,
   Popconfirm,
   Select,
+  Skeleton,
   Spin,
   Switch,
   Tag,
@@ -29,8 +32,10 @@ import {
   getFeishuChannelConfigApi,
   getFeishuRecipientsApi,
   getNotificationPreferencesApi,
+  getReminderCardsApi,
   getWechatSubscriptionConfigApi,
   saveFeishuChannelConfigApi,
+  setReminderCardApi,
   testFeishuChannelConfigApi,
   updateNotificationPreferencesApi,
 } from '#/api/core/notification';
@@ -48,7 +53,9 @@ const saving = ref(false);
 const recipientLoading = ref(false);
 const testing = ref(false);
 const deleting = ref(false);
-const preferenceSaving = ref(false);
+const pending = new Set<string>();
+const cards = ref<ReminderCard[]>([]);
+const loadFailed = ref(false);
 const editingCredentials = ref(false);
 const manualOpenId = ref(false);
 const feishuModalVisible = ref(false);
@@ -64,7 +71,7 @@ const preferences = ref<NotificationPreference[]>([]);
 const wechat = ref<WechatSubscriptionConfig>({
   enabled: false,
   bound: false,
-  bizType: 'LEETCODE_REMINDER',
+  bizType: 'HOME_CARD_REMINDER',
   templateId: null,
 });
 const formState = reactive({
@@ -119,34 +126,39 @@ async function fetchRecipients() {
     const result = await getFeishuRecipientsApi();
     recipients.value = result.items;
     recipientWarning.value = result.warning || '';
-    if (!formState.openId && result.items.length === 1) {
-      formState.openId = result.items[0]!.openId;
-    }
   } finally {
     recipientLoading.value = false;
   }
 }
 
 async function openFeishuModal() {
+  formState.openId = config.value.receiverOpenId || '';
+  formState.isEnabled = config.value.isEnabled;
+  resetCredentialForm();
   feishuModalVisible.value = true;
   await fetchRecipients();
 }
 
 async function fetchData() {
   loading.value = true;
+  loadFailed.value = false;
   try {
-    const [channelConfig, preferenceList, wechatConfig] = await Promise.all([
-      getFeishuChannelConfigApi(),
-      getNotificationPreferencesApi(),
-      getWechatSubscriptionConfigApi(),
-    ]);
+    const [channelConfig, preferenceList, wechatConfig, cardList] =
+      await Promise.all([
+        getFeishuChannelConfigApi(),
+        getNotificationPreferencesApi(),
+        getWechatSubscriptionConfigApi(),
+        getReminderCardsApi(),
+      ]);
     config.value = channelConfig;
     preferences.value = preferenceList;
+    cards.value = cardList;
     wechat.value = wechatConfig;
     formState.isEnabled = channelConfig.isEnabled;
     formState.openId = channelConfig.receiverOpenId || '';
     resetCredentialForm();
-    await fetchRecipients();
+  } catch {
+    loadFailed.value = true;
   } finally {
     loading.value = false;
   }
@@ -163,22 +175,20 @@ async function handleSaveConfig() {
       return;
     }
   }
-  if (manualOpenId.value && !formState.openId.trim()) {
-    message.warning('请填写接收用户 open_id');
-    return;
-  }
+  const openId = formState.openId?.trim() || null;
   saving.value = true;
   try {
-    config.value = await saveFeishuChannelConfigApi({
-      appId: editingCredentials.value ? formState.appId.trim() : undefined,
-      appSecret: editingCredentials.value
-        ? formState.appSecret.trim()
-        : undefined,
-      isEnabled: formState.isEnabled,
-      openId: editingCredentials.value
-        ? undefined
-        : formState.openId.trim() || undefined,
-    });
+    config.value = await saveFeishuChannelConfigApi(
+      editingCredentials.value
+        ? {
+            appId: formState.appId.trim(),
+            appSecret: formState.appSecret.trim(),
+          }
+        : {
+            isEnabled: openId ? (config.value.bound ? formState.isEnabled : 1) : 0,
+            openId,
+          },
+    );
     formState.isEnabled = config.value.isEnabled;
     formState.openId = config.value.receiverOpenId || '';
     resetCredentialForm();
@@ -226,16 +236,34 @@ async function handleDelete() {
   }
 }
 
-async function handleSavePreferences() {
-  preferenceSaving.value = true;
+async function toggle(
+  key: string,
+  row: { isEnabled: number },
+  save: () => Promise<unknown>,
+) {
+  if (pending.has(key)) return;
+  pending.add(key);
+  const previous = row.isEnabled;
+  row.isEnabled = previous === 1 ? 0 : 1;
   try {
-    preferences.value = await updateNotificationPreferencesApi(
-      preferences.value,
-    );
-    message.success('通知类型设置已保存');
+    await save();
+  } catch {
+    row.isEnabled = previous;
   } finally {
-    preferenceSaving.value = false;
+    pending.delete(key);
   }
+}
+
+function toggleChannel(item: NotificationPreference, channel: ChannelState) {
+  return toggle(`${item.bizType}:${channel.channel}`, channel, () =>
+    updateNotificationPreferencesApi([{ ...item, channels: [channel] }]),
+  );
+}
+
+function toggleCard(card: ReminderCard) {
+  return toggle(card.cardKey, card, () =>
+    setReminderCardApi(card.cardKey, card.isEnabled),
+  );
 }
 
 onMounted(fetchData);
@@ -243,7 +271,24 @@ onMounted(fetchData);
 
 <template>
   <Spin :spinning="loading">
-    <div class="notification-setting max-w-3xl space-y-4">
+    <div v-if="loading || loadFailed" class="relative max-w-3xl space-y-4">
+      <div :class="{ invisible: loadFailed }" aria-hidden="true">
+        <Skeleton :paragraph="{ rows: 2 }" />
+        <Card class="mt-4" :bordered="false">
+          <Skeleton :paragraph="{ rows: 1 }" />
+          <div class="reminder-cards">
+            <div v-for="row in 6" :key="row" class="reminder-card">
+              <Skeleton.Input size="small" />
+            </div>
+          </div>
+          <Skeleton :paragraph="{ rows: 3 }" />
+        </Card>
+      </div>
+      <div v-if="loadFailed" class="absolute inset-0 grid place-items-center">
+        <Button @click="fetchData">重新加载通知设置</Button>
+      </div>
+    </div>
+    <div v-else class="notification-setting max-w-3xl space-y-4">
       <!-- 飞书配置入口 -->
       <div
         class="feishu-entry flex cursor-pointer items-center justify-between rounded-md border border-gray-200 p-4 transition-colors hover:border-blue-300 dark:border-gray-700 dark:hover:border-blue-600"
@@ -322,7 +367,7 @@ onMounted(fetchData);
             </Button>
           </template>
 
-          <Form.Item v-if="config.configured" label="通知接收人">
+          <Form.Item v-if="config.configured && !editingCredentials" label="通知接收人">
             <div v-if="config.bound" class="mb-2 flex items-center gap-2">
               <Tag color="success">已绑定</Tag>
               <span class="text-sm">{{ receiverLabel }}</span>
@@ -375,14 +420,16 @@ onMounted(fetchData);
             </Button>
           </Form.Item>
 
-          <Form.Item label="启用飞书渠道">
+          <Form.Item v-if="!editingCredentials" label="启用飞书渠道">
             <div class="flex items-center gap-3">
               <Switch
-                v-model:checked="formState.isEnabled" :checked-value="1" :un-checked-value="0"
-                :disabled="!config.bound"
+                v-model:checked="formState.isEnabled"
+                :checked-value="1"
+                :un-checked-value="0"
+                :disabled="!config.bound || !formState.openId"
               />
               <span class="text-sm text-gray-500 dark:text-gray-400">
-                成功选择接收人后自动启用
+                首次选择接收人后自动启用，清空接收人会停用
               </span>
             </div>
           </Form.Item>
@@ -424,51 +471,80 @@ onMounted(fetchData);
 
       <Card title="通知类型" :bordered="false">
         <div class="divide-y divide-gray-100 dark:divide-gray-700">
-          <div
-            v-for="item in visiblePreferences"
-            :key="item.bizType"
-            class="preference-row"
-          >
-            <div class="preference-label">
-              <div class="font-medium">{{ item.description }}</div>
+          <div v-for="item in visiblePreferences" :key="item.bizType">
+            <div class="preference-row">
+              <div class="preference-label">
+                <div class="font-medium">{{ item.description }}</div>
+              </div>
+              <div class="channel-toggles">
+                <div
+                  v-for="ch in item.channels"
+                  :key="ch.channel"
+                  class="channel-item"
+                >
+                  <span class="channel-label">{{
+                    CHANNEL_LABELS[ch.channel] || ch.channel
+                  }}</span>
+                  <Switch
+                    :checked="ch.isEnabled === 1"
+                    @change="toggleChannel(item, ch)"
+                    :aria-label="item.description + CHANNEL_LABELS[ch.channel]"
+                    :disabled="
+                      ch.channel === 'WECHAT_MINI' &&
+                      (!wechat.enabled || !wechat.bound)
+                    "
+                    size="small"
+                  />
+                </div>
+              </div>
             </div>
-            <div class="channel-toggles">
-              <div
-                v-for="ch in item.channels"
-                :key="ch.channel"
-                class="channel-item"
-              >
-                <span class="channel-label">{{
-                  CHANNEL_LABELS[ch.channel] || ch.channel
-                }}</span>
-                <Switch
-                  v-model:checked="ch.isEnabled" :checked-value="1" :un-checked-value="0"
-                  :aria-label="item.description + CHANNEL_LABELS[ch.channel]"
-                  :disabled="
-                    preferenceSaving ||
-                    (ch.channel === 'WECHAT_MINI' &&
-                      (!wechat.enabled || !wechat.bound))
-                  "
-                  size="small"
-                />
+            <div v-if="item.bizType === 'HOME_CARD_REMINDER'" class="pb-4">
+              <div class="text-sm text-muted-foreground">
+                {{
+                  cards.length > 0
+                    ? '每晚合并提醒已选卡片中未完成的项目'
+                    : '暂无可提醒的首页概览卡片'
+                }}
+              </div>
+              <div class="reminder-cards">
+                <div
+                  v-for="card in cards"
+                  :key="card.cardKey"
+                  class="reminder-card"
+                >
+                  <span>{{ card.title }}</span>
+                  <Switch
+                    :checked="card.isEnabled === 1"
+                    :aria-label="`${card.title}未完成提醒`"
+                    size="small"
+                    @change="toggleCard(card)"
+                  />
+                </div>
               </div>
             </div>
           </div>
         </div>
-        <Button
-          class="mt-4"
-          type="primary"
-          :loading="preferenceSaving"
-          @click="handleSavePreferences"
-        >
-          保存通知类型
-        </Button>
       </Card>
     </div>
   </Spin>
 </template>
 
 <style scoped>
+.reminder-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 168px), 1fr));
+  column-gap: 24px;
+}
+
+.reminder-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+
 .config-row,
 .action-row,
 .preference-row {
@@ -535,6 +611,7 @@ onMounted(fetchData);
   .channel-toggles {
     width: 100%;
     justify-content: space-between;
+    gap: 12px 6px;
   }
 
   .action-row {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 
 // 真实 Web 页面 + 隔离接口数据；不请求或修改真实用户通知配置。
-import { chromium } from '@playwright/test';
+import { chromium, expect } from '@playwright/test';
 
 const origin = process.env.WECHAT_WEB_ORIGIN || 'http://127.0.0.1:5666';
 const output = 'node_modules/.cache/wechat-subscription';
@@ -20,16 +20,28 @@ try {
   const writes = [];
   let bound = false;
   let enabled = false;
+  const cards = ['今日阅读', '今日运动', '扇贝单词', '多邻国', 'GitHub', '每日一题'].map((title, i) => ({
+    title, cardKey: 'overview.' + ['read', 'exercise', 'shanbay', 'duolingo', 'github', 'leetcode'][i], isEnabled: 0,
+  }));
+  let rejectRead = true;
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
   const preferences = [
     {
-      bizType: 'LEETCODE_REMINDER',
-      description: '力扣未打卡提醒',
+      bizType: 'HOME_CARD_REMINDER',
+      description: '首页卡片提醒',
       visible: true,
       channels: [
-        { channel: 'EMAIL', enabled: true },
-        { channel: 'WECHAT_MINI', enabled: false },
+        { channel: 'STATION', isEnabled: 1 },
+        { channel: 'EMAIL', isEnabled: 1 },
+        { channel: 'FEISHU', isEnabled: 1 },
+        { channel: 'WECHAT_MINI', isEnabled: 0 },
       ],
     },
+    ...['新反馈通知', '反馈回复通知'].map((description, i) => ({
+      bizType: i ? 'FEEDBACK_REPLY' : 'FEEDBACK_ADMIN', description, visible: true,
+      channels: ['STATION','EMAIL','FEISHU'].map(channel => ({channel, isEnabled: 1})),
+    })),
   ];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.route(`${origin}/api/**`, async (route) => {
@@ -71,9 +83,22 @@ try {
       data = {
         enabled,
         bound,
-        bizType: 'LEETCODE_REMINDER',
+        bizType: 'HOME_CARD_REMINDER',
         templateId: enabled ? 'fixture-template' : null,
       };
+    if (path === '/notification/home-cards') data = cards;
+    if (path.startsWith('/notification/home-cards/')) {
+      const card = cards.find(item => path.endsWith('/' + item.cardKey));
+      const body = route.request().postDataJSON();
+      writes.push({ path, body });
+      if (card === cards[0] && rejectRead) {
+        await gate;
+        rejectRead = false;
+        return route.fulfill({ json: { code: 1, message: '模拟保存失败' } });
+      }
+      card.isEnabled = body.isEnabled;
+      data = card;
+    }
     if (path === '/notification/preferences') {
       if (route.request().method() === 'PUT')
         writes.push(route.request().postDataJSON());
@@ -90,7 +115,7 @@ try {
     .click();
   await page.getByText('暂未开通订阅消息', { exact: true }).waitFor();
   const wechat = page.getByRole('switch', {
-    name: '力扣未打卡提醒微信',
+    name: '首页卡片提醒微信',
     exact: true,
   });
   assert.equal(await wechat.isDisabled(), true);
@@ -115,7 +140,13 @@ try {
         { module: preferencesModule, dark },
       );
       await page.locator('.ant-spin-spinning').waitFor({ state: 'hidden' });
+      await page.evaluate(async () => {
+        await document.fonts.ready;
+        await Promise.allSettled(document.getAnimations().filter(animation =>
+          animation.effect?.getComputedTiming().iterations !== Infinity).map(animation => animation.finished));
+      });
       await page.screenshot({
+        animations: 'disabled',
         path: `${output}/web-${width}-${dark ? 'dark' : 'light'}.png`,
         fullPage: true,
       });
@@ -126,17 +157,31 @@ try {
         true,
       );
     }
+  const read = page.getByRole('switch', { name: '今日阅读未完成提醒' });
+  const exercise = page.getByRole('switch', { name: '今日运动未完成提醒' });
+  await expect(read).not.toBeChecked();
+  await read.click();
+  await expect(read).toBeChecked();
+  await read.click();
+  await exercise.click();
+  await expect(exercise).toBeChecked();
+  await expect.poll(() => writes.length).toBe(2);
+  release();
+  await expect(read).not.toBeChecked();
+  await expect(exercise).toBeChecked();
+  await read.click();
+  await expect.poll(() => cards[0].isEnabled).toBe(1);
   await wechat.click();
-  await page.getByRole('button', { name: '保存通知类型', exact: true }).click();
-  await page.getByText('通知类型设置已保存', { exact: true }).waitFor();
+  await expect.poll(() => writes.length).toBe(4);
   assert.deepEqual(writes, [
-    {
-      items: [
-        { bizType: 'LEETCODE_REMINDER', channel: 'EMAIL', enabled: true },
-        { bizType: 'LEETCODE_REMINDER', channel: 'WECHAT_MINI', enabled: true },
-      ],
-    },
+    { path: '/notification/home-cards/overview.read', body: { isEnabled: 1 } },
+    { path: '/notification/home-cards/overview.exercise', body: { isEnabled: 1 } },
+    { path: '/notification/home-cards/overview.read', body: { isEnabled: 1 } },
+    { items: [{ bizType: 'HOME_CARD_REMINDER', channel: 'WECHAT_MINI', isEnabled: 1 }] },
   ]);
+  await page.reload();
+  await expect(read).toBeChecked();
+  await expect(exercise).toBeChecked();
   assert.deepEqual(errors, []);
   console.log('PASS: Web 微信渠道三种状态、通知偏好保存、三类视口与深浅主题');
 } finally {

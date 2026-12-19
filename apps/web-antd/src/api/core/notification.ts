@@ -1,4 +1,4 @@
-import type { ApiRequests } from '#/api/payload';
+import type { ApiRequests, HomeCardReminderVO } from '#/api/payload';
 
 import { pickPayload } from '#/api/payload';
 import { requestClient } from '#/api/request';
@@ -13,12 +13,7 @@ export interface FeishuChannelConfig {
   receiverName?: string;
 }
 
-export interface FeishuChannelSaveParams {
-  appId?: string;
-  appSecret?: string;
-  isEnabled: number;
-  openId?: string;
-}
+export type FeishuChannelSaveParams = ApiRequests['FeishuChannelSaveReq'];
 
 export interface FeishuRecipient {
   name?: string;
@@ -97,8 +92,33 @@ export async function updateNotificationPreferencesApi(
     '/notification/preferences',
     pickPayload('NotificationPreferenceUpdateReq', {
       items: items.flatMap(({ bizType, channels }) =>
-        channels.map(({ channel, isEnabled }) => ({ bizType, channel, isEnabled })),
+        channels.map(({ channel, isEnabled }) => ({
+          bizType,
+          channel,
+          isEnabled,
+        })),
       ),
     }),
+  );
+}
+
+export type ReminderCard = HomeCardReminderVO & {
+  cardKey: string;
+  title: string;
+};
+
+export async function getReminderCardsApi() {
+  const cards = await requestClient.get<HomeCardReminderVO[]>(
+    '/notification/home-cards',
+  );
+  return cards.filter(
+    (card): card is ReminderCard => !!card.cardKey && !!card.title,
+  );
+}
+
+export function setReminderCardApi(key: string, isEnabled: number) {
+  return requestClient.put<HomeCardReminderVO>(
+    `/notification/home-cards/${encodeURIComponent(key)}`,
+    pickPayload('HomeCardToggleReq', { isEnabled }),
   );
 }
