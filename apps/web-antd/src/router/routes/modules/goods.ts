@@ -19,7 +19,7 @@ const routes: RouteRecordRaw[] = [
       },
       {
         meta: {
-          icon: 'mdi:monitor-dashboard',
+          icon: 'svg:device-desktop-phone',
           title: '设备墙',
         },
         name: 'device',
