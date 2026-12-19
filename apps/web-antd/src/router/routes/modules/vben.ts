@@ -4,6 +4,12 @@ import { $t } from '#/locales';
 
 const routes: RouteRecordRaw[] = [
   {
+    name: 'Achievement',
+    path: '/profile/achievement',
+    component: () => import('#/views/my-hub/achievement/index.vue'),
+    meta: { title: '成就图鉴', icon: 'ph:star-duotone', hideInMenu: true },
+  },
+  {
     name: 'ProfileCategoryManagement',
     path: '/profile/category-management',
     meta: { title: '分类管理', icon: 'mdi:tag-multiple-outline', hideInMenu: true },

@@ -47,6 +47,7 @@ const { isMobile } = useIsMobile();
             </span>
           </div>
         </div>
+        <slot name="actions"></slot>
         <Separator class="hidden lg:block" />
         <Tabs
           v-model="tabsValue"

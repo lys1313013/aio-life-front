@@ -1,9 +1,13 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import type { ExRouteRecordRaw } from '@vben/types';
 
-import { Profile } from '@vben/common-ui';
-import { useUserStore } from '@vben/stores';
+import { computed, ref, watch } from 'vue';
+import { RouterLink, useRoute } from 'vue-router';
+
+import { Profile, VbenIcon } from '@vben/common-ui';
+import { useAccessStore, useUserStore } from '@vben/stores';
+
+import { normalizeMenuVisual } from '#/store/menu-visuals';
 
 import ProfileBase from './base-setting.vue';
 import CategoryManagementSetting from './category-management-setting.vue';
@@ -21,6 +25,24 @@ import UserBindSetting from './user-bind.vue';
 
 const route = useRoute();
 const userStore = useUserStore();
+const accessStore = useAccessStore();
+
+// 图鉴是隐藏路由，从授权路由取菜单配置，点击时沿用路由的二级锁检查。
+const achievement = computed(() => {
+  const menu: ExRouteRecordRaw | undefined = accessStore.accessRoutes.find(
+    (entry) => entry.path === '/profile/achievement',
+  );
+  if (!menu) return;
+  const icon = menu.meta?.icon;
+  return {
+    path: menu.path,
+    title: menu.meta?.title || '成就图鉴',
+    ...normalizeMenuVisual({
+      icon: typeof icon === 'string' ? icon : undefined,
+      iconColor: menu.iconColor,
+    }),
+  };
+});
 
 const firstPassword = computed(
   () =>
@@ -100,6 +122,20 @@ watch(
     :user-info="userStore.userInfo"
     :tabs="tabs"
   >
+    <template #actions>
+      <RouterLink
+        v-if="achievement"
+        :to="achievement.path"
+        class="hover:bg-accent mx-4 mb-4 flex min-h-12 items-center gap-2 rounded-md px-4"
+      >
+        <VbenIcon
+          :icon="achievement.icon"
+          class="size-5"
+          :style="{ color: achievement.iconColor }"
+        />
+        {{ achievement.title }}
+      </RouterLink>
+    </template>
     <template #content>
       <PrivacySetting
         v-if="tabsValue === 'privacy'"

@@ -1,0 +1,85 @@
+<script setup lang="ts">
+import type { Badge } from './model';
+
+import {
+  HeartFilled,
+  HeartOutlined,
+  ShareAltOutlined,
+} from '@ant-design/icons-vue';
+import { Button } from 'ant-design-vue';
+
+import { AppModal } from '#/components/app-modal';
+
+import BadgeArt from './BadgeArt.vue';
+import { earned, label, subtitle } from './model';
+import { useBadgeShare } from './share';
+
+const props = defineProps<{ badge: Badge; favorite: boolean }>();
+defineEmits<{ close: []; favorite: [] }>();
+const { busy, share } = useBadgeShare(() => props.badge);
+</script>
+
+<template>
+  <AppModal
+    open
+    :title="label(badge)"
+    :width="420"
+    :footer="null"
+    :submit-on-enter="false"
+    @cancel="$emit('close')"
+  >
+    <div class="detail text-foreground">
+      <span class="text-muted-foreground">{{ badge.category }}</span>
+      <BadgeArt :badge="badge" large />
+      <strong>{{ label(badge) }}</strong>
+      <p>{{ badge.condition }}</p>
+      <span class="text-muted-foreground">{{ subtitle(badge) }}</span>
+      <small
+        v-if="badge.trackingSince"
+        class="text-muted-foreground"
+        >自 {{ badge.trackingSince }} 起统计</small
+      >
+    </div>
+    <template #footer-leading>
+      <template v-if="earned(badge)">
+        <Button
+          :aria-label="favorite ? '取消收藏' : '收藏到本机'"
+          :title="favorite ? '取消收藏' : '收藏到本机'"
+          :aria-pressed="favorite"
+          @click="$emit('favorite')"
+        >
+          <HeartFilled v-if="favorite" class="text-destructive" /><HeartOutlined
+            v-else
+          />
+        </Button>
+        <Button
+          :loading="busy"
+          aria-label="分享"
+          title="分享"
+          @click="share"
+        >
+          <ShareAltOutlined />
+        </Button>
+      </template>
+    </template>
+  </AppModal>
+</template>
+
+<style scoped>
+.detail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  overflow-wrap: anywhere;
+  text-align: center;
+}
+
+.detail strong {
+  font-size: 22px;
+}
+
+.detail p {
+  margin: 0;
+}
+</style>
