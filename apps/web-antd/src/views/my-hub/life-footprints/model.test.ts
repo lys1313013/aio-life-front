@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { pickQuery } from '#/api/payload';
+import { pickPayload, pickQuery } from '#/api/payload';
 
 import {
   draftPayload,
@@ -122,6 +122,23 @@ describe('生活足迹契约', () => {
     expect(sortFootprints([a, { ...b, startDate: '2015-01-01' }])[0]?.id).toBe(
       b.id,
     );
+  });
+  it('批量更新保留零坐标、显式清空与字段省略', () => {
+    const change = {
+      id: '9223372036854775807',
+      placeName: '示例',
+      startDate: '2020-01-01',
+      endDate: PRESENT_DATE,
+      longitude: 0,
+      latitude: 0,
+      coordinateSystem: 'GCJ02',
+      remark: null,
+    };
+    const body = pickPayload('LifeFootprintBatchSaveReq', {
+      items: [{ ...change, address: undefined, userId: 'other' }],
+      deletedIds: [],
+    });
+    expect(body).toStrictEqual({ items: [change], deletedIds: [] });
   });
   it('生成的GET过滤契约保留经纬度，排除客户端身份', () => {
     expect(

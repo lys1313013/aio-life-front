@@ -27,6 +27,7 @@ import {
   emptyProfile,
   measurements,
   measurementText,
+  profileChanges,
   profilePayload,
   shoeText,
 } from './model';
@@ -145,7 +146,7 @@ async function save() {
   if (!draft.value || saving.value) return;
   let payload;
   try {
-    payload = profilePayload(draft.value);
+    payload = profileChanges(profilePayload(draft.value), profile.value);
   } catch (error_) {
     formError.value = (error_ as Error).message;
     return;

@@ -176,7 +176,11 @@ const handleOk = async () => {
   confirmLoading.value = true;
   try {
     await (formState.id
-      ? updateMemoApi({ ...formState })
+      ? updateMemoApi({
+          ...formState,
+          title: formState.title || null,
+          content: formState.content || null,
+        })
       : createMemoApi({ ...formState }));
     modalOpen.value = false;
     emit('saved');

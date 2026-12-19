@@ -33,6 +33,8 @@ export async function getBodyProfile() {
   return await requestClient.get<BodyProfile>('/body-profile');
 }
 
-export async function saveBodyProfile(data: BodyProfileRequest) {
+export async function saveBodyProfile(
+  data: Partial<BodyProfileRequest> & { version: number },
+) {
   return await requestClient.put<BodyProfile>('/body-profile', data);
 }

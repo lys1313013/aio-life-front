@@ -297,13 +297,11 @@ const openPersonForm = (personId?: string) => {
       );
       personForm.value = {
         name: detail.name,
-        avatar: detail.avatar || '',
         category: detail.category || '',
         description: detail.description || '',
         tags: detail.tags || '',
         birthday: detail.birthday || '',
         phone: detail.phone || '',
-        email: detail.email || '',
         primarySchool: detail.primarySchool,
         juniorHighSchool: detail.juniorHighSchool,
         highSchool: detail.highSchool,
@@ -313,7 +311,6 @@ const openPersonForm = (personId?: string) => {
         undergraduateSchoolId: detail.undergraduateSchoolId,
         mastersSchoolId: detail.mastersSchoolId,
         doctoralSchoolId: detail.doctoralSchoolId,
-        socialLinks: detail.socialLinks || '',
         notes: detail.notes || '',
       };
     }
@@ -321,14 +318,11 @@ const openPersonForm = (personId?: string) => {
     editingPersonId.value = null;
     personForm.value = {
       name: '',
-      avatar: '',
       category: '',
       description: '',
       tags: '',
       birthday: '',
       phone: '',
-      email: '',
-      socialLinks: '',
       notes: '',
     };
   }
@@ -357,7 +351,22 @@ const handlePersonSubmit = async () => {
     message.warning('公司结束日期不能早于开始日期');
     return;
   }
-  const payload = { ...personForm.value, companies };
+  const form = personForm.value;
+  if (!form.name?.trim()) {
+    message.warning('请输入姓名');
+    return;
+  }
+  const payload = {
+    ...form,
+    name: form.name.trim(),
+    birthday: form.birthday || null,
+    category: form.category || null,
+    description: form.description || null,
+    notes: form.notes || null,
+    phone: form.phone || null,
+    tags: form.tags || null,
+    companies,
+  };
   const id = editingPersonId.value;
   personSubmitLoading.value = true;
   try {
@@ -454,7 +463,11 @@ const handleRelationshipSubmit = async () => {
         relationshipFormVisible.value = false;
       }
     } else {
-      await updateRelationship(id, data);
+      await updateRelationship(id, {
+        ...data,
+        description: data.description || null,
+        tags: data.tags || null,
+      });
       message.success('保存成功');
       relationshipFormVisible.value = false;
     }

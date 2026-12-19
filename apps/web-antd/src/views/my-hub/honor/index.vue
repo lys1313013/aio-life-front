@@ -243,7 +243,7 @@ const handleEdit = (item: Honor) => {
     categoryId: item.categoryId,
     customCategory: item.customCategory || '',
     tags: item.tags.join(', '),
-    fileIds: item.fileIds || [],
+    fileIds: [...item.fileIds],
     isPublic: item.isPublic,
   };
   modalVisible.value = true;
@@ -289,7 +289,21 @@ const handleSave = async () => {
     };
 
     if (formState.value.id) {
-      await updateHonorRecord({ ...payload, id: formState.value.id });
+      const id = formState.value.id;
+      const original = honors.value.find((item) => item.id === id);
+      if (!original) {
+        message.warning('荣誉记录已变化，请重新打开');
+        return;
+      }
+      const changes: Record<string, any> = {};
+      for (const key of ['title', 'honorDate', 'description', 'issuer', 'level', 'categoryId', 'customCategory'] as const) {
+        if ((original[key] || null) !== (payload[key] || null)) changes[key] = payload[key] || null;
+      }
+      if (formState.value.isPublic !== original.isPublic) changes.isPublic = payload.isPublic;
+      for (const key of ['tags', 'fileIds'] as const) {
+        if (JSON.stringify(payload[key]) !== JSON.stringify(original[key])) changes[key] = payload[key];
+      }
+      await updateHonorRecord({ ...changes, id });
     } else {
       await createHonorRecord(payload);
     }

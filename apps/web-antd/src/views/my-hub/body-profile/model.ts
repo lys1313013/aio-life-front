@@ -137,6 +137,18 @@ export function profilePayload(profile: BodyProfile): BodyProfileRequest {
   return payload;
 }
 
+/** 从业务白名单中提取有变动的值，始终带上读取时的版本。 */
+export function profileChanges(
+  current: BodyProfileRequest,
+  original: BodyProfile,
+) {
+  const previous = profilePayload(original);
+  const changed = Object.entries(current).filter(
+    ([key, value]) => value !== previous[key as keyof BodyProfileRequest],
+  );
+  return { ...Object.fromEntries(changed), version: current.version };
+}
+
 export function shoeText(profile: BodyProfile): string {
   if (profile.shoeSize === null || profile.shoeSize === '') return '—';
   if (profile.shoeSystem === 'CN') return `${profile.shoeSize} 毫米`;

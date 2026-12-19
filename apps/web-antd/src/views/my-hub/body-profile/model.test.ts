@@ -4,6 +4,7 @@ import {
   calculateBmi,
   emptyProfile,
   parseMeasurement,
+  profileChanges,
   profilePayload,
   shoeText,
 } from './model';
@@ -29,6 +30,10 @@ describe('当前身体数据契约', () => {
       version: 8,
     };
     const payload = profilePayload(profile);
+    expect(profileChanges({ ...payload, heightCm: null }, { ...profile, ...payload })).toEqual({
+      heightCm: null,
+      version: 8,
+    });
     expect(payload).toMatchObject({
       heightCm: 178,
       topSize: 'L',

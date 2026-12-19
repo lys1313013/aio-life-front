@@ -63,6 +63,17 @@ it('摘要入口先加载详情，保存保持隐藏正文状态和字符串 ID'
   expect(wrapper.emitted('saved')).toHaveLength(1);
 });
 
+it('编辑笔记清空正文时保留标题并提交 null', async () => {
+  const wrapper = mount(MemoEditorModal, { props: { open: true, memo } });
+  await flushPromises();
+  await wrapper.get('textarea').setValue('');
+  await wrapper.get('[data-save]').trigger('click');
+  await flushPromises();
+  expect(mocks.update).toHaveBeenCalledWith(
+    expect.objectContaining({ id: memo.id, title: memo.title, content: null }),
+  );
+});
+
 it('切换笔记后旧详情返回不会覆盖新笔记', async () => {
   let resolve!: (value: typeof memo) => void;
   mocks.get.mockImplementationOnce(() => new Promise((ok) => (resolve = ok)));

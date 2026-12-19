@@ -159,7 +159,29 @@ const handleSubmit = async () => {
       fileIds: fileId.value ? [fileId.value] : [],
     };
     if (props.values?.id) {
-      await updateEventRecord({ ...payload, id: props.values.id });
+      const original = props.values;
+      const changes: Record<string, any> = {};
+      for (const key of ['title', 'venue', 'eventDate', 'eventType', 'city', 'ticketPrice']) {
+        if (formData[key] === undefined) continue;
+        if (formData[key] == null || formData[key] === '') {
+          message.warning('请填写名称、类型、日期、城市、地点和票价');
+          return;
+        }
+        if (String(formData[key]) !== String(original[key])) {
+          changes[key] = formData[key];
+        }
+      }
+      if (
+        formData.participants !== undefined &&
+        (formData.participants || null) !== (original.participants || null)
+      ) {
+        changes.participants = formData.participants || null;
+      }
+      const oldFiles = (original.files ?? []).map((file: { id: string }) => file.id);
+      if ((oldFiles[0] ?? null) !== fileId.value) {
+        changes.fileIds = [...payload.fileIds, ...oldFiles.slice(1)];
+      }
+      await updateEventRecord({ ...changes, id: original.id });
     } else {
       await createEventRecord(payload);
     }
