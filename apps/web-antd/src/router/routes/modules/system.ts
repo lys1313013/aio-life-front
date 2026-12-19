@@ -13,6 +13,17 @@ const routes: RouteRecordRaw[] = [
     path: '/system',
     children: [
       {
+        name: 'WardrobeCategoryAdmin',
+        path: '/system/wardrobe-categories',
+        component: () =>
+          import('#/views/system/wardrobe-categories/index.vue'),
+        meta: {
+          title: '衣橱分类',
+          icon: 'ant-design:skin-outlined',
+          authority: ['admin'],
+        },
+      },
+      {
         name: 'TimeTrackerCategoryAdmin',
         path: '/time/category-admin',
         component: () => import('#/views/time/time-tracker/admin/index.vue'),

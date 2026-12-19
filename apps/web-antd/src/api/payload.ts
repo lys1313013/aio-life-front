@@ -1318,7 +1318,7 @@ export interface VerifyEmailChangeReq {
 }
 
 export interface WardrobeCategorySaveReq {
-  name?: null | string;
+  name: string;
   icon?: null | string;
   parentId?: null | string;
   sortOrder?: null | number;
@@ -3144,6 +3144,7 @@ const queryFields: Record<string, string[]> = {
   '/system/regions': ['parentCode'],
   '/system/regions/{code}/path': [],
   '/menu/preferences': ['client'],
+  '/system/wardrobe-categories': [],
   '/wardrobe/items': ['categoryId', 'keyword', 'season'],
   '/wardrobe/items/{id}': [],
   '/wardrobe/stats': [],
@@ -4051,6 +4052,18 @@ const requestModels: Array<{
     method: 'POST',
     path: '/quick-nav/my',
     model: 'QuickNavSaveReq',
+    list: false,
+  },
+  {
+    method: 'POST',
+    path: '/system/wardrobe-categories',
+    model: 'WardrobeCategorySaveReq',
+    list: false,
+  },
+  {
+    method: 'PUT',
+    path: '/system/wardrobe-categories/{id}',
+    model: 'WardrobeCategorySaveReq',
     list: false,
   },
   {
@@ -5801,6 +5814,14 @@ export interface WardrobeItemVO {
   size: null | string;
   remark: null | string;
   createTime: null | string;
+}
+
+export interface WardrobePresetVO {
+  id: null | string;
+  name: null | string;
+  icon: null | string;
+  parentId: null | string;
+  sortOrder: null | number;
 }
 
 export interface WardrobeStatsVO {
