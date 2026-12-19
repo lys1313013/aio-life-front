@@ -12,6 +12,12 @@ const routes: RouteRecordRaw[] = [
     path: '/goods',
     children: [
       {
+        meta: { icon: 'svg:household', title: '生活用品' },
+        name: 'Household',
+        path: '/household',
+        component: () => import('#/views/household/index.vue'),
+      },
+      {
         meta: {
           icon: 'mdi:monitor-dashboard',
           title: '设备墙',

@@ -43,6 +43,7 @@ export interface AttachmentVO {
 export const ATTACHMENT_BIZ_TYPE = {
   AVATAR: 'avatar',
   DEVICE: 'device_cover',
+  HOUSEHOLD_ITEM: 'household_item_cover',
   FEEDBACK: 'feedback',
   FEEDBACK_COMMENT: 'feedback_comment',
   HONOR_RECORD: 'honor_record',
@@ -52,7 +53,8 @@ export const ATTACHMENT_BIZ_TYPE = {
   WARDROBE_ITEM: 'wardrobe_item_cover',
 } as const;
 
-export type AttachmentBizType = (typeof ATTACHMENT_BIZ_TYPE)[keyof typeof ATTACHMENT_BIZ_TYPE];
+export type AttachmentBizType =
+  (typeof ATTACHMENT_BIZ_TYPE)[keyof typeof ATTACHMENT_BIZ_TYPE];
 
 /**
  * 统一文件上传入口。

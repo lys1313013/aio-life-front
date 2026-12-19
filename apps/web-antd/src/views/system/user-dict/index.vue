@@ -47,7 +47,9 @@ import { getDictIconPresets } from '#/constants/dict-icon-presets';
 import { extractIconSet, getCategoryIcon } from '#/utils/dict-icon';
 
 // 枚举数据
-const dictTypeOptions = ref<{ label: string; value: string }[]>([]);
+const dictTypeOptions = ref<
+  { label: string; maxLevel?: number; value: string }[]
+>([]);
 const activeTab = ref<string>('');
 
 onMounted(async () => {
@@ -66,8 +68,19 @@ onMounted(async () => {
   }
 });
 
+const parent = ref<{ dictLabel: string; id: string }>();
+const hierarchical = computed(
+  () =>
+    dictTypeOptions.value.find((t) => t.value === activeTab.value)?.maxLevel ===
+    2,
+);
+function openLevel(row?: { dictLabel: string; id: string }) {
+  parent.value = row;
+  gridApi.reload();
+}
+
 const handleTabChange = () => {
-  gridApi.query();
+  openLevel();
 };
 
 const showEditModal = ref(false);
@@ -112,7 +125,7 @@ const formOptions: VbenFormProps = {
     {
       fieldName: 'dictLabel',
       component: 'Input',
-      label: '字典名称',
+      label: '名称',
     },
     {
       fieldName: 'isEnabled',
@@ -154,7 +167,7 @@ const gridOptions: VxeGridProps<any> = {
   columns: [
     { dragSort: true, width: 50, title: '', align: 'center' },
     {
-      title: '字典名称',
+      title: '名称',
       field: 'dictLabel',
       minWidth: 140,
       align: 'center',
@@ -208,6 +221,7 @@ const gridOptions: VxeGridProps<any> = {
           pageSize: page.pageSize,
           condition: {
             dictType: activeTab.value || undefined,
+            parentId: parent.value?.id,
             dictLabel: formValues.dictLabel || undefined,
             isEnabled: formValues.isEnabled ?? undefined,
           },
@@ -245,7 +259,10 @@ const handleDelete = async (row: any) => {
 
 const queryAllDictData = async (dictType: string) => {
   return fetchAllPages((params) =>
-    adminQuery({ ...params, condition: { dictType } }),
+    adminQuery({
+      ...params,
+      condition: { dictType, parentId: parent.value?.id },
+    }),
   );
 };
 
@@ -337,6 +354,7 @@ const handleAdd = () => {
   selectedIconSet.value = 'ant-design';
   formState.value = {
     dictType: activeTab.value,
+    parentId: parent.value?.id,
     dictLabel: '',
     color: CATEGORY_COLOR_PRESETS[0] || '#1890ff',
     icon: '',
@@ -410,6 +428,9 @@ const handleSave = async () => {
         </Tabs>
       </Card>
 
+      <Button v-if="parent" class="self-start" type="link" @click="openLevel()">
+        ‹ 一级分类 / {{ parent.dictLabel }}
+      </Button>
       <div class="flex-1 overflow-hidden bg-background">
         <Grid viewport-fill="page">
           <template #rowDragIcon="{ row }">
@@ -442,6 +463,15 @@ const handleSave = async () => {
             >
               {{ row.dictLabel }}
             </div>
+            <Button
+              v-if="hierarchical && !parent"
+              size="small"
+              type="link"
+              :aria-label="`管理${row.dictLabel}子分类`"
+              @click="openLevel(row)"
+            >
+              子分类 ›
+            </Button>
           </template>
 
           <!-- 图标/颜色 插槽 -->
@@ -515,27 +545,26 @@ const handleSave = async () => {
         layout="vertical"
         class="compact-form mt-2"
       >
-        <Form.Item label="字典类型" name="dictType">
+        <Form.Item label="类型" name="dictType">
           <Select
             v-model:value="formState.dictType"
             :loading="sortLoading"
-            placeholder="请选择字典类型"
+            :disabled="!!parent || (!!editingRecord && hierarchical)"
+            placeholder="请选择"
             @change="handleDictTypeChange"
           >
             <Select.Option
               v-for="item in dictTypeOptions"
               :key="item.value"
+              :disabled="!!editingRecord && item.maxLevel === 2"
               :value="item.value"
             >
               {{ item.label }}
             </Select.Option>
           </Select>
         </Form.Item>
-        <Form.Item label="字典名称" name="dictLabel">
-          <Input
-            v-model:value="formState.dictLabel"
-            placeholder="请输入分类名称"
-          />
+        <Form.Item label="名称" name="dictLabel">
+          <Input v-model:value="formState.dictLabel" />
         </Form.Item>
         <Form.Item label="图标" name="icon">
           <div class="space-y-3">

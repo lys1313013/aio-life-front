@@ -7,6 +7,7 @@ export interface UserDictTypeEntity {
 }
 
 export interface UserDictDataEntity {
+  parentId?: string;
   id: string;
   dictLabel: string;
   dictValue: string;

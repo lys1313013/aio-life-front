@@ -137,7 +137,7 @@ const fetchCategories = async (showLoading = true) => {
   if (showLoading) loading.value = true;
   try {
     const result = await fetchAllPages<any>((params) =>
-      query({ ...params, condition: { dictType } }),
+      query({ ...params, condition: { dictType, parentId: parent.value?.id } }),
     );
     if (request !== fetchRevision) return;
     categories.value = result
@@ -160,15 +160,26 @@ const fetchCategories = async (showLoading = true) => {
   }
 };
 
-const handleTabChange = () => {
+const parent = ref<{ dictLabel: string; id: string }>();
+const hierarchical = computed(
+  () => tabList.value.find((t) => t.value === activeTab.value)?.maxLevel === 2,
+);
+function openLevel(row?: { dictLabel: string; id: string }) {
+  parent.value = row;
   categories.value = [];
+  statusFilter.value = '';
   void fetchCategories();
+}
+
+const handleTabChange = () => {
+  openLevel();
 };
 
 const handleAddCategory = () => {
   editingCategory.value = null;
   selectedIconSet.value = 'ant-design';
   formState.value = {
+    parentId: parent.value?.id,
     dictLabel: '',
     color: CATEGORY_COLOR_PRESETS[0] || '#1890ff',
     icon: '',
@@ -344,11 +355,16 @@ onUnmounted(() => {
       </Card>
 
       <Card
-        title="分类列表"
+        :title="parent ? undefined : '分类列表'"
         :bordered="false"
         :head-style="{ padding: '0 12px' }"
         :body-style="{ padding: '12px' }"
       >
+        <template v-if="parent" #title>
+          <Button type="link" @click="openLevel()">
+            ‹ {{ parent.dictLabel }}
+          </Button>
+        </template>
         <template #extra>
           <div class="flex items-center gap-3">
             <Radio.Group
@@ -419,6 +435,17 @@ onUnmounted(() => {
               >
                 {{ record.dictLabel }}
               </div>
+              <Button
+                v-if="hierarchical && !parent"
+                size="small"
+                type="link"
+                :aria-label="`管理${record.dictLabel}子分类`"
+                @click="
+                  openLevel({ id: record.id, dictLabel: record.dictLabel })
+                "
+              >
+                子分类 ›
+              </Button>
             </template>
             <template v-else-if="column.key === 'isEnabled'">
               <Switch
@@ -488,10 +515,9 @@ onUnmounted(() => {
         layout="vertical"
         class="mt-4"
       >
-        <Form.Item label="分类名称" name="dictLabel">
+        <Form.Item label="名称" name="dictLabel">
           <Input
             v-model:value="formState.dictLabel"
-            placeholder="请输入分类名称"
             :disabled="formState.isReadonly === 1"
           />
         </Form.Item>

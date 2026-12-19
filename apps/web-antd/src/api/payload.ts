@@ -552,6 +552,47 @@ export interface HonorRecordUpdateReq {
   fileIds?: Array<string> | null;
 }
 
+export interface HouseholdCreateReq {
+  typeId?: null | string;
+  name: string;
+  brand?: null | string;
+  spec?: null | string;
+  color?: null | string;
+  purchaseDate?: null | string;
+  purchasePrice?: null | number | string;
+  purchasePlace?: null | string;
+  startDate?: null | string;
+  endDate?: null | string;
+  expiryDate?: null | string;
+  afterOpenMonths?: null | number;
+  replacementDays?: null | number;
+  location?: null | string;
+  status: number;
+  remark?: null | string;
+  fileId?: null | string;
+  quantity?: number;
+}
+
+export interface HouseholdItemReq {
+  typeId?: null | string;
+  name: string;
+  brand?: null | string;
+  spec?: null | string;
+  color?: null | string;
+  purchaseDate?: null | string;
+  purchasePrice?: null | number | string;
+  purchasePlace?: null | string;
+  startDate?: null | string;
+  endDate?: null | string;
+  expiryDate?: null | string;
+  afterOpenMonths?: null | number;
+  replacementDays?: null | number;
+  location?: null | string;
+  status: number;
+  remark?: null | string;
+  fileId?: null | string;
+}
+
 export interface IncomeCreateReq {
   grossAmount: number | string;
   incomeDate: string;
@@ -1206,6 +1247,7 @@ export interface UserCreateReq {
 }
 
 export interface UserDictDataAdminCreateReq {
+  parentId?: null | string;
   dictType?: null | string;
   sortOrder?: null | number;
   dictLabel?: null | string;
@@ -1220,6 +1262,7 @@ export interface UserDictDataAdminCreateReq {
 }
 
 export interface UserDictDataAdminUpdateReq {
+  parentId?: null | string;
   dictType?: null | string;
   sortOrder?: null | number;
   dictLabel?: null | string;
@@ -1234,6 +1277,7 @@ export interface UserDictDataAdminUpdateReq {
 }
 
 export interface UserDictDataCreateReq {
+  parentId?: null | string;
   templateId?: null | string;
   dictType?: null | string;
   sortOrder?: null | number;
@@ -1257,6 +1301,7 @@ export interface UserDictDataReSortReq {
 
 export interface UserDictDataUpdateReq {
   id: string;
+  parentId?: null | string;
   templateId?: null | string;
   dictType?: null | string;
   sortOrder?: null | number;
@@ -1435,6 +1480,8 @@ export interface ApiRequests {
   HomePinnedOrderReq: HomePinnedOrderReq;
   HonorRecordCreateReq: HonorRecordCreateReq;
   HonorRecordUpdateReq: HonorRecordUpdateReq;
+  HouseholdCreateReq: HouseholdCreateReq;
+  HouseholdItemReq: HouseholdItemReq;
   IncomeCreateReq: IncomeCreateReq;
   IncomeUpdateReq: IncomeUpdateReq;
   LifeFootprintBatchItemReq: LifeFootprintBatchItemReq;
@@ -2034,6 +2081,45 @@ const fields: Record<string, Record<string, null | string>> = {
     sortOrder: null,
     fileIds: null,
   },
+  HouseholdCreateReq: {
+    typeId: null,
+    name: null,
+    brand: null,
+    spec: null,
+    color: null,
+    purchaseDate: null,
+    purchasePrice: null,
+    purchasePlace: null,
+    startDate: null,
+    endDate: null,
+    expiryDate: null,
+    afterOpenMonths: null,
+    replacementDays: null,
+    location: null,
+    status: null,
+    remark: null,
+    fileId: null,
+    quantity: null,
+  },
+  HouseholdItemReq: {
+    typeId: null,
+    name: null,
+    brand: null,
+    spec: null,
+    color: null,
+    purchaseDate: null,
+    purchasePrice: null,
+    purchasePlace: null,
+    startDate: null,
+    endDate: null,
+    expiryDate: null,
+    afterOpenMonths: null,
+    replacementDays: null,
+    location: null,
+    status: null,
+    remark: null,
+    fileId: null,
+  },
   IncomeCreateReq: {
     grossAmount: null,
     incomeDate: null,
@@ -2612,6 +2698,7 @@ const fields: Record<string, Record<string, null | string>> = {
     introduction: null,
   },
   UserDictDataAdminCreateReq: {
+    parentId: null,
     dictType: null,
     sortOrder: null,
     dictLabel: null,
@@ -2625,6 +2712,7 @@ const fields: Record<string, Record<string, null | string>> = {
     remark: null,
   },
   UserDictDataAdminUpdateReq: {
+    parentId: null,
     dictType: null,
     sortOrder: null,
     dictLabel: null,
@@ -2638,6 +2726,7 @@ const fields: Record<string, Record<string, null | string>> = {
     remark: null,
   },
   UserDictDataCreateReq: {
+    parentId: null,
     templateId: null,
     dictType: null,
     sortOrder: null,
@@ -2659,6 +2748,7 @@ const fields: Record<string, Record<string, null | string>> = {
   },
   UserDictDataUpdateReq: {
     id: null,
+    parentId: null,
     templateId: null,
     dictType: null,
     sortOrder: null,
@@ -2841,6 +2931,7 @@ const queryFields: Record<string, string[]> = {
     'userId',
   ],
   '/feedback/my/{id}': [],
+  '/household/items': ['keyword', 'page', 'pageSize', 'status', 'typeId'],
   '/mcp/tools': [],
   '/membership/list': [],
   '/membership/stats': [],
@@ -3059,6 +3150,7 @@ const queryFields: Record<string, string[]> = {
     'isEnabled',
     'page',
     'pageSize',
+    'parentId',
   ],
   '/userDictData/query': [
     'dictLabel',
@@ -3066,6 +3158,7 @@ const queryFields: Record<string, string[]> = {
     'isEnabled',
     'page',
     'pageSize',
+    'parentId',
   ],
   '/userDictData/{id}': [],
   '/userDictType/dictTypeEnum': [],
@@ -3239,6 +3332,18 @@ const requestModels: Array<{
     method: 'POST',
     path: '/feedback/{id}/comment',
     model: 'FeedbackCommentCreateReq',
+    list: false,
+  },
+  {
+    method: 'POST',
+    path: '/household/items',
+    model: 'HouseholdCreateReq',
+    list: false,
+  },
+  {
+    method: 'PUT',
+    path: '/household/items/{id}',
+    model: 'HouseholdItemReq',
     list: false,
   },
   {
@@ -4463,6 +4568,12 @@ export interface DeviceVO {
   endDate?: string;
 }
 
+export interface DictTypeOptionVO {
+  value: null | string;
+  label: null | string;
+  maxLevel: number;
+}
+
 export interface DocumentationVO_Catalog {
   modules: Array<DocumentationVO_Module> | null;
   operationCount: number;
@@ -4942,6 +5053,30 @@ export interface HonorRecordVO {
   isTop?: number;
   isPublic?: number;
   sortOrder?: number;
+}
+
+export interface HouseholdItemVO {
+  id: null | string;
+  fileId: null | string;
+  typeName: null | string;
+  effectiveExpiryDate: null | string;
+  replacementDate: null | string;
+  typeId: null | string;
+  name: null | string;
+  brand: null | string;
+  spec: null | string;
+  color: null | string;
+  purchaseDate: null | string;
+  purchasePrice: null | number | string;
+  purchasePlace: null | string;
+  startDate: null | string;
+  endDate: null | string;
+  expiryDate: null | string;
+  afterOpenMonths: null | number;
+  replacementDays: null | number;
+  location: null | string;
+  status: null | number;
+  remark: null | string;
 }
 
 export interface IncStaByYearVO {
@@ -5705,6 +5840,7 @@ export interface UserDictDataSortVO {
 }
 
 export interface UserDictDataVO {
+  parentId?: string;
   preset?: boolean;
   id?: string;
   templateId?: string;
