@@ -289,7 +289,11 @@ describe('公共卡面使用次数与编辑限制', () => {
       wrapper.findComponent(AppModal).vm.$emit('ok');
       await flushPromises();
       expect(api.saveCoverTemplate).toHaveBeenCalledWith(
-        expect.objectContaining({ bankId: '4', cardType: 'credit' }),
+        expect.objectContaining({
+          bankId: '4',
+          cardType: 'credit',
+          fileId: undefined,
+        }),
         original.id,
       );
       expect(wrapper.findComponent(AppModal).props('open')).toBe(false);

@@ -43,13 +43,14 @@ export const listCoverOptions = (bankId: string, cardType: string) =>
     params: { bankId, cardType },
   });
 export const saveCoverTemplate = (
-  data: ApiRequests['BankCardCoverTemplateReq'],
-  id?: string,
+  ...[data, id]:
+    | [ApiRequests['BankCardCoverTemplateReq'], string?]
+    | [ApiRequests['BankCardCoverTemplateUpdateReq'], string]
 ) =>
   id
     ? requestClient.put<CoverTemplate>(
         `${path}/${id}`,
-        pickPayload('BankCardCoverTemplateReq', data),
+        pickPayload('BankCardCoverTemplateUpdateReq', data),
       )
     : requestClient.post<CoverTemplate>(
         path,

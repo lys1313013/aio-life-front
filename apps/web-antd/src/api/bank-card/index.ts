@@ -61,11 +61,15 @@ export const listCards = () => requestClient.get<BankCard[]>('/bank-cards');
 export const listBanks = () =>
   requestClient.get<BankOption[]>('/bank-cards/banks');
 export const listTags = () => requestClient.get<CardTag[]>('/bank-cards/tags');
-export const saveCard = (data: ApiRequests['BankCardReq'], id?: string) =>
+export const saveCard = (
+  ...[data, id]:
+    | [ApiRequests['BankCardReq']]
+    | [ApiRequests['BankCardUpdateReq'], string?]
+) =>
   id
     ? requestClient.put<BankCard>(
         `/bank-cards/${id}`,
-        pickPayload('BankCardReq', data),
+        pickPayload('BankCardUpdateReq', data),
       )
     : requestClient.post<BankCard>(
         '/bank-cards',
@@ -75,11 +79,15 @@ export const deleteCard = (id: string) =>
   requestClient.delete(`/bank-cards/${id}`);
 export const revealNumber = (id: string) =>
   requestClient.post<string>(`/bank-cards/${id}/number`);
-export const saveTag = (data: ApiRequests['BankCardTagReq'], id?: string) =>
+export const saveTag = (
+  ...[data, id]:
+    | [ApiRequests['BankCardTagReq'], string?]
+    | [ApiRequests['BankCardTagUpdateReq'], string]
+) =>
   id
     ? requestClient.put<CardTag>(
         `/bank-cards/tags/${id}`,
-        pickPayload('BankCardTagReq', data),
+        pickPayload('BankCardTagUpdateReq', data),
       )
     : requestClient.post<CardTag>(
         '/bank-cards/tags',

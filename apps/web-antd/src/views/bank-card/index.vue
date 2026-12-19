@@ -251,8 +251,6 @@ async function toggleTag(tag: CardTag) {
     upsertTag(
       await saveTag(
         {
-          name: tag.name,
-          color: tag.color,
           isEnabled: tag.isEnabled === 1 ? 0 : 1,
         },
         tag.id,

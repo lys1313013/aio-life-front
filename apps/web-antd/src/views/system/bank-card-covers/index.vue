@@ -292,7 +292,20 @@ async function save() {
   if (saving.value || uploading.value) return;
   saving.value = true;
   try {
-    replace(await saveCoverTemplate(form.value, editing.value?.id));
+    const original = editing.value;
+    const saved = original
+      ? await saveCoverTemplate(
+          {
+            ...form.value,
+            fileId:
+              form.value.fileId === original.fileId
+                ? undefined
+                : form.value.fileId,
+          },
+          original.id,
+        )
+      : await saveCoverTemplate(form.value);
+    replace(saved);
     open.value = false;
   } finally {
     saving.value = false;
