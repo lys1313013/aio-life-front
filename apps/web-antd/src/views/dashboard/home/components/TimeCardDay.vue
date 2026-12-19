@@ -6,6 +6,7 @@ import type { TimeSlot } from '#/views/time/time-tracker/types';
 
 import { computed, ref, watch } from 'vue';
 
+import { IconifyIcon } from '@vben/icons';
 import { EchartsUI, useEcharts } from '@vben/plugins/echarts';
 
 import dayjs from 'dayjs';
@@ -68,6 +69,7 @@ const day = computed(() => {
     return {
       id: record.id,
       categoryName: categoryPath(record.categoryId, categories),
+      categoryIcon: category?.icon || 'lucide:tag',
       categoryColor: category?.color || '#ccc',
       timeRangeStr: `${formatTime(record.startMinute)} ${durationStr}`,
       originalRecord: record,
@@ -307,7 +309,7 @@ watch(
 
       <!-- 同时完整显示五条；少量明细居中，更多记录从顶部开始滚动。 -->
       <div
-        class="time-record-scroll h-[160px] w-[42%] min-w-0 shrink-0 overflow-y-auto overscroll-contain sm:h-[180px]"
+        class="time-record-scroll h-[160px] w-[42%] min-w-max shrink-0 overflow-y-auto overscroll-contain sm:h-[180px]"
         role="region"
         :aria-label="`${dateLabel}时迹明细`"
         tabindex="0"
@@ -322,6 +324,7 @@ watch(
             type="button"
             class="flex h-8 w-full shrink-0 cursor-pointer items-center justify-end gap-1.5 rounded-sm font-mono text-[10px] leading-tight transition-opacity hover:opacity-70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary sm:h-9 sm:gap-2 sm:text-[11px]"
             :aria-label="`编辑时迹 ${record.timeRangeStr} ${record.categoryName}`"
+            :title="record.categoryName"
             :style="{ color: record.categoryColor }"
             @click="emit('edit', record.originalRecord)"
           >
@@ -329,10 +332,11 @@ watch(
             <span class="shrink-0">
               {{ record.timeRangeStr }}
             </span>
-            <!-- 分类名称 -->
-            <span class="min-w-0 truncate">
-              {{ record.categoryName }}
-            </span>
+            <IconifyIcon
+              :icon="record.categoryIcon"
+              class="size-3.5 shrink-0 sm:size-4"
+              aria-hidden="true"
+            />
           </button>
         </div>
         <div

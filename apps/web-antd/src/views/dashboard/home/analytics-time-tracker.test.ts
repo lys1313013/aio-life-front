@@ -14,6 +14,9 @@ vi.mock('#/api/core/time-tracker', () => ({ queryByDateRange: mocks.records }));
 vi.mock('#/api/core/time-tracker-category', () => ({
   listCategories: mocks.categories,
 }));
+vi.mock('@vben/icons', () => ({
+  IconifyIcon: { props: ['icon'], template: '<svg :data-icon="icon" />' },
+}));
 vi.mock('@vben/plugins/echarts', () => ({
   EchartsUI: { template: '<div />' },
   useEcharts: () => ({
@@ -48,6 +51,32 @@ beforeEach(() => {
 });
 enableAutoUnmount(afterEach);
 afterEach(() => vi.useRealTimers());
+
+function currentRecord(wrapper: ReturnType<typeof mountCard>) {
+  return wrapper.get('.time-day-page-active .time-record-scroll button');
+}
+
+it('明细只显示时间、时长和分类图标，提示和编辑名称保留完整路径', async () => {
+  mocks.categories.mockResolvedValueOnce([
+    { id: 'parent', name: '工作', color: '#5879ce', icon: 'lucide:briefcase' },
+    {
+      id: 'category',
+      parentId: 'parent',
+      name: '开发',
+      color: '#258967',
+      icon: 'lucide:code',
+      isTrackTime: 1,
+    },
+  ]);
+  const wrapper = mountCard();
+  await flushPromises();
+  const row = currentRecord(wrapper);
+  expect(row.text()).toBe('01:00 31m');
+  expect(row.get('svg').attributes('data-icon')).toBe('lucide:code');
+  expect(row.attributes('title')).toBe('工作 / 开发');
+  expect(row.attributes('aria-label')).toBe('编辑时迹 01:00 31m 工作 / 开发');
+});
+
 it('待记录时长累加零点至当前分钟的空档，时钟更新不重新请求', async () => {
   mocks.records.mockResolvedValueOnce([
     {
@@ -73,12 +102,15 @@ it('刷新失败保留时迹、图表和待记录时长，重试成功才更新'
   const wrapper = mountCard();
   await flushPromises();
   expect(wrapper.vm.unrecordedText).toBe('12h29m');
+  expect(currentRecord(wrapper).get('svg').attributes('data-icon')).toBe(
+    'lucide:tag',
+  );
   const renders = mocks.render.mock.calls.length;
   mocks.records.mockRejectedValueOnce(new Error('offline'));
   await wrapper.vm.loadData();
   expect(wrapper.vm.unrecordedText).toBe('12h29m');
   expect(mocks.render).toHaveBeenCalledTimes(renders);
-  expect(wrapper.text()).toContain('工作');
+  expect(currentRecord(wrapper).attributes('title')).toBe('工作');
   expect(wrapper.vm.failed).toBe(true);
   await wrapper.vm.loadData();
   await flushPromises();
@@ -120,7 +152,7 @@ it('首次加载失败提供重试，不显示成功空态', async () => {
   await wrapper.get('button[aria-label="时迹加载失败，重试"]').trigger('click');
   await flushPromises();
   expect(wrapper.vm.failed).toBe(false);
-  expect(wrapper.text()).toContain('工作');
+  expect(currentRecord(wrapper).attributes('title')).toBe('工作');
 });
 
 function mountCard() {
@@ -205,7 +237,7 @@ it('翻日失败保留已显示日期和记录，重试加载原目标日期', a
   await flushPromises();
   expect(wrapper.vm.failed).toBe(true);
   expect(wrapper.vm.date).toBe(today);
-  expect(wrapper.text()).toContain('工作');
+  expect(currentRecord(wrapper).attributes('title')).toBe('工作');
   await wrapper.vm.loadData();
   expect(wrapper.vm.date).toBe(
     dayjs(today).subtract(1, 'day').format('YYYY-MM-DD'),
