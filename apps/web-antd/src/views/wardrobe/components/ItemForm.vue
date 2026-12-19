@@ -23,6 +23,8 @@ import { uploadWardrobePhoto } from '#/api/wardrobe';
 import { AppModal as Modal } from '#/components/app-modal';
 import ImageUpload from '#/components/ImageUpload.vue';
 
+import CategorySelect from './CategorySelect.vue';
+
 const props = defineProps<{
   categories: CategoryVO[];
   item?: null | WardrobeItemVO;
@@ -51,27 +53,9 @@ const formData = ref<WardrobeItemReq>({
   remark: '',
 });
 
-const flatCategories = computed(() => {
-  const result: { id: string; name: string; parentId?: string }[] = [];
-  const flatten = (cats: CategoryVO[], prefix = '') => {
-    for (const cat of cats) {
-      result.push({
-        id: cat.id!,
-        name: prefix + cat.name,
-        parentId: cat.parentId,
-      });
-      if (cat.children?.length) {
-        flatten(cat.children, `${prefix}  `);
-      }
-    }
-  };
-  flatten(props.categories);
-  return result;
-});
-
 const isEdit = computed(() => !!props.item?.id);
 
-const title = computed(() => (isEdit.value ? '编辑衣物' : '添加衣物'));
+const title = computed(() => (isEdit.value ? '编辑' : '新增'));
 
 const purchaseDateModel = computed({
   get: () =>
@@ -146,7 +130,7 @@ const handleSubmit = async () => {
     :width="560"
     :confirm-loading="saving"
     :busy="validating"
-    :ok-text="isEdit ? '更新' : '添加'"
+    :ok-text="isEdit ? '更新' : '新增'"
     @cancel="handleClose"
     @ok="handleSubmit"
   >
@@ -157,19 +141,15 @@ const handleSubmit = async () => {
         required
         :rules="[{ required: true, message: '请输入衣物名称' }]"
       >
-        <Input v-model:value="formData.name" placeholder="请输入衣物名称" />
+        <Input v-model:value="formData.name" />
       </FormItem>
 
       <FormItem label="分类" name="categoryId">
-        <Select v-model:value="formData.categoryId" placeholder="请选择分类">
-          <SelectOption
-            v-for="cat in flatCategories"
-            :key="cat.id"
-            :value="cat.id"
-          >
-            {{ cat.name }}
-          </SelectOption>
-        </Select>
+        <CategorySelect
+          v-model:value="formData.categoryId"
+          :categories="categories"
+          placeholder="请选择分类"
+        />
       </FormItem>
 
       <Space>
@@ -196,7 +176,7 @@ const handleSubmit = async () => {
         </FormItem>
       </Space>
 
-      <FormItem label="适用季节" name="season">
+      <FormItem label="季节" name="season">
         <Select
           v-model:value="formData.season"
           mode="multiple"
@@ -224,11 +204,7 @@ const handleSubmit = async () => {
       </FormItem>
 
       <FormItem label="备注" name="remark">
-        <Input.TextArea
-          v-model:value="formData.remark"
-          :rows="3"
-          placeholder="备注信息"
-        />
+        <Input.TextArea v-model:value="formData.remark" :rows="3" />
       </FormItem>
     </Form>
   </Modal>

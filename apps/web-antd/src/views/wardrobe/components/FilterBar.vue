@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import type { CategoryVO } from '#/api/wardrobe';
 
-import { computed, ref } from 'vue';
+import { ref } from 'vue';
 
 import { SearchOutlined } from '@ant-design/icons-vue';
-import { Input, Select, SelectOption, Tag } from 'ant-design-vue';
+import { Input, Tag } from 'ant-design-vue';
+
+import CategorySelect from './CategorySelect.vue';
 
 const props = defineProps<{
   categories: CategoryVO[];
@@ -19,20 +21,6 @@ const emit = defineEmits<{
   'update:selectedSeason': [value?: string];
 }>();
 
-const flatCategories = computed(() => {
-  const result: { id: string; name: string }[] = [];
-  const flatten = (cats: CategoryVO[], prefix = '') => {
-    for (const cat of cats) {
-      result.push({ id: cat.id!, name: prefix + cat.name });
-      if (cat.children?.length) {
-        flatten(cat.children, `${prefix}  `);
-      }
-    }
-  };
-  flatten(props.categories);
-  return result;
-});
-
 const seasons = ['春', '夏', '秋', '冬'];
 
 const localKeyword = ref(props.keyword || '');
@@ -45,24 +33,14 @@ const handleSearch = () => {
 <template>
   <div class="filter-bar">
     <div class="filter-tags">
-      <Select
+      <CategorySelect
+        :categories="categories"
         :value="selectedCategoryId"
         placeholder="全部分类"
-        style="width: 140px"
+        class="w-56 max-w-full"
         allow-clear
-        @change="
-          (val: any) =>
-            emit('update:selectedCategoryId', val as string | undefined)
-        "
-      >
-        <SelectOption
-          v-for="cat in flatCategories"
-          :key="cat.id"
-          :value="cat.id"
-        >
-          {{ cat.name }}
-        </SelectOption>
-      </Select>
+        @update:value="emit('update:selectedCategoryId', $event)"
+      />
 
       <div class="season-tags">
         <Tag
@@ -107,6 +85,8 @@ const handleSearch = () => {
 
 .season-tags {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 4px;
 }
 

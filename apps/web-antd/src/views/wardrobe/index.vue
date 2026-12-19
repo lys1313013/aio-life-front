@@ -200,14 +200,14 @@ onMounted(async () => {
   <div class="wardrobe-page">
     <Spin :spinning="loading">
       <!-- 统计卡片 -->
-      <Row :gutter="16" class="stats-row">
+      <Row :gutter="[16, 16]" class="stats-row">
         <Col :xs="12" :md="6">
-          <Card size="small">
+          <Card size="small" class="h-full">
             <Statistic title="衣物总数" :value="stats?.totalCount || 0" />
           </Card>
         </Col>
-        <Col :xs="12" :md="6">
-          <Card size="small">
+        <Col :xs="12" :md="8">
+          <Card size="small" class="h-full">
             <Statistic
               title="总价值"
               :value="stats?.totalValue || 0"
@@ -216,24 +216,14 @@ onMounted(async () => {
             />
           </Card>
         </Col>
-        <Col :xs="12" :md="6">
-          <Card size="small">
-            <Statistic
-              title="平均购入价"
-              :value="stats?.avgPurchasePrice || 0"
-              prefix="¥"
-              :precision="2"
-            />
-          </Card>
-        </Col>
-        <Col :xs="12" :md="6">
-          <Card size="small">
+        <Col :xs="24" :md="10">
+          <Card size="small" class="h-full">
             <div class="season-stat">
               <span class="stat-label">季节分布:</span>
               <span
                 v-for="(count, season) in stats?.seasonCount"
                 :key="season"
-                class="season-item"
+                class="season-item bg-muted"
               >
                 {{ season }}:{{ count }}
               </span>
@@ -308,7 +298,6 @@ onMounted(async () => {
 }
 
 .season-item {
-  background: #f0f0f0;
   padding: 2px 8px;
   border-radius: 4px;
   font-size: 12px;

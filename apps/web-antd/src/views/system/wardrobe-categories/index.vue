@@ -40,7 +40,7 @@ const saving = ref(false);
 const error = ref('');
 const draft = ref({ id: '', name: '', parentId: '', sortOrder: 0, icon: '' });
 const icons = [
-  { label: '无图标', value: '' },
+  { label: '无', value: '' },
   { label: '衣物', value: 'ant-design:skin-outlined' },
   { label: '上衣', value: 'mdi:tshirt-crew' },
   { label: '鞋子', value: 'mdi:shoe-sneaker' },
@@ -73,7 +73,7 @@ const tree = computed(() => {
   return roots.value.flatMap((row) => [row, ...(children.get(row.id) ?? [])]);
 });
 const parents = computed(() => [
-  { label: '无父分类', value: '' },
+  { label: '无', value: '' },
   ...roots.value
     .filter((row) => row.id !== draft.value.id && !deleting.value.has(row.id))
     .map((row) => ({ label: row.name, value: row.id })),
@@ -304,7 +304,7 @@ async function remove(id: string) {
       @ok="save"
     >
       <Form layout="vertical" :model="draft" :disabled="saving">
-        <FormItem label="分类名称" required name="name">
+        <FormItem label="名称" required name="name">
           <Input v-model:value="draft.name" :maxlength="50" />
         </FormItem>
         <FormItem label="父分类" name="parentId">
