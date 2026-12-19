@@ -1,4 +1,8 @@
-/** 自动生成：运行 scripts/generate-api-contracts.py；ID 为字符串，显式 null 保留清空语义。 */
+/** 自动生成：运行 scripts/generate-api-contracts.py；ID 为字符串，省略 undefined，保留显式 null。 */
+export interface AchievementSeenReq {
+  codes: Array<string>;
+}
+
 export interface AnniversaryRecordCreateReq {
   isPinned?: null | number;
   title?: null | string;
@@ -10,11 +14,11 @@ export interface AnniversaryRecordCreateReq {
 }
 
 export interface AnniversaryRecordUpdateReq {
-  isPinned?: null | number;
+  isPinned?: number;
   id: string;
-  title?: null | string;
-  targetDate?: null | string;
-  type?: null | string;
+  title?: string;
+  targetDate?: string;
+  type?: string;
   remark?: null | string;
   color?: null | string;
   icon?: null | string;
@@ -47,16 +51,16 @@ export interface BVideoCreateReq {
 }
 
 export interface BVideoProgressReq {
-  title?: null | string;
-  url?: null | string;
+  title?: string;
+  url?: string;
   cover?: null | string;
-  durationSeconds?: null | number;
-  watchedDurationSeconds?: null | number;
+  durationSeconds?: number;
+  watchedDurationSeconds?: number;
   episodes?: null | number;
   currentEpisode?: null | number;
-  status?: 'completed' | 'in_progress' | 'not_started' | 'on_hold' | null;
+  status?: 'completed' | 'in_progress' | 'not_started' | 'on_hold';
   notes?: null | string;
-  bvid?: null | string;
+  bvid: string;
   aid?: null | string;
   description?: null | string;
   ownerName?: null | string;
@@ -64,14 +68,14 @@ export interface BVideoProgressReq {
 }
 
 export interface BVideoUpdateReq {
-  title?: null | string;
-  url?: null | string;
+  title?: string;
+  url?: string;
   cover?: null | string;
-  durationSeconds?: null | number;
-  watchedDurationSeconds?: null | number;
+  durationSeconds?: number;
+  watchedDurationSeconds?: number;
   episodes?: null | number;
   currentEpisode?: null | number;
-  status?: 'completed' | 'in_progress' | 'not_started' | 'on_hold' | null;
+  status?: 'completed' | 'in_progress' | 'not_started' | 'on_hold';
   notes?: null | string;
   bvid?: null | string;
   aid?: null | string;
@@ -92,6 +96,37 @@ export interface BankCardCoverTemplateReq {
   isEnabled?: number;
   sortOrder?: number;
   fileId: string;
+}
+
+export interface BankCardCoverTemplateUpdateReq {
+  name?: string;
+  bankId?: string;
+  cardType?: string;
+  sourceUrl?: null | string;
+  isEnabled?: number;
+  sortOrder?: number;
+  fileId?: string;
+}
+
+export interface BankCardFields {
+  bankId?: null | string;
+  customBankName?: null | string;
+  cardName?: null | string;
+  alias?: null | string;
+  cardType: string;
+  cardNo?: null | string;
+  branchName?: null | string;
+  status: string;
+  openedDate?: null | string;
+  expiryMonth?: null | string;
+  creditLimit?: null | number | string;
+  balance?: null | number | string;
+  statementDay?: null | number;
+  repaymentDay?: null | number;
+  coverTemplateId?: null | string;
+  coverColor?: null | string;
+  coverSourceUrl?: null | string;
+  remark?: null | string;
 }
 
 export interface BankCardMoveReq {
@@ -118,8 +153,8 @@ export interface BankCardReq {
   coverTemplateId?: null | string;
   coverColor?: null | string;
   coverSourceUrl?: null | string;
-  sortOrder?: null | number;
   remark?: null | string;
+  sortOrder?: number;
   tagIds?: Array<string>;
   coverFileIds?: Array<string>;
 }
@@ -128,6 +163,36 @@ export interface BankCardTagReq {
   name: string;
   color?: null | string;
   isEnabled: number;
+}
+
+export interface BankCardTagUpdateReq {
+  name?: string;
+  color?: null | string;
+  isEnabled?: number;
+}
+
+export interface BankCardUpdateReq {
+  bankId?: null | string;
+  customBankName?: null | string;
+  cardName?: null | string;
+  alias?: null | string;
+  cardType: string;
+  cardNo?: null | string;
+  branchName?: null | string;
+  status: string;
+  openedDate?: null | string;
+  expiryMonth?: null | string;
+  creditLimit?: null | number | string;
+  balance?: null | number | string;
+  statementDay?: null | number;
+  repaymentDay?: null | number;
+  coverTemplateId?: null | string;
+  coverColor?: null | string;
+  coverSourceUrl?: null | string;
+  remark?: null | string;
+  sortOrder?: number;
+  tagIds: Array<string>;
+  coverFileIds: Array<string>;
 }
 
 export interface BindEmailReq {
@@ -173,17 +238,17 @@ export interface BrowserExtensionRefreshReq {
 }
 
 export interface CbtiPersonalitySaveReq {
-  code?: null | string;
-  name?: null | string;
+  code?: string;
+  name: string;
   motto?: null | string;
   color?: null | string;
-  vector?: Array<number> | null;
+  vector: Array<number>;
   description?: null | string;
   strengths?: Array<string> | null;
   weaknesses?: Array<string> | null;
   techStack?: null | string;
   spirit?: null | string;
-  isSpecial?: boolean | null;
+  isSpecial?: boolean;
 }
 
 export interface CbtiTestReq {
@@ -215,6 +280,8 @@ export interface CommonReq {
 
 export interface DeviceCreateReq {
   name: string;
+  isPinned?: null | number;
+  rating?: null | number;
   spec?: null | string;
   type?: null | string;
   status?: null | string;
@@ -227,7 +294,9 @@ export interface DeviceCreateReq {
 }
 
 export interface DeviceUpdateReq {
-  name?: null | string;
+  name?: string;
+  isPinned?: number;
+  rating?: number;
   spec?: null | string;
   type?: null | string;
   status?: null | string;
@@ -319,20 +388,20 @@ export interface EventRecordCreateReq {
 
 export interface EventRecordUpdateReq {
   id: string;
-  title?: null | string;
+  title?: string;
   participants?: null | string;
-  eventType?: null | string;
-  eventDate?: null | string;
-  city?: null | string;
-  venue?: null | string;
-  ticketPrice?: null | number | string;
+  eventType?: string;
+  eventDate?: string;
+  city?: string;
+  venue?: string;
+  ticketPrice?: number | string;
   seatInfo?: null | string;
   durationMinutes?: null | number;
   rating?: null | number;
   review?: null | string;
   purchasePlatform?: null | string;
   orderNumber?: null | string;
-  fileIds?: Array<string> | null;
+  fileIds?: Array<string>;
 }
 
 export interface ExerciseRecordCreateReq {
@@ -343,9 +412,9 @@ export interface ExerciseRecordCreateReq {
 }
 
 export interface ExerciseRecordUpdateReq {
-  exerciseTypeId?: null | string;
-  exerciseDate?: null | string;
-  exerciseCount?: null | number;
+  exerciseTypeId?: string;
+  exerciseDate?: string;
+  exerciseCount?: number;
   description?: null | string;
 }
 
@@ -353,6 +422,7 @@ export interface ExpenseCreateReq {
   deviceId?: null | string;
   newDevice?: DeviceCreateReq | null;
   transactionAmount?: null | number | string;
+  refundAmount?: null | number | string;
   bookkeepingAmount: number | string;
   expenseTypeId: string;
   payTypeId?: null | string;
@@ -373,13 +443,14 @@ export interface ExpenseDeviceBindReq {
 export interface ExpenseUpdateReq {
   id: string;
   transactionAmount?: null | number | string;
-  bookkeepingAmount?: null | number | string;
-  expenseTypeId?: null | string;
+  refundAmount?: null | number | string;
+  bookkeepingAmount?: number | string;
+  expenseTypeId?: string;
   payTypeId?: null | string;
   counterparty?: null | string;
   counterpartyAcct?: null | string;
   remark?: null | string;
-  expenseTime?: null | string;
+  expenseTime?: string;
   transactionId?: null | string;
   expenseDesc?: null | string;
   merchantOrderNo?: null | string;
@@ -399,8 +470,8 @@ export interface ExportCreateReq {
 }
 
 export interface FeedbackBatchReq {
-  idList?: Array<string> | null;
-  action?: null | string;
+  idList: Array<string>;
+  action: string;
 }
 
 export interface FeedbackCommentCreateReq {
@@ -417,13 +488,13 @@ export interface FeedbackCreateReq {
 }
 
 export interface FeedbackStatusUpdateReq {
-  status?: null | string;
+  status: string;
 }
 
 export interface FeishuChannelSaveReq {
-  isEnabled?: null | number;
-  appId?: null | string;
-  appSecret?: null | string;
+  isEnabled?: number;
+  appId?: string;
+  appSecret?: string;
   openId?: null | string;
 }
 
@@ -480,19 +551,19 @@ export interface GoalProgressRefreshReq {
 }
 
 export interface GoalUpdateReq {
-  progressMode?: null | string;
+  progressMode?: string;
   progressQuery?: null | string;
   progressVariables?: null | string;
   progressVariableBindings?: null | string;
   progressValuePath?: null | string;
-  targetOperator?: null | string;
-  isPinned?: null | number;
+  targetOperator?: string;
+  isPinned?: number;
   id: string;
   type?: null | number;
   title?: null | string;
   description?: null | string;
   content?: null | string;
-  status?: 'completed' | 'in_progress' | 'not_started' | 'on_hold' | null;
+  status?: 'completed' | 'in_progress' | 'not_started' | 'on_hold';
   targetValue?: null | number | string;
   currentValue?: null | number | string;
   year?: null | number;
@@ -538,18 +609,18 @@ export interface HonorRecordCreateReq {
 
 export interface HonorRecordUpdateReq {
   id: string;
-  title?: null | string;
+  title?: string;
   description?: null | string;
-  honorDate?: null | string;
+  honorDate?: string;
   issuer?: null | string;
   level?: null | string;
   categoryId?: null | string;
   customCategory?: null | string;
-  tags?: Array<string> | null;
-  isTop?: null | number;
-  isPublic?: null | number;
-  sortOrder?: null | number;
-  fileIds?: Array<string> | null;
+  tags?: Array<string>;
+  isTop?: number;
+  isPublic?: number;
+  sortOrder?: number;
+  fileIds?: Array<string>;
 }
 
 export interface HouseholdCreateReq {
@@ -602,10 +673,10 @@ export interface IncomeCreateReq {
 }
 
 export interface IncomeUpdateReq {
-  grossAmount?: null | number | string;
-  incomeDate?: null | string;
+  grossAmount?: number | string;
+  incomeDate?: string;
   remark?: null | string;
-  incomeTypeId?: null | string;
+  incomeTypeId?: string;
   taxAmount?: null | number | string;
 }
 
@@ -671,6 +742,7 @@ export interface MembershipCreateReq {
   billingCycle?: null | string;
   monthlyAmount?: null | number | string;
   autoRenew?: null | number;
+  isPinned?: null | number;
   remark?: null | string;
 }
 
@@ -684,18 +756,19 @@ export interface MembershipProviderReq {
 
 export interface MembershipReq {
   id: string;
-  name?: null | string;
-  category?: null | string;
+  name?: string;
+  category?: string;
   provider?: null | string;
   providerId?: null | string;
   icon?: null | string;
   color?: null | string;
   startDate?: null | string;
-  expiryDate?: null | string;
+  expiryDate?: string;
   price?: null | number | string;
-  billingCycle?: null | string;
-  monthlyAmount?: null | number | string;
-  autoRenew?: null | number;
+  billingCycle?: string;
+  monthlyAmount?: number | string;
+  autoRenew?: number;
+  isPinned?: number;
   remark?: null | string;
 }
 
@@ -709,21 +782,21 @@ export interface MemoCreateReq {
 export interface MemoUpdateReq {
   title?: null | string;
   content?: null | string;
-  hiddenContent?: boolean | null;
-  favorite?: boolean | null;
+  hiddenContent?: boolean;
+  favorite?: boolean;
 }
 
 export interface MenuSaveReq {
   parentId?: null | string;
-  name?: null | string;
-  path?: null | string;
+  name?: string;
+  path?: string;
   iconColor?: null | string;
   component?: null | string;
   redirect?: null | string;
   meta?: null | Record<string, unknown>;
   roles?: null | string;
-  sortOrder?: null | number;
-  visibleClients?: null | number;
+  sortOrder?: number;
+  visibleClients?: number;
 }
 
 export interface MenuSortUpdateReq {
@@ -752,11 +825,11 @@ export interface MilestoneCreateReq {
 
 export interface MilestoneUpdateReq {
   id: string;
-  title?: null | string;
+  title?: string;
   description?: null | string;
-  date?: null | string;
+  date?: string;
   endDate?: null | string;
-  type?: null | string;
+  type?: string;
   tags?: Array<string> | null;
 }
 
@@ -777,16 +850,16 @@ export interface MovieCreateReq {
 }
 
 export interface MovieReq {
-  id?: null | string;
-  title?: null | string;
-  type?: null | number;
+  id: string;
+  title?: string;
+  type?: number;
   director?: null | string;
   url?: null | string;
   fileId?: null | string;
   coverImgUrl?: null | string;
-  status?: 'completed' | 'in_progress' | 'not_started' | 'on_hold' | null;
-  totalProgress?: null | number;
-  currentProgress?: null | number;
+  status?: 'completed' | 'in_progress' | 'not_started' | 'on_hold';
+  totalProgress?: number;
+  currentProgress?: number;
   startDate?: null | string;
   finishDate?: null | string;
   rating?: null | number;
@@ -794,13 +867,13 @@ export interface MovieReq {
 }
 
 export interface NotificationPreferenceUpdateReq {
-  items?: Array<NotificationPreferenceUpdateReq_Item> | null;
+  items: Array<NotificationPreferenceUpdateReq_Item>;
 }
 
 export interface NotificationPreferenceUpdateReq_Item {
-  bizType?: null | string;
-  channel?: null | string;
-  isEnabled?: null | number;
+  bizType: string;
+  channel: string;
+  isEnabled: number;
 }
 
 export interface PasswordVaultCreateReq {
@@ -815,14 +888,14 @@ export interface PasswordVaultCreateReq {
 }
 
 export interface PasswordVaultUpdateReq {
-  title?: null | string;
+  title?: string;
   website?: null | string;
   category?: null | string;
   username?: null | string;
-  password?: null | string;
-  salt?: null | string;
+  password?: string;
+  salt?: string;
   remark?: null | string;
-  favorite?: boolean | null;
+  favorite?: boolean;
 }
 
 export interface PersonCompanyReq {
@@ -833,7 +906,7 @@ export interface PersonCompanyReq {
 }
 
 export interface PersonReq {
-  name?: null | string;
+  name?: string;
   avatar?: null | string;
   category?: null | string;
   description?: null | string;
@@ -885,13 +958,13 @@ export interface QueryAccessModels_IssueRequest {
 }
 
 export interface QuickNavSaveReq {
-  items?: Array<QuickNavSaveReq_Item> | null;
+  items: Array<QuickNavSaveReq_Item>;
 }
 
 export interface QuickNavSaveReq_Item {
-  menuId?: null | string;
-  sortOrder?: null | number;
-  isEnabled?: null | number;
+  menuId: string;
+  sortOrder: number;
+  isEnabled: number;
 }
 
 export interface ReadRecordCreateReq {
@@ -910,16 +983,16 @@ export interface ReadRecordCreateReq {
 }
 
 export interface ReadRecordReq {
-  id?: null | string;
-  title?: null | string;
-  type?: null | number;
+  id: string;
+  title?: string;
+  type?: number;
   author?: null | string;
   url?: null | string;
   fileId?: null | string;
   coverImgUrl?: null | string;
-  status?: 'completed' | 'in_progress' | 'not_started' | 'on_hold' | null;
-  totalProgress?: null | number;
-  currentProgress?: null | number;
+  status?: 'completed' | 'in_progress' | 'not_started' | 'on_hold';
+  totalProgress?: number;
+  currentProgress?: number;
   startDate?: null | string;
   finishDate?: null | string;
   remark?: null | string;
@@ -944,8 +1017,8 @@ export interface RelationshipReq {
 }
 
 export interface RelationshipUpdateReq {
-  relationType?: null | string;
-  direction?: null | string;
+  relationType?: string;
+  direction?: string;
   description?: null | string;
   tags?: null | string;
 }
@@ -962,7 +1035,7 @@ export interface ResetSecondaryPasswordReq {
 }
 
 export interface SaveSecondaryLockMenusReq {
-  menuIds?: Array<string> | null;
+  menuIds: Array<string>;
   secondaryPassword: string;
 }
 
@@ -993,7 +1066,7 @@ export interface SchemaRelationSaveReq {
   cardinality: string;
   columnMapping: Array<SchemaColumnMapping>;
   conditions: Array<SchemaRelationCondition>;
-  description?: null | string;
+  description: string;
 }
 
 export interface SecondaryVerifyReq {
@@ -1023,14 +1096,14 @@ export interface SysDictDataCreateReq {
 }
 
 export interface SysDictDataUpdateReq {
-  dictTypeId?: null | string;
-  sortOrder?: null | number;
-  dictLabel?: null | string;
-  dictValue?: null | string;
+  dictTypeId?: string;
+  sortOrder?: number;
+  dictLabel?: string;
+  dictValue?: string;
   cssClass?: null | string;
   listClass?: null | string;
-  isDefault?: null | number;
-  isEnabled?: null | number;
+  isDefault?: number;
+  isEnabled?: number;
   remark?: null | string;
 }
 
@@ -1043,13 +1116,13 @@ export interface SysDictTypeCreateReq {
 
 export interface SysDictTypeUpdateReq {
   dictName?: null | string;
-  dictType?: null | string;
-  isEnabled?: null | number;
+  dictType?: string;
+  isEnabled?: number;
   remark?: null | string;
 }
 
 export interface SystemConfigUpdateReq {
-  configValue?: null | string;
+  configValue: null | string;
 }
 
 export interface TaskCreateReq {
@@ -1088,10 +1161,10 @@ export interface TaskProjectUpdateReq {
 
 export interface TaskStateReq {
   version: number;
-  status?: null | number;
-  isStarred?: null | number;
-  stepId?: null | string;
-  isCompleted?: null | number;
+  status?: number;
+  isStarred?: number;
+  stepId?: string;
+  isCompleted?: number;
 }
 
 export interface TaskStepReq {
@@ -1123,10 +1196,10 @@ export interface ThoughtSaveReq {
 }
 
 export interface ThoughtUpdateReq {
-  content?: null | string;
+  content?: string;
   remark?: null | string;
-  isPinned?: null | number;
-  hiddenContent?: boolean | null;
+  isPinned?: number;
+  hiddenContent?: boolean;
 }
 
 export interface TimeRecordDeleteByDateReq {
@@ -1135,8 +1208,8 @@ export interface TimeRecordDeleteByDateReq {
 
 export interface TimeRecordExerciseReq {
   id?: null | string;
-  exerciseTypeId?: null | string;
-  exerciseCount?: null | number;
+  exerciseTypeId: string;
+  exerciseCount?: number;
   description?: null | string;
 }
 
@@ -1154,9 +1227,9 @@ export interface TimeRecordSaveReq {
 
 export interface TimeRecordUpdateReq {
   categoryId?: null | string;
-  date?: null | string;
-  startMinute?: null | number;
-  endMinute?: null | number;
+  date?: string;
+  startMinute?: number;
+  endMinute?: number;
   title?: null | string;
   description?: null | string;
   relateType?: null | number;
@@ -1187,9 +1260,9 @@ export interface TimeTrackerCategoryAdminUpdateReq {
   color?: null | string;
   icon?: null | string;
   description?: null | string;
-  isTrackTime?: null | number;
-  sortOrder?: null | number;
-  isEnabled?: null | number;
+  isTrackTime?: number;
+  sortOrder?: number;
+  isEnabled?: number;
 }
 
 export interface TimeTrackerCategoryCreateReq {
@@ -1214,14 +1287,14 @@ export interface TimeTrackerCategorySortReq {
 export interface TimeTrackerCategoryUpdateReq {
   id: string;
   parentId?: null | string;
-  inheritParent?: boolean | null;
+  inheritParent?: boolean;
   name?: null | string;
   color?: null | string;
   icon?: null | string;
   description?: null | string;
-  isTrackTime?: null | number;
-  sortOrder?: null | number;
-  isEnabled?: null | number;
+  isTrackTime?: number;
+  sortOrder?: number;
+  isEnabled?: number;
   templateId?: null | string;
 }
 
@@ -1231,7 +1304,7 @@ export interface ToolCallRequest {
 }
 
 export interface UpdateUserReq {
-  nickname?: null | string;
+  nickname?: string;
   introduction?: null | string;
   avatarFileId?: null | string;
 }
@@ -1263,16 +1336,16 @@ export interface UserDictDataAdminCreateReq {
 
 export interface UserDictDataAdminUpdateReq {
   parentId?: null | string;
-  dictType?: null | string;
-  sortOrder?: null | number;
+  dictType?: string;
+  sortOrder?: number;
   dictLabel?: null | string;
   dictValue?: null | string;
   color?: null | string;
   icon?: null | string;
   extraData?: null | string;
-  isDefault?: null | number;
+  isDefault?: number;
   isEnabled?: null | number;
-  isReadonly?: null | number;
+  isReadonly?: number;
   remark?: null | string;
 }
 
@@ -1303,21 +1376,21 @@ export interface UserDictDataUpdateReq {
   id: string;
   parentId?: null | string;
   templateId?: null | string;
-  dictType?: null | string;
-  sortOrder?: null | number;
+  dictType?: string;
+  sortOrder?: number;
   dictLabel?: null | string;
   dictValue?: null | string;
   color?: null | string;
   icon?: null | string;
   extraData?: null | string;
-  isDefault?: null | number;
+  isDefault?: number;
   isEnabled?: null | number;
-  isReadonly?: null | number;
+  isReadonly?: number;
   remark?: null | string;
 }
 
 export interface UserMenuHiddenSaveReq {
-  menuIds?: Array<string> | null;
+  menuIds: Array<string>;
 }
 
 export interface UserThirdPartyAccountCreateReq {
@@ -1329,7 +1402,7 @@ export interface UserThirdPartyAccountCreateReq {
 
 export interface UserThirdPartyAccountUpdateReq {
   id: string;
-  platform?: null | string;
+  platform?: string;
   platformUsername?: null | string;
   accessToken?: null | string;
   metaFields?: null | string;
@@ -1343,13 +1416,13 @@ export interface UserThirdPartyAccountVerifyReq {
 }
 
 export interface UserUpdateReq {
-  id: string;
-  username?: null | string;
-  nickname?: null | string;
-  avatarFileId?: null | string;
-  email?: null | string;
-  role?: null | string;
+  nickname?: string;
   introduction?: null | string;
+  avatarFileId?: null | string;
+  id: string;
+  username?: string;
+  email?: null | string;
+  role?: string;
 }
 
 export interface VerifyEmailChangeReq {
@@ -1363,11 +1436,14 @@ export interface WardrobeCategorySaveReq {
   name: string;
   icon?: null | string;
   parentId?: null | string;
-  sortOrder?: null | number;
+  sortOrder?: number;
 }
 
 export interface WardrobeItemSaveReq {
-  name?: null | string;
+  name?: string;
+  isPinned?: number;
+  rating?: number;
+  status?: string;
   categoryId?: null | string;
   color?: null | string;
   brand?: null | string;
@@ -1406,6 +1482,13 @@ export interface WechatBillRuleSaveReq {
   expenseTypeId: string;
 }
 
+export interface WechatBillRuleUpdateReq {
+  keyword?: null | string;
+  goodsKeyword?: null | string;
+  transactionTypeKeyword?: null | string;
+  expenseTypeId?: string;
+}
+
 export interface WechatWebLoginController_BrowserRequest {
   scene: string;
   browserSecret: string;
@@ -1432,6 +1515,7 @@ export interface WereadConnectionReq {
 }
 
 export interface ApiRequests {
+  AchievementSeenReq: AchievementSeenReq;
   AnniversaryRecordCreateReq: AnniversaryRecordCreateReq;
   AnniversaryRecordUpdateReq: AnniversaryRecordUpdateReq;
   ApiKeyGenerateReq: ApiKeyGenerateReq;
@@ -1441,9 +1525,13 @@ export interface ApiRequests {
   BVideoUpdateReq: BVideoUpdateReq;
   BankCardCoverEnabledReq: BankCardCoverEnabledReq;
   BankCardCoverTemplateReq: BankCardCoverTemplateReq;
+  BankCardCoverTemplateUpdateReq: BankCardCoverTemplateUpdateReq;
+  BankCardFields: BankCardFields;
   BankCardMoveReq: BankCardMoveReq;
   BankCardReq: BankCardReq;
   BankCardTagReq: BankCardTagReq;
+  BankCardTagUpdateReq: BankCardTagUpdateReq;
+  BankCardUpdateReq: BankCardUpdateReq;
   BindEmailReq: BindEmailReq;
   BodyProfileSaveReq: BodyProfileSaveReq;
   BrowserExtensionAuthorizeReq: BrowserExtensionAuthorizeReq;
@@ -1583,6 +1671,7 @@ export interface ApiRequests {
   WechatAuthRequests_Login: WechatAuthRequests_Login;
   WechatAuthRequests_Register: WechatAuthRequests_Register;
   WechatBillRuleSaveReq: WechatBillRuleSaveReq;
+  WechatBillRuleUpdateReq: WechatBillRuleUpdateReq;
   WechatWebLoginController_BrowserRequest: WechatWebLoginController_BrowserRequest;
   WechatWebLoginController_ConfirmRequest: WechatWebLoginController_ConfirmRequest;
   WechatWebLoginController_PasswordRequest: WechatWebLoginController_PasswordRequest;
@@ -1591,6 +1680,9 @@ export interface ApiRequests {
 }
 
 const fields: Record<string, Record<string, null | string>> = {
+  AchievementSeenReq: {
+    codes: null,
+  },
   AnniversaryRecordCreateReq: {
     isPinned: null,
     title: null,
@@ -1677,6 +1769,35 @@ const fields: Record<string, Record<string, null | string>> = {
     sortOrder: null,
     fileId: null,
   },
+  BankCardCoverTemplateUpdateReq: {
+    name: null,
+    bankId: null,
+    cardType: null,
+    sourceUrl: null,
+    isEnabled: null,
+    sortOrder: null,
+    fileId: null,
+  },
+  BankCardFields: {
+    bankId: null,
+    customBankName: null,
+    cardName: null,
+    alias: null,
+    cardType: null,
+    cardNo: null,
+    branchName: null,
+    status: null,
+    openedDate: null,
+    expiryMonth: null,
+    creditLimit: null,
+    balance: null,
+    statementDay: null,
+    repaymentDay: null,
+    coverTemplateId: null,
+    coverColor: null,
+    coverSourceUrl: null,
+    remark: null,
+  },
   BankCardMoveReq: {
     id: null,
     targetId: null,
@@ -1700,8 +1821,8 @@ const fields: Record<string, Record<string, null | string>> = {
     coverTemplateId: null,
     coverColor: null,
     coverSourceUrl: null,
-    sortOrder: null,
     remark: null,
+    sortOrder: null,
     tagIds: null,
     coverFileIds: null,
   },
@@ -1709,6 +1830,34 @@ const fields: Record<string, Record<string, null | string>> = {
     name: null,
     color: null,
     isEnabled: null,
+  },
+  BankCardTagUpdateReq: {
+    name: null,
+    color: null,
+    isEnabled: null,
+  },
+  BankCardUpdateReq: {
+    bankId: null,
+    customBankName: null,
+    cardName: null,
+    alias: null,
+    cardType: null,
+    cardNo: null,
+    branchName: null,
+    status: null,
+    openedDate: null,
+    expiryMonth: null,
+    creditLimit: null,
+    balance: null,
+    statementDay: null,
+    repaymentDay: null,
+    coverTemplateId: null,
+    coverColor: null,
+    coverSourceUrl: null,
+    remark: null,
+    sortOrder: null,
+    tagIds: null,
+    coverFileIds: null,
   },
   BindEmailReq: {
     email: null,
@@ -1784,6 +1933,8 @@ const fields: Record<string, Record<string, null | string>> = {
   },
   DeviceCreateReq: {
     name: null,
+    isPinned: null,
+    rating: null,
     spec: null,
     type: null,
     status: null,
@@ -1796,6 +1947,8 @@ const fields: Record<string, Record<string, null | string>> = {
   },
   DeviceUpdateReq: {
     name: null,
+    isPinned: null,
+    rating: null,
     spec: null,
     type: null,
     status: null,
@@ -1910,6 +2063,7 @@ const fields: Record<string, Record<string, null | string>> = {
     deviceId: null,
     newDevice: 'DeviceCreateReq',
     transactionAmount: null,
+    refundAmount: null,
     bookkeepingAmount: null,
     expenseTypeId: null,
     payTypeId: null,
@@ -1928,6 +2082,7 @@ const fields: Record<string, Record<string, null | string>> = {
   ExpenseUpdateReq: {
     id: null,
     transactionAmount: null,
+    refundAmount: null,
     bookkeepingAmount: null,
     expenseTypeId: null,
     payTypeId: null,
@@ -2199,6 +2354,7 @@ const fields: Record<string, Record<string, null | string>> = {
     billingCycle: null,
     monthlyAmount: null,
     autoRenew: null,
+    isPinned: null,
     remark: null,
   },
   MembershipProviderReq: {
@@ -2222,6 +2378,7 @@ const fields: Record<string, Record<string, null | string>> = {
     billingCycle: null,
     monthlyAmount: null,
     autoRenew: null,
+    isPinned: null,
     remark: null,
   },
   MemoCreateReq: {
@@ -2793,13 +2950,13 @@ const fields: Record<string, Record<string, null | string>> = {
     accessToken: null,
   },
   UserUpdateReq: {
+    nickname: null,
+    introduction: null,
+    avatarFileId: null,
     id: null,
     username: null,
-    nickname: null,
-    avatarFileId: null,
     email: null,
     role: null,
-    introduction: null,
   },
   VerifyEmailChangeReq: {
     currentCode: null,
@@ -2815,6 +2972,9 @@ const fields: Record<string, Record<string, null | string>> = {
   },
   WardrobeItemSaveReq: {
     name: null,
+    isPinned: null,
+    rating: null,
+    status: null,
     categoryId: null,
     color: null,
     brand: null,
@@ -2842,6 +3002,12 @@ const fields: Record<string, Record<string, null | string>> = {
     policyVersion: null,
   },
   WechatBillRuleSaveReq: {
+    keyword: null,
+    goodsKeyword: null,
+    transactionTypeKeyword: null,
+    expenseTypeId: null,
+  },
+  WechatBillRuleUpdateReq: {
     keyword: null,
     goodsKeyword: null,
     transactionTypeKeyword: null,
@@ -2882,7 +3048,9 @@ export function pickPayload<K extends keyof ApiRequests>(
     result[key] =
       nested && item !== null
         ? Array.isArray(item)
-          ? item.map((entry) => pickPayload(nested as K, entry))
+          ? item.map((entry) =>
+              entry == null ? null : pickPayload(nested as K, entry),
+            )
           : pickPayload(nested as K, item)
         : item;
   }
@@ -2894,6 +3062,49 @@ export function pickPayloadList<K extends keyof ApiRequests>(
   values: unknown[],
 ): ApiRequests[K][] {
   return values.map((value) => pickPayload(name, value));
+}
+
+function sameJsonValue(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (
+    a === null ||
+    b === null ||
+    typeof a !== 'object' ||
+    typeof b !== 'object'
+  )
+    return false;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return (
+      Array.isArray(a) &&
+      Array.isArray(b) &&
+      a.length === b.length &&
+      a.every((item, index) => sameJsonValue(item, b[index]))
+    );
+  }
+  const left = a as Record<string, unknown>;
+  const right = b as Record<string, unknown>;
+  const keys = Object.keys(left);
+  return (
+    keys.length === Object.keys(right).length &&
+    keys.every(
+      (key) =>
+        Object.hasOwn(right, key) && sameJsonValue(left[key], right[key]),
+    )
+  );
+}
+
+/** 比较同一表单在打开和保存时的独立 JSON 快照。日期先格式化，清空先转 null 或 []，必传 ID 和版本另附。 */
+export function changedFields<T extends object>(
+  original: Partial<T>,
+  values: T,
+): Partial<T> {
+  const changes: Partial<T> = {};
+  for (const key of Object.keys(values) as Array<keyof T>) {
+    const value = values[key];
+    if (value !== undefined && !sameJsonValue(original[key], value))
+      changes[key] = value;
+  }
+  return changes;
 }
 
 const queryFields: Record<string, string[]> = {
@@ -2953,6 +3164,7 @@ const queryFields: Record<string, string[]> = {
   '/system/membership-providers': [],
   '/membership/providers': [],
   '/membership/provider-icons': [],
+  '/achievements': [],
   '/anniversaryRecords': ['isPinned'],
   '/anniversaryRecords/{id}': [],
   '/b-video/query': ['keyword', 'page', 'pageSize', 'status'],
@@ -3052,8 +3264,10 @@ const queryFields: Record<string, string[]> = {
   '/github/repos': ['page'],
   '/github/repository/{section}': ['name'],
   '/goals': ['isPinned', 'keyword', 'status', 'type'],
+  '/notification/home-cards': [],
   '/home/sections/memo': [],
   '/home/sections/video': [],
+  '/home/sections/wardrobe': [],
   '/home/sections/device': [],
   '/home/sections/weread-stats': ['granularity'],
   '/honorCategories': [],
@@ -3213,6 +3427,7 @@ const queryFields: Record<string, string[]> = {
   '/auth/codes': [],
   '/auth/secondary-password/status': [],
   '/auth/secondary-lock/menus': [],
+  '/auth/secondary-lock/unlocks': [],
   '/auth/username': [],
   '/auth/wechat/mini/capabilities': [],
   '/auth/wechat/web/capabilities': [],
@@ -3270,7 +3485,7 @@ const requestModels: Array<{
   {
     method: 'PUT',
     path: '/bank-cards/{id}',
-    model: 'BankCardReq',
+    model: 'BankCardUpdateReq',
     list: false,
   },
   {
@@ -3282,7 +3497,7 @@ const requestModels: Array<{
   {
     method: 'PUT',
     path: '/bank-cards/tags/{id}',
-    model: 'BankCardTagReq',
+    model: 'BankCardTagUpdateReq',
     list: false,
   },
   {
@@ -3300,7 +3515,7 @@ const requestModels: Array<{
   {
     method: 'PUT',
     path: '/system/bank-card-covers/{id}',
-    model: 'BankCardCoverTemplateReq',
+    model: 'BankCardCoverTemplateUpdateReq',
     list: false,
   },
   {
@@ -3386,6 +3601,12 @@ const requestModels: Array<{
     method: 'PUT',
     path: '/system/membership-providers/{id}',
     model: 'MembershipProviderReq',
+    list: false,
+  },
+  {
+    method: 'POST',
+    path: '/achievements/seen',
+    model: 'AchievementSeenReq',
     list: false,
   },
   {
@@ -3556,6 +3777,12 @@ const requestModels: Array<{
     method: 'PUT',
     path: '/goals/pinned-order',
     model: 'HomePinnedOrderReq',
+    list: false,
+  },
+  {
+    method: 'PUT',
+    path: '/notification/home-cards/{cardKey}',
+    model: 'HomeCardToggleReq',
     list: false,
   },
   {
@@ -3852,7 +4079,7 @@ const requestModels: Array<{
   {
     method: 'PUT',
     path: '/system/wechat-bill-rules/{id}',
-    model: 'WechatBillRuleSaveReq',
+    model: 'WechatBillRuleUpdateReq',
     list: false,
   },
   {
@@ -4276,6 +4503,30 @@ export function minimalRequestPayload(
 }
 
 /** 响应模型：Controller 返回类型对应的 VO，用于读取响应。 */
+export interface AchievementItemVO {
+  code: null | string;
+  category: null | string;
+  name: null | string;
+  condition: null | string;
+  current: null | number;
+  target: null | number;
+  unit: null | string;
+  hidden: boolean;
+  unlocked: boolean;
+  unlockedOn: null | string;
+  unread: boolean;
+  lockedMenuPath: null | string;
+  trackingSince: null | string;
+  menuPaths: Array<string> | null;
+}
+
+export interface AchievementOverviewVO {
+  items: Array<AchievementItemVO> | null;
+  refreshing: boolean;
+  updatedAt: null | string;
+  failedSources: Array<string> | null;
+}
+
 export interface ActivityLogDetailVO {
   userId?: string;
   id?: string;
@@ -4586,6 +4837,8 @@ export interface DeviceStatisticsVO {
 export interface DeviceVO {
   id?: string;
   name?: string;
+  isPinned?: number;
+  rating?: number;
   spec?: string;
   type?: string;
   status?: string;
@@ -4767,6 +5020,7 @@ export interface ExpenseVO {
   deviceId?: string;
   deviceName?: string;
   transactionAmount?: number | string;
+  refundAmount?: number | string;
   bookkeepingAmount?: number | string;
   expenseTypeId?: string;
   payTypeId?: string;
@@ -5038,10 +5292,17 @@ export interface HomeCardPreferenceVO {
   sortOrder: number;
 }
 
+export interface HomeCardReminderVO {
+  cardKey: null | string;
+  title: null | string;
+  isEnabled: number;
+}
+
 export interface HomeSectionVO_Device {
   id: null | string;
   fileId: null | string;
   name: null | string;
+  rating: null | number;
   typeIcon: null | string;
   typeColor: null | string;
   purchaseDate: null | string;
@@ -5055,8 +5316,23 @@ export interface HomeSectionVO_Devices {
   refreshInterval: number;
 }
 
+export interface HomeSectionVO_Garment {
+  id: null | string;
+  name: null | string;
+  fileId: null | string;
+  brand: null | string;
+  color: null | string;
+  size: null | string;
+  rating: null | number;
+}
+
 export interface HomeSectionVO_Items {
   items: Array<unknown> | null;
+  refreshInterval: number;
+}
+
+export interface HomeSectionVO_Wardrobe {
+  items: Array<HomeSectionVO_Garment> | null;
   refreshInterval: number;
 }
 
@@ -5221,6 +5497,7 @@ export interface MembershipVO {
   billingCycle: null | string;
   monthlyAmount: null | number | string;
   autoRenew: null | number;
+  isPinned: null | number;
   remark: null | string;
   status: null | string;
   remainingDays: null | string;
@@ -5291,6 +5568,7 @@ export interface MenuRouteVO_MenuRouteVO {
 export interface MenuVisualVO {
   menuId: null | string;
   path: null | string;
+  title: null | string;
   icon: null | string;
   iconColor: null | string;
 }
@@ -5963,6 +6241,9 @@ export interface UsernameChangeVO {
 export interface WardrobeItemVO {
   id: null | string;
   name: null | string;
+  isPinned: null | number;
+  rating: null | number;
+  status: null | string;
   categoryId: null | string;
   categoryName: null | string;
   color: null | string;

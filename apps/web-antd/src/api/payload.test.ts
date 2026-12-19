@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  changedFields,
   minimalRequestPayload,
   pickPayload,
   pickPayloadList,
@@ -8,6 +9,16 @@ import {
 } from './payload';
 
 describe('最小请求契约', () => {
+  it('局部更新按规范化快照比较，保留清空、零值和数组顺序', () => {
+    const original = { a: 1, b: true, c: '文字', d: ['1'], e: [{ x: 1, y: 2 }], f: ['1', '2'] };
+    expect(
+      changedFields<Record<string, unknown>>(original, {
+        a: 0, b: false, c: null, d: [], e: [{ y: 2, x: 1 }], f: ['2', '1'], g: undefined,
+      }),
+    ).toEqual({ a: 0, b: false, c: null, d: [], f: ['2', '1'] });
+    expect(pickPayload('TimeRecordUpdateReq', { exercises: [null] })).toEqual({ exercises: [null] });
+  });
+
   it('新增支出保留关联设备及嵌套创建字段，剔除设备归属和审计信息', () => {
     const id = '9223372036854775806';
     expect(
@@ -59,6 +70,25 @@ describe('最小请求契约', () => {
       ],
     });
     expect(exercises).toEqual(before);
+  });
+
+  it('订阅新增与取消固定保留开关值，排除派生状态', () => {
+    const id = '9007199254740993';
+    expect(
+      minimalRequestPayload('/membership', 'POST', {
+        id,
+        name: '家庭云盘',
+        expiryDate: '2027-01-01',
+        isPinned: 1,
+      }),
+    ).toEqual({ name: '家庭云盘', expiryDate: '2027-01-01', isPinned: 1 });
+    expect(
+      minimalRequestPayload('/membership', 'PUT', {
+        id,
+        isPinned: 0,
+        status: 'active',
+      }),
+    ).toEqual({ id, isPinned: 0 });
   });
 
   it('会员平台关联保留字符串 ID 和解除语义，去除只读平台信息', () => {
