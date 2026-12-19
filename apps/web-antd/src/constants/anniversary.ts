@@ -1,16 +1,10 @@
 import icons from './anniversary-icons.json';
+import { createAnniversaryPicker } from './anniversary-picker';
 
-export const anniversaryIconPresets = icons.presets;
+export const anniversaryIconPresets = icons.base.filter((item) => item.quick);
 export const defaultAnniversaryIcon = anniversaryIconPresets[0]!.icon;
+export const anniversaryPicker = createAnniversaryPicker(icons);
 
-// 已选图标继续回显，编辑器只展示精选项。
-const names = new Map(
-  [...icons.presets, ...icons.displayOnly].map(({ icon, name }) => [
-    icon,
-    name,
-  ]),
-);
-
-export function anniversaryIconName(icon?: string) {
-  return names.get(icon || defaultAnniversaryIcon);
+export function anniversaryOption(icon?: string) {
+  return anniversaryPicker.byValue.get(icon || defaultAnniversaryIcon);
 }

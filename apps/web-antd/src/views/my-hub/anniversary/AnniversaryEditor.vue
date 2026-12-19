@@ -3,6 +3,7 @@ import type { AnniversaryRecord } from '#/api/my-hub/anniversary';
 
 import { ref } from 'vue';
 
+import { RightOutlined } from '@ant-design/icons-vue';
 import { DatePicker, Form, FormItem, Input, Switch } from 'ant-design-vue';
 import dayjs, { Dayjs } from 'dayjs';
 
@@ -22,12 +23,14 @@ import {
 } from '#/constants/anniversary';
 
 import AnniversaryIcon from './AnniversaryIcon.vue';
+import AnniversaryPicker from './AnniversaryPicker.vue';
 
 const emit = defineEmits<{
   deleted: [id: string];
   saved: [record: AnniversaryRecord];
 }>();
 const modalVisible = ref(false);
+const choosing = ref(false);
 const isEdit = ref(false);
 const originalDate = ref<string>();
 const originalType = ref<AnniversaryRecord['type']>();
@@ -66,6 +69,7 @@ const bgOptions = [
 ];
 
 const openModal = (item?: AnniversaryRecord, defaultPinned = false) => {
+  choosing.value = false;
   originalDate.value = item?.targetDate;
   originalType.value = item?.type;
   if (item) {
@@ -129,8 +133,9 @@ const handleOk = async () => {
   }
 };
 
-const selectEmoji = (emoji: string) => {
-  formState.value.icon = emoji;
+const selectIcon = (icon: string) => {
+  formState.value.icon = icon;
+  choosing.value = false;
 };
 
 const selectColor = (color: string) => {
@@ -148,20 +153,27 @@ defineExpose({ open: openModal });
 </script>
 <template>
   <Modal
-    v-model:open="modalVisible"
+    :open="modalVisible"
+    :submit-on-enter="!choosing"
+    @update:open="choosing ? (choosing = false) : (modalVisible = $event)"
     :title="null"
     :footer="null"
     @ok="handleOk"
-    width="420px"
+    :width="choosing ? 610 : 420"
   >
-    <div class="relative">
+    <AnniversaryPicker
+      v-if="choosing"
+      :icon="formState.icon"
+      :color="formState.color"
+      @back="choosing = false"
+      @select="selectIcon"
+    />
+    <div v-else class="relative">
       <div
         :class="`h-24 bg-gradient-to-r ${formState.color} relative flex items-center justify-center transition-colors duration-500`"
       >
-        <div
-          class="animate-bounce-slow translate-y-8 transform text-5xl drop-shadow-lg filter"
-        >
-          <AnniversaryIcon :icon="formState.icon" />
+        <div class="translate-y-8 text-[42px] leading-none">
+          <AnniversaryIcon :icon="formState.icon" plate />
         </div>
       </div>
 
@@ -185,28 +197,38 @@ defineExpose({ open: openModal });
             />
           </FormItem>
 
-          <!-- Emoji 选择 -->
           <div class="mb-4">
-            <label class="mb-2 block text-sm font-medium text-gray-500"
-              >选择图标</label
-            >
+            <div class="mb-1 flex items-center justify-between">
+              <span class="text-sm font-medium text-muted-foreground"
+                >选择图标</span
+              >
+              <button
+                type="button"
+                class="inline-flex h-11 items-center gap-1 text-sm text-primary"
+                :disabled="submitLoading"
+                @click="choosing = true"
+              >
+                全部图标
+                <RightOutlined class="text-xs" />
+              </button>
+            </div>
             <div
-              class="grid grid-cols-5 justify-items-center gap-y-2 rounded-xl bg-gray-50 p-3 dark:bg-gray-700/50"
+              class="grid grid-cols-5 justify-items-center gap-y-1 rounded-xl bg-muted/50 p-2"
             >
               <button
-                v-for="emoji in anniversaryIconPresets"
-                :key="emoji.icon"
+                v-for="option in anniversaryIconPresets"
+                :key="option.icon"
                 type="button"
-                :aria-label="emoji.label"
-                :aria-pressed="formState.icon === emoji.icon"
-                @click="selectEmoji(emoji.icon)"
-                class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[28px] transition-colors hover:bg-white dark:hover:bg-gray-600"
+                :aria-label="option.label"
+                :aria-pressed="formState.icon === option.icon"
+                @click="selectIcon(option.icon)"
+                class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[28px] transition-colors hover:bg-accent"
                 :class="{
-                  'bg-white shadow-sm dark:bg-gray-600':
-                    formState.icon === emoji.icon,
+                  'bg-primary/10 ring-1 ring-inset ring-primary/50':
+                    formState.icon === option.icon,
                 }"
               >
-                <AnniversaryIcon :icon="emoji.icon" />
+                <AnniversaryIcon :icon="option.icon" />
               </button>
             </div>
           </div>

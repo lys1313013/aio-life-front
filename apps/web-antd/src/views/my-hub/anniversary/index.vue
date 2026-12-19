@@ -3,8 +3,6 @@ import type { AnniversaryRecord } from '#/api/my-hub/anniversary';
 
 import { computed, onMounted, ref } from 'vue';
 
-import { VbenIcon } from '@vben/common-ui';
-
 import {
   DeleteOutlined,
   EditOutlined,
@@ -119,7 +117,7 @@ const sortedAnniversaries = computed(() => {
 
 <template>
   <div
-    class="min-h-screen bg-gray-50 p-4 transition-colors duration-300 md:p-8 dark:bg-gray-950"
+    class="min-h-full bg-gray-50 p-4 transition-colors duration-300 md:p-8 dark:bg-gray-950"
   >
     <div class="mx-auto max-w-7xl">
       <ContentLoading v-if="loading" min-height="calc(100vh - 160px)" />
@@ -129,11 +127,7 @@ const sortedAnniversaries = computed(() => {
           class="animate-fade-in mt-32 flex flex-col items-center justify-center opacity-0"
           style="animation-delay: 0.2s; animation-fill-mode: forwards"
         >
-          <VbenIcon
-            icon="fluent-emoji-flat:balloon"
-            class="mb-4 size-16 animate-bounce"
-            aria-hidden="true"
-          />
+          <div class="mb-4 text-6xl"><AnniversaryIcon icon="🎈" /></div>
           <Empty description="暂无纪念日，开始记录你的美好时光吧" />
         </div>
 
@@ -169,9 +163,9 @@ const sortedAnniversaries = computed(() => {
             >
               <div class="flex items-start justify-between">
                 <div
-                  class="origin-top-left transform text-3xl drop-shadow-md filter transition-transform duration-300 group-hover:scale-110 md:text-4xl"
+                  class="origin-top-left text-[28px] leading-none transition-transform duration-300 group-hover:scale-110 md:text-[32px]"
                 >
-                  <AnniversaryIcon :icon="item.icon" />
+                  <AnniversaryIcon :icon="item.icon" plate />
                 </div>
 
                 <Dropdown :trigger="['click']">
