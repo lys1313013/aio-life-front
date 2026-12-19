@@ -4,6 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import AnniversaryEditor from './AnniversaryEditor.vue';
 
+vi.mock('@vben/common-ui', () => ({
+  VbenIcon: { props: ['icon'], template: '<i :data-icon="icon" />' },
+}));
 vi.mock('ant-design-vue', () => {
   const field = {
     props: ['value', 'checked'],
@@ -80,7 +83,7 @@ describe('纪念日复用编辑器', () => {
     await wrapper.get('[data-footer-save]').trigger('click');
     await flushPromises();
     expect(api.create).toHaveBeenCalledWith(
-      expect.objectContaining({ title: '新纪念日', isPinned: 1 }),
+      expect.objectContaining({ title: '新纪念日', isPinned: 1, icon: '🎁' }),
     );
     expect(wrapper.emitted('saved')?.[0]).toEqual([
       { ...existing, title: '新纪念日' },
@@ -88,6 +91,51 @@ describe('纪念日复用编辑器', () => {
     wrapper.vm.open();
     await flushPromises();
     expect(form.props('model').isPinned).toBe(0);
+  });
+  it('只展示精选图标，新增默认选中礼物，改选后只保存对应字符', async () => {
+    const wrapper = mount(AnniversaryEditor);
+    wrapper.vm.open();
+    await flushPromises();
+    const choices = wrapper.findAll('button[aria-pressed]');
+    expect(choices.map((button) => button.attributes('aria-label'))).toEqual([
+      '礼物',
+      '生日',
+      '爱心',
+      '婚姻',
+      '家',
+      '成长',
+      '飞机',
+      '钥匙',
+      '奖杯',
+      '星光',
+    ]);
+    expect(wrapper.get('[aria-label="礼物"]').attributes('aria-pressed')).toBe(
+      'true',
+    );
+    await wrapper.get('[aria-label="婚姻"]').trigger('click');
+    expect(wrapper.get('[data-icon]').attributes('data-icon')).toBe(
+      'fluent-emoji-flat:ring',
+    );
+    await wrapper.get('[data-footer-save]').trigger('click');
+    await flushPromises();
+    expect(api.create).toHaveBeenCalledWith(
+      expect.objectContaining({ icon: '💍' }),
+    );
+  });
+  it('已移出的礼花只回显，编辑保存不改变原图标', async () => {
+    const wrapper = mount(AnniversaryEditor);
+    const record = { ...existing, icon: '🎉' };
+    api.update.mockResolvedValue(record);
+    wrapper.vm.open(record);
+    await flushPromises();
+    expect(
+      wrapper.findAll('[data-icon="fluent-emoji-flat:party-popper"]'),
+    ).toHaveLength(1);
+    expect(wrapper.find('button[aria-pressed="true"]').exists()).toBe(false);
+    expect(wrapper.findAll('button[aria-pressed]')).toHaveLength(10);
+    await wrapper.get('[data-footer-save]').trigger('click');
+    await flushPromises();
+    expect(api.update).toHaveBeenCalledWith(record);
   });
   it('已有记录保存保留日期、原类型、备注、图标、主题与固定状态', async () => {
     const wrapper = mount(AnniversaryEditor);

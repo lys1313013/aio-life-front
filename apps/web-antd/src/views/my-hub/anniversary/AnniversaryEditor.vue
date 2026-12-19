@@ -16,6 +16,12 @@ import {
   AppModalFooter,
   AppModal as Modal,
 } from '#/components/app-modal';
+import {
+  anniversaryIconPresets,
+  defaultAnniversaryIcon,
+} from '#/constants/anniversary';
+
+import AnniversaryIcon from './AnniversaryIcon.vue';
 
 const emit = defineEmits<{
   deleted: [id: string];
@@ -42,7 +48,7 @@ const formState = ref<{
   targetDate: undefined,
   remark: '',
   color: 'from-pink-400 to-rose-500',
-  icon: '🎉',
+  icon: defaultAnniversaryIcon,
 });
 
 const rules: Record<string, any> = {
@@ -59,41 +65,6 @@ const bgOptions = [
   { label: '暗夜黑', value: 'from-gray-700 to-gray-900' },
 ];
 
-const emojiOptions = [
-  { icon: '🎉', label: '庆祝' },
-  { icon: '🎂', label: '生日' },
-  { icon: '❤️', label: '爱心' },
-  { icon: '💍', label: '婚姻' },
-  { icon: '🎓', label: '毕业' },
-  { icon: '👶', label: '宝宝' },
-  { icon: '🏠', label: '家' },
-  { icon: '🚗', label: '汽车' },
-  { icon: '✈️', label: '飞机' },
-  { icon: '💼', label: '工作' },
-  { icon: '💪', label: '力量' },
-  { icon: '🌟', label: '星光' },
-  { icon: '💐', label: '花束' },
-  { icon: '🥂', label: '干杯' },
-  { icon: '🎁', label: '礼物' },
-  { icon: '🍼', label: '奶瓶' },
-  { icon: '🧸', label: '玩偶' },
-  { icon: '🏢', label: '办公楼' },
-  { icon: '🖥️', label: '电脑' },
-  { icon: '🤝', label: '合作' },
-  { icon: '📚', label: '学习' },
-  { icon: '🔑', label: '钥匙' },
-  { icon: '🌱', label: '成长' },
-  { icon: '🧳', label: '行李箱' },
-  { icon: '🌍', label: '世界' },
-  { icon: '🏖️', label: '海滩' },
-  { icon: '🏆', label: '奖杯' },
-  { icon: '🎯', label: '目标' },
-  { icon: '🐱', label: '猫' },
-  { icon: '🐶', label: '狗' },
-  { icon: '🎨', label: '绘画' },
-  { icon: '📷', label: '摄影' },
-];
-
 const openModal = (item?: AnniversaryRecord, defaultPinned = false) => {
   originalDate.value = item?.targetDate;
   originalType.value = item?.type;
@@ -106,7 +77,7 @@ const openModal = (item?: AnniversaryRecord, defaultPinned = false) => {
       targetDate: dayjs(item.targetDate),
       remark: item.remark || '',
       color: item.color || bgOptions[0]?.value || 'from-pink-400 to-rose-500',
-      icon: item.icon || '🎉',
+      icon: item.icon || defaultAnniversaryIcon,
     };
   } else {
     isEdit.value = false;
@@ -116,7 +87,7 @@ const openModal = (item?: AnniversaryRecord, defaultPinned = false) => {
       targetDate: dayjs(),
       remark: '',
       color: bgOptions[0]?.value || 'from-pink-400 to-rose-500',
-      icon: '🎉',
+      icon: defaultAnniversaryIcon,
     };
   }
   modalVisible.value = true;
@@ -190,7 +161,7 @@ defineExpose({ open: openModal });
         <div
           class="animate-bounce-slow translate-y-8 transform text-5xl drop-shadow-lg filter"
         >
-          {{ formState.icon }}
+          <AnniversaryIcon :icon="formState.icon" />
         </div>
       </div>
 
@@ -220,22 +191,22 @@ defineExpose({ open: openModal });
               >选择图标</label
             >
             <div
-              class="flex max-h-44 flex-wrap justify-start gap-2 overflow-y-auto rounded-xl bg-gray-50 p-3 dark:bg-gray-700/50"
+              class="grid grid-cols-5 justify-items-center gap-y-2 rounded-xl bg-gray-50 p-3 dark:bg-gray-700/50"
             >
               <button
-                v-for="emoji in emojiOptions"
+                v-for="emoji in anniversaryIconPresets"
                 :key="emoji.icon"
                 type="button"
                 :aria-label="emoji.label"
                 :aria-pressed="formState.icon === emoji.icon"
                 @click="selectEmoji(emoji.icon)"
-                class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-2xl transition-colors hover:bg-white dark:hover:bg-gray-600"
+                class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-[28px] transition-colors hover:bg-white dark:hover:bg-gray-600"
                 :class="{
                   'bg-white shadow-sm dark:bg-gray-600':
                     formState.icon === emoji.icon,
                 }"
               >
-                {{ emoji.icon }}
+                <AnniversaryIcon :icon="emoji.icon" />
               </button>
             </div>
           </div>

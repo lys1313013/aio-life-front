@@ -3,6 +3,8 @@ import type { AnniversaryRecord } from '#/api/my-hub/anniversary';
 
 import { computed, onMounted, ref } from 'vue';
 
+import { VbenIcon } from '@vben/common-ui';
+
 import {
   DeleteOutlined,
   EditOutlined,
@@ -30,6 +32,7 @@ import ContentLoading from '#/components/ContentLoading.vue';
 import GlobalFloatBtn from '#/components/global-float-btn/index.vue';
 
 import AnniversaryEditor from './AnniversaryEditor.vue';
+import AnniversaryIcon from './AnniversaryIcon.vue';
 
 const editorRef = ref<InstanceType<typeof AnniversaryEditor>>();
 const pinLoading = ref(new Set<string>());
@@ -126,7 +129,11 @@ const sortedAnniversaries = computed(() => {
           class="animate-fade-in mt-32 flex flex-col items-center justify-center opacity-0"
           style="animation-delay: 0.2s; animation-fill-mode: forwards"
         >
-          <div class="mb-4 animate-bounce text-6xl">🎈</div>
+          <VbenIcon
+            icon="fluent-emoji-flat:balloon"
+            class="mb-4 size-16 animate-bounce"
+            aria-hidden="true"
+          />
           <Empty description="暂无纪念日，开始记录你的美好时光吧" />
         </div>
 
@@ -164,7 +171,7 @@ const sortedAnniversaries = computed(() => {
                 <div
                   class="origin-top-left transform text-3xl drop-shadow-md filter transition-transform duration-300 group-hover:scale-110 md:text-4xl"
                 >
-                  {{ item.icon || '🎉' }}
+                  <AnniversaryIcon :icon="item.icon" />
                 </div>
 
                 <Dropdown :trigger="['click']">

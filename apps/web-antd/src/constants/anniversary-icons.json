@@ -1,0 +1,144 @@
+{
+  "presets": [
+    {
+      "icon": "🎁",
+      "label": "礼物",
+      "name": "fluent-emoji-flat:wrapped-gift"
+    },
+    {
+      "icon": "🎂",
+      "label": "生日",
+      "name": "fluent-emoji-flat:birthday-cake"
+    },
+    {
+      "icon": "❤️",
+      "label": "爱心",
+      "name": "fluent-emoji-flat:red-heart"
+    },
+    {
+      "icon": "💍",
+      "label": "婚姻",
+      "name": "fluent-emoji-flat:ring"
+    },
+    {
+      "icon": "🏠",
+      "label": "家",
+      "name": "fluent-emoji-flat:house"
+    },
+    {
+      "icon": "🌱",
+      "label": "成长",
+      "name": "fluent-emoji-flat:seedling"
+    },
+    {
+      "icon": "✈️",
+      "label": "飞机",
+      "name": "fluent-emoji-flat:airplane"
+    },
+    {
+      "icon": "🔑",
+      "label": "钥匙",
+      "name": "fluent-emoji-flat:key"
+    },
+    {
+      "icon": "🏆",
+      "label": "奖杯",
+      "name": "fluent-emoji-flat:trophy"
+    },
+    {
+      "icon": "🌟",
+      "label": "星光",
+      "name": "fluent-emoji-flat:glowing-star"
+    }
+  ],
+  "displayOnly": [
+    {
+      "icon": "🎉",
+      "name": "fluent-emoji-flat:party-popper"
+    },
+    {
+      "icon": "🎓",
+      "name": "fluent-emoji-flat:graduation-cap"
+    },
+    {
+      "icon": "👶",
+      "name": "fluent-emoji-flat:baby"
+    },
+    {
+      "icon": "🚗",
+      "name": "fluent-emoji-flat:automobile"
+    },
+    {
+      "icon": "💼",
+      "name": "fluent-emoji-flat:briefcase"
+    },
+    {
+      "icon": "💪",
+      "name": "fluent-emoji-flat:flexed-biceps"
+    },
+    {
+      "icon": "💐",
+      "name": "fluent-emoji-flat:bouquet"
+    },
+    {
+      "icon": "🥂",
+      "name": "fluent-emoji-flat:clinking-glasses"
+    },
+    {
+      "icon": "🍼",
+      "name": "fluent-emoji-flat:baby-bottle"
+    },
+    {
+      "icon": "🧸",
+      "name": "fluent-emoji-flat:teddy-bear"
+    },
+    {
+      "icon": "🏢",
+      "name": "fluent-emoji-flat:office-building"
+    },
+    {
+      "icon": "🖥️",
+      "name": "fluent-emoji-flat:desktop-computer"
+    },
+    {
+      "icon": "🤝",
+      "name": "fluent-emoji-flat:handshake"
+    },
+    {
+      "icon": "📚",
+      "name": "fluent-emoji-flat:books"
+    },
+    {
+      "icon": "🧳",
+      "name": "fluent-emoji-flat:luggage"
+    },
+    {
+      "icon": "🌍",
+      "name": "fluent-emoji-flat:globe-showing-europe-africa"
+    },
+    {
+      "icon": "🏖️",
+      "name": "fluent-emoji-flat:beach-with-umbrella"
+    },
+    {
+      "icon": "🎯",
+      "name": "fluent-emoji-flat:bullseye"
+    },
+    {
+      "icon": "🐱",
+      "name": "fluent-emoji-flat:cat-face"
+    },
+    {
+      "icon": "🐶",
+      "name": "fluent-emoji-flat:dog-face"
+    },
+    {
+      "icon": "🎨",
+      "name": "fluent-emoji-flat:artist-palette"
+    },
+    {
+      "icon": "📷",
+      "name": "fluent-emoji-flat:camera"
+    }
+  ]
+}

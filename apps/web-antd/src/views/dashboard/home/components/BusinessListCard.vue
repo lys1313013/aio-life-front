@@ -21,6 +21,7 @@ import { Dropdown, Menu, MenuItem } from 'ant-design-vue';
 
 import RefreshableCardHeader from '#/components/RefreshableCardHeader.vue';
 import MembershipLogo from '#/views/membership/MembershipLogo.vue';
+import AnniversaryIcon from '#/views/my-hub/anniversary/AnniversaryIcon.vue';
 
 import {
   BUSINESS_CARD_MAX_HEIGHT,
@@ -509,9 +510,10 @@ defineExpose({ reload: () => load(true) });
             />
             <span
               v-else-if="item.emoji"
-              class="w-8 shrink-0 text-center text-xl"
-              >{{ item.emoji }}</span
+              class="flex w-8 shrink-0 justify-center text-2xl"
             >
+              <AnniversaryIcon :icon="item.emoji" />
+            </span>
             <MembershipLogo
               v-else-if="item.membership"
               :icon-key="item.providerIconKey"

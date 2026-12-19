@@ -26,6 +26,7 @@ import {
 } from '#/api/my-hub/anniversary';
 import { ReadRecordApi } from '#/api/readRecord';
 import { AppModal } from '#/components/app-modal';
+import { defaultAnniversaryIcon } from '#/constants/anniversary';
 import { useMenuVisualsStore } from '#/store/menu-visuals';
 import { useSecondaryLockStore } from '#/store/secondary-lock';
 import { findMenuChain } from '#/utils/menu-chain';
@@ -124,7 +125,7 @@ const configurations = [
           id: row.id!,
           title: row.title,
           subtitle: `${row.targetDate} · ${dateDistance(row.targetDate)}`,
-          emoji: row.icon || '🎉',
+          emoji: row.icon || defaultAnniversaryIcon,
           record: row,
         })),
       };
