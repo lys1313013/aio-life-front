@@ -25,6 +25,7 @@ import {
 } from '#/utils/binding-navigation';
 
 import { refreshTokenApi } from './core/auth';
+import { rememberErrorStatus } from './request-error';
 
 const { apiURL } = useAppConfig(import.meta.env, import.meta.env.PROD);
 
@@ -131,6 +132,14 @@ function createRequestClient(
   client.addResponseInterceptor({
     fulfilled: (response) => response,
     rejected: (error) => {
+      if (!queryProtocol && error?.response?.status === 403) {
+        const { response } = error;
+        // 网关可能只返回空串或 HTML。RequestClient 只抛出 data，需保留拒绝状态。
+        if (!response.data || typeof response.data !== 'object') {
+          response.data = new Error('无权访问');
+        }
+        rememberErrorStatus(response.data, response.status);
+      }
       const responseData = error?.response?.data ?? {};
       if (!queryProtocol && responseData?.code === 2001) {
         const requestUrl = error?.config?.url ?? '';

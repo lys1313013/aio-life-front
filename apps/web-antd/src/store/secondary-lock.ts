@@ -1,10 +1,12 @@
 import { onScopeDispose, ref, watch } from 'vue';
 
 import { useAccessStore } from '@vben/stores';
+
 import { defineStore } from 'pinia';
 
 import {
   getSecondaryLockMenusApi,
+  getSecondaryUnlocksApi,
   saveSecondaryLockMenusApi,
 } from '#/api/core/auth';
 
@@ -17,6 +19,7 @@ const UNLOCK_TTL_MS = 29 * 60 * 1000;
 export const useSecondaryLockStore = defineStore('secondary-lock', () => {
   const access = useAccessStore();
   let generation = 0;
+  let pending: Promise<void> | undefined;
   /** 用户锁定的菜单 ID 集合（从后端加载） */
   const lockedMenuIds = ref<Set<string>>(new Set());
 
@@ -47,6 +50,17 @@ export const useSecondaryLockStore = defineStore('secondary-lock', () => {
 
   async function loadLockedMenus() {
     if (loaded.value) return;
+    if (pending) return pending;
+    const operation = fetchLockedMenus();
+    pending = operation;
+    try {
+      await operation;
+    } finally {
+      if (pending === operation) pending = undefined;
+    }
+  }
+
+  async function fetchLockedMenus() {
     const version = generation;
     try {
       const ids = await getSecondaryLockMenusApi();
@@ -56,6 +70,27 @@ export const useSecondaryLockStore = defineStore('secondary-lock', () => {
         ids.some((id) => typeof id !== 'string')
       )
         return;
+      if (ids.length > 0) {
+        const startedAt = Date.now();
+        const unlocks = await getSecondaryUnlocksApi().catch(() => null);
+        if (version !== generation) return;
+        // 恢复失败时仍按已配置的菜单锁要求手动验证。
+        if (unlocks && typeof unlocks === 'object' && !Array.isArray(unlocks)) {
+          for (const [path, remaining] of Object.entries(unlocks)) {
+            if (
+              !path.startsWith('/') ||
+              !Number.isInteger(remaining) ||
+              remaining <= 0 ||
+              remaining > 30 * 60 * 1000 ||
+              unlockedPaths.value.has(path)
+            )
+              continue;
+            const ttl =
+              Math.min(remaining, UNLOCK_TTL_MS) - (Date.now() - startedAt);
+            if (ttl > 0) rememberUnlock(path, ttl);
+          }
+        }
+      }
       // 后端 Long 序列化为字符串，保留完整 ID。
       lockedMenuIds.value = new Set(ids);
       loaded.value = true;
@@ -79,7 +114,7 @@ export const useSecondaryLockStore = defineStore('secondary-lock', () => {
     return unlockedPaths.value.has(menuPath);
   }
 
-  function unlock(menuPath: string) {
+  function rememberUnlock(menuPath: string, ttl: number) {
     const previousTimer = unlockTimers.get(menuPath);
     if (previousTimer !== undefined) clearTimeout(previousTimer);
     const version = Symbol(menuPath);
@@ -92,9 +127,13 @@ export const useSecondaryLockStore = defineStore('secondary-lock', () => {
         unlockTimers.delete(menuPath);
         unlockVersions.delete(menuPath);
         unlockedPaths.value.delete(menuPath);
-      }, UNLOCK_TTL_MS),
+      }, ttl),
     );
     unlockedPaths.value.add(menuPath);
+  }
+
+  function unlock(menuPath: string) {
+    rememberUnlock(menuPath, UNLOCK_TTL_MS);
     showModal.value = false;
   }
 
@@ -117,6 +156,7 @@ export const useSecondaryLockStore = defineStore('secondary-lock', () => {
 
   function $reset() {
     generation++;
+    pending = undefined;
     lockedMenuIds.value = new Set();
     loaded.value = false;
     clearUnlockedPaths();

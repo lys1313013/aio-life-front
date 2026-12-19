@@ -1,4 +1,9 @@
+import { flushPromises, mount } from '@vue/test-utils';
+import { defineComponent } from 'vue';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { useBusinessSection } from '#/composables/useBusinessSection';
 
 import { requestClient } from './request';
 import { readStorageObject } from './system/storage';
@@ -25,7 +30,9 @@ vi.mock('@vben/preferences', () => ({
   },
 }));
 vi.mock('@vben/stores', () => ({
+  useUserStore: () => ({ userInfo: { id: '1' } }),
   useAccessStore: () => ({
+    accessMenus: [{ path: '/record/memo', menuId: '1' }],
     get accessToken() {
       return mocks.accessToken;
     },
@@ -37,7 +44,19 @@ vi.mock('@vben/stores', () => ({
 vi.mock('ant-design-vue', () => ({ message: { error: mocks.error } }));
 vi.mock('#/store', () => ({ useAuthStore: () => ({ logout: mocks.logout }) }));
 vi.mock('#/store/secondary-lock', () => ({
-  useSecondaryLockStore: () => ({ triggerUnlock: mocks.triggerUnlock }),
+  useSecondaryLockStore: () => ({
+    loaded: true,
+    loadLockedMenus: vi.fn(),
+    isMenuLocked: () => false,
+    unlockedPaths: new Set<string>(),
+    triggerUnlock: mocks.triggerUnlock,
+  }),
+}));
+vi.mock('#/store/menu-visuals', () => ({
+  useMenuVisualsStore: () => ({
+    cardMenu: () => ({ menuId: '1' }),
+    load: vi.fn(),
+  }),
 }));
 vi.mock('./core/auth', () => ({ refreshTokenApi: vi.fn() }));
 
@@ -90,6 +109,64 @@ describe('统一响应协议', () => {
     );
     expect(mocks.error).not.toHaveBeenCalled();
   });
+
+  it('HTTP 拒绝保留原始 JSON 异常契约', async () => {
+    const body = { code: 100_400, message: '无权访问', data: null };
+    respond(body, 403);
+    await expect(requestClient.get('/home/sections/memo')).rejects.toBe(body);
+  });
+
+  it.each(['403', 'empty403', '2001', 'timeout'])(
+    '首页已有内容经业务客户端刷新后处理 %s',
+    async (failure) => {
+      const data = { items: [{ title: '已显示' }], refreshInterval: 0 };
+      respond({ code: 0, message: null, data });
+      let card!: ReturnType<typeof useBusinessSection<'memo'>>;
+      const wrapper = mount(
+        defineComponent({
+          setup() {
+            card = useBusinessSection('memo');
+            return () => null;
+          },
+        }),
+      );
+      try {
+        await flushPromises();
+        expect(card.data.value).toEqual(data);
+        if (failure === '403') {
+          respond({ code: 100_400, message: '无权访问', data: null }, 403);
+        } else if (failure === 'empty403') {
+          respond('', 403);
+        } else if (failure === '2001') {
+          respond({ code: 2001, data: { menuPath: '/record' } });
+        } else {
+          requestClient.instance.defaults.adapter = async () => {
+            throw new Error('timeout');
+          };
+        }
+        await card.load();
+        if (failure === 'timeout') {
+          expect(card.data.value).toEqual(data);
+          expect(card.failed.value).toBe(true);
+          respond({ code: 0, data: { items: [], refreshInterval: 0 } });
+          await card.load();
+          expect(card.data.value?.items).toEqual([]);
+        } else {
+          expect(card.data.value).toBeNull();
+          expect(card.available.value).toBe(failure === '2001');
+          expect(card.locked.value).toBe(failure === '2001');
+          if (failure === '2001') {
+            expect(mocks.triggerUnlock).toHaveBeenCalledExactlyOnceWith(
+              '/record',
+              false,
+            );
+          }
+        }
+      } finally {
+        wrapper.unmount();
+      }
+    },
+  );
 
   it('字符串码和旧协议不能被当成成功', async () => {
     for (const body of [

@@ -195,6 +195,13 @@ export async function getSecondaryLockMenusApi() {
   return requestClient.get<string[]>('/auth/secondary-lock/menus');
 }
 
+/** 原始锁定菜单路径对应的当前会话剩余解锁时间（毫秒）。 */
+export async function getSecondaryUnlocksApi() {
+  return requestClient.get<Record<string, number>>(
+    '/auth/secondary-lock/unlocks',
+  );
+}
+
 /**
  * 保存当前用户锁定的菜单 ID 列表
  */
