@@ -13,6 +13,7 @@ export default defineComponent({
   name: 'LocalIconifyIcon',
   inheritAttrs: false,
   props: {
+    localOnly: Boolean,
     icon: {
       type: [String, Object] as PropType<IconifyIcon | string>,
       required: true,
@@ -32,7 +33,7 @@ export default defineComponent({
         if (
           typeof icon !== 'string' ||
           !prefix ||
-          !hasLocalIconCollection(prefix) ||
+          (!props.localOnly && !hasLocalIconCollection(prefix)) ||
           iconLoaded(icon)
         ) {
           ready.value = true;

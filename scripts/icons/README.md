@@ -6,6 +6,12 @@
 - `icons`：需要首屏直接可用的图标名称，生成精简基础包，包含别名依赖。初始清单来自 2026-09-26 的数据库只读盘点，共 70 个外部图标。
 - 自定义 `svg:*` 继续由现有 SVG 注册逻辑处理。其他集合仍允许在线选择，不保证之后新增的在线图标离线可用。
 
+## 纪念日图标
+
+`anniversary` 指向 `apps/web-antd/src/constants/anniversary-icons.json`。`base` 收录原有 32 项，标记 `quick` 的 10 项用于快捷选择。`base` 与 `groups` 合计 192 个常用图标，再合并 `library` 组成 1,512 个 Phosphor 双色图标。每项的 `icon` 是最长 20 字符的存储值，已有值不能随图形名称或排序变更。原有 32 项保持 Emoji 值，其余按清单使用固定标识。
+
+原有 32 个图形随基础包提供，其他图形在打开图库或展示对应记录时按需加载。这个子集不加入通用图标选择器。更新清单后执行 `pnpm icons:generate` 和 `pnpm icons:check`，再在移动端执行 `npm run icons:sync` 和 `npm run icons:check`。筛选逻辑由 `anniversary-picker.ts` 同步到移动端。
+
 ## 新增单个图标或集合
 
 1. 在 `icons` 添加完整名称（如 `mdi:run`），或在 `collections` 添加集合前缀（如 `tabler`）。集合必须存在于固定版本的 `@iconify/json` 中。

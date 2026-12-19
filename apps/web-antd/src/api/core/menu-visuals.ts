@@ -3,6 +3,7 @@ import { requestClient } from '#/api/request';
 export interface MenuVisual {
   menuId?: null | string;
   path?: null | string;
+  title?: null | string;
   icon?: string;
   iconColor?: null | string;
 }

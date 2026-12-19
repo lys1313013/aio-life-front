@@ -33,7 +33,8 @@ export const iconCollectionOptions = [
 ];
 
 export function hasLocalIconCollection(prefix: string) {
-  return Object.hasOwn(collectionLoaders, prefix);
+  // 业务专用子集不接管同一前缀下的其他图标，也不作为通用整集对外提供。
+  return manifest.collections.some((item) => item.prefix === prefix);
 }
 
 /** Register SVG data before exposing picker names; failures remain retryable. */
@@ -44,7 +45,7 @@ export async function loadLocalIconCollection(
   if (cached) return cached;
   const inflight = pending.get(prefix);
   if (inflight) return inflight;
-  if (!hasLocalIconCollection(prefix))
+  if (!Object.hasOwn(collectionLoaders, prefix))
     throw new Error(`Unknown local collection: ${prefix}`);
   const request = (async () => {
     const data =

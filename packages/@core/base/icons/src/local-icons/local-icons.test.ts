@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 import Icon from '../iconify-icon';
 import manifest from './generated/manifest.json';
-import { loadLocalIconCollection } from './index';
+import { hasLocalIconCollection, loadLocalIconCollection } from './index';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -19,6 +19,24 @@ it('renders a saved non-startup local icon without contacting Iconify', async ()
   const wrapper = mount(Icon, { props: { icon: 'lucide:a-arrow-down' } });
   await vi.waitFor(() => expect(wrapper.find('svg').exists()).toBe(true));
   await flushPromises();
+  expect(fetch).not.toHaveBeenCalled();
+  wrapper.unmount();
+});
+
+it('loads the extra anniversary glyphs locally without exposing a partial global collection', async () => {
+  const fetch = vi.fn().mockRejectedValue(new Error('Offline'));
+  vi.stubGlobal('fetch', fetch);
+  expect(
+    manifest.collections.some(({ prefix }) => String(prefix) === 'ph'),
+  ).toBe(false);
+  expect(iconLoaded('ph:gift-duotone')).toBe(true);
+  const icon = 'ph:calendar-heart-duotone';
+  expect(iconLoaded(icon)).toBe(false);
+  expect(hasLocalIconCollection('ph')).toBe(false);
+  const wrapper = mount(Icon, { props: { icon, localOnly: true } });
+  await vi.waitFor(() => expect(wrapper.find('svg').exists()).toBe(true));
+  expect(iconLoaded(icon)).toBe(true);
+  expect(await loadLocalIconCollection('ph')).toHaveLength(1480);
   expect(fetch).not.toHaveBeenCalled();
   wrapper.unmount();
 });

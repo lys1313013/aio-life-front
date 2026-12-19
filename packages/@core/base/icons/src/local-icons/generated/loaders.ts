@@ -2,4 +2,5 @@
 export const collectionLoaders = {
   'ant-design': () => import('./ant-design.json').then((module) => module.default),
   'lucide': () => import('./lucide.json').then((module) => module.default),
+  'ph': () => import('./ph.json').then((module) => module.default),
 };

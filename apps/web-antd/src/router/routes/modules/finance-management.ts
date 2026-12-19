@@ -19,7 +19,7 @@ const routes: RouteRecordRaw[] = [
       },
       {
         meta: {
-          icon: 'mdi:chart-areaspline',
+          icon: 'tabler:chart-donut-filled',
           title: '概览',
         },
         name: 'financeDashboard',
@@ -28,7 +28,7 @@ const routes: RouteRecordRaw[] = [
       },
       {
         meta: {
-          icon: 'mdi:cash-plus',
+          icon: 'svg:finance-sack-plus',
           title: '收入',
         },
         name: 'incomeManagement',
@@ -37,7 +37,7 @@ const routes: RouteRecordRaw[] = [
       },
       {
         meta: {
-          icon: 'mdi:cash-minus',
+          icon: 'svg:finance-sack-minus',
           title: '支出',
         },
         name: 'expenseManagement',
@@ -46,7 +46,7 @@ const routes: RouteRecordRaw[] = [
       },
       {
         meta: {
-          icon: 'mdi:import',
+          icon: 'svg:finance-bill-in',
           title: '账单导入',
         },
         name: 'alipayImport',

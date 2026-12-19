@@ -95,7 +95,7 @@ const routes: RouteRecordRaw[] = [
       {
         meta: {
           title: '荣誉中心',
-          icon: 'mdi:trophy-outline',
+          icon: 'ph:trophy-duotone',
         },
         name: 'honor',
         path: '/my-hub/honor',
