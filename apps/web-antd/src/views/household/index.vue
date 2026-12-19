@@ -50,13 +50,12 @@ const statuses = ['未使用', '使用中', '已用完', '已丢弃'].map(
 const textFields = [
   ['brand', '品牌'],
   ['spec', '规格'],
-  ['color', '颜色 / 色号'],
   ['location', '存放位置'],
   ['purchasePlace', '购买地点'],
 ] as const;
 const dates = [
   ['purchaseDate', '购买日期'],
-  ['expiryDate', '包装到期日'],
+  ['expiryDate', '到期日期'],
   ['startDate', '开始使用 / 开封'],
   ['endDate', '结束使用'],
 ] as const;
@@ -355,7 +354,6 @@ async function remove(id: string) {
                   item.typeName || '未分类',
                   item.brand,
                   item.spec,
-                  item.color,
                   item.location,
                 ]
                   .filter(Boolean)
@@ -448,7 +446,7 @@ async function remove(id: string) {
           <Form.Item label="状态">
             <Select v-model:value="form.status" :options="statuses" />
           </Form.Item>
-          <Form.Item v-if="!editing" label="数量（按件建档）">
+          <Form.Item v-if="!editing" label="数量">
             <InputNumber
               v-model:value="form.quantity"
               class="w-full"
@@ -464,13 +462,8 @@ async function remove(id: string) {
           >
             <Input
               v-model:value="form[key]"
-              :maxlength="
-                key === 'spec' || key === 'purchasePlace'
-                  ? 255
-                  : key === 'color'
-                    ? 50
-                    : 100
-              "
+              :maxlength="key === 'spec' || key === 'purchasePlace' ? 255 : 100"
+              :placeholder="key === 'spec' ? '容量、色号等' : undefined"
             />
           </Form.Item>
           <Form.Item label="购买单价（元）">
