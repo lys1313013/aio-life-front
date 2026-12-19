@@ -7,6 +7,7 @@ import { useAppForm } from '#/adapter/form';
 import { useVbenModal } from '#/adapter/modal';
 import { add, update } from '#/api/core/sysDictData';
 import { queryAll as queryAllDictTypes } from '#/api/core/sysDictType';
+import { dictionaryPatch } from '#/utils/dictionary-patch';
 
 defineOptions({
   name: 'FormModal',
@@ -57,6 +58,7 @@ const [Form, formApi] = useAppForm({
       },
       fieldName: 'dictTypeId',
       label: '字典类型',
+      rules: 'required',
     },
     {
       component: 'Input',
@@ -77,12 +79,12 @@ const [Form, formApi] = useAppForm({
       rules: 'required',
     },
     {
-      component: 'Input',
-      componentProps: {
-        placeholder: '请输入',
-      },
+      component: 'InputNumber',
+      componentProps: { precision: 0 },
+      defaultValue: 0,
       fieldName: 'sortOrder',
       label: '排序',
+      rules: 'required',
     },
     {
       component: 'Input',
@@ -106,7 +108,15 @@ const [Modal, modalApi] = useVbenModal({
       if (!valid) return;
       const newVar: Record<string, any> = toRaw(await formApi.submitForm());
       if (newVar.id) {
-        await update(newVar.id, newVar as ApiRequests['SysDictDataUpdateReq']);
+        const { values } = modalApi.getData<Record<string, any>>();
+        const changes = dictionaryPatch(values, newVar, [
+          'dictTypeId',
+          'dictLabel',
+          'dictValue',
+          'sortOrder',
+          'remark',
+        ]);
+        if (Object.keys(changes).length > 0) await update(newVar.id, changes);
       } else {
         await add(newVar as ApiRequests['SysDictDataCreateReq']);
       }

@@ -6,7 +6,7 @@ import { requestClient } from '#/api/request';
  */
 export interface SystemConfigVO {
   configKey: string;
-  configValue: string;
+  configValue: null | string;
   configType: string;
   description: string;
   updateTime: string;
@@ -31,7 +31,7 @@ export async function getSystemConfig(key: string) {
 /**
  * 更新单项配置
  */
-export async function updateSystemConfig(key: string, configValue: string) {
+export async function updateSystemConfig(key: string, configValue: null | string) {
   return await requestClient.put<SystemConfigVO>(
     `/system-config/${key}`,
     pickPayload('SystemConfigUpdateReq', {

@@ -10,6 +10,7 @@ import { addUserApi, updateUserApi } from '#/api/system/user';
 const emit = defineEmits(['reload']);
 
 const isUpdate = ref(false);
+let savedEmail: null | string = null;
 
 const [Form, formApi] = useAppForm({
   commonConfig: {
@@ -98,7 +99,14 @@ const [Modal, modalApi] = useVbenModal({
       try {
         if (isUpdate.value) {
           if (!values.id) return;
-          await updateUserApi({ ...values, id: values.id });
+          const email = values.email?.trim() || null;
+          await updateUserApi({
+            id: values.id,
+            username: values.username,
+            nickname: values.nickname,
+            role: values.role,
+            email: email === savedEmail ? undefined : email,
+          });
           message.success('修改成功');
         } else {
           await addUserApi({ ...values, password });
@@ -117,6 +125,7 @@ const [Modal, modalApi] = useVbenModal({
     if (isOpen) {
       const data = modalApi.getData<Record<string, any>>();
       isUpdate.value = !!data?.values?.id;
+      savedEmail = data?.values?.email || null;
       formApi.resetForm();
       if (data?.values) {
         formApi.setValues(data.values);

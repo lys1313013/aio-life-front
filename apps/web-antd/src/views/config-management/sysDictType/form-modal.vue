@@ -6,6 +6,7 @@ import { toRaw } from 'vue';
 import { useAppForm } from '#/adapter/form';
 import { useVbenModal } from '#/adapter/modal';
 import { add, update } from '#/api/core/sysDictType';
+import { dictionaryPatch } from '#/utils/dictionary-patch';
 
 defineOptions({
   name: 'FormModal',
@@ -71,10 +72,13 @@ const [Modal, modalApi] = useVbenModal({
       if (!valid) return;
       const newVar: Record<string, any> = toRaw(await formApi.submitForm());
       if (newVar.id) {
-        await update(
-          newVar.id,
-          newVar as ApiRequests['SysDictTypeUpdateReq'],
-        );
+        const { values } = modalApi.getData<Record<string, any>>();
+        const changes = dictionaryPatch(values, newVar, [
+          'dictName',
+          'dictType',
+          'remark',
+        ]);
+        if (Object.keys(changes).length > 0) await update(newVar.id, changes);
       } else {
         await add(newVar as ApiRequests['SysDictTypeCreateReq']);
       }

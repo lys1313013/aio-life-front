@@ -384,7 +384,13 @@ describe('菜单图标颜色', () => {
     await flushPromises();
     expect(api.updateMenuApi).toHaveBeenLastCalledWith(
       'colored',
-      expect.objectContaining({ iconColor: '', meta: row.meta }),
+      expect.objectContaining({
+        component: null,
+        iconColor: null,
+        meta: row.meta,
+        redirect: null,
+        roles: null,
+      }),
     );
   });
 });

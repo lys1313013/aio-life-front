@@ -92,11 +92,11 @@ const handleSave = async (key: string) => {
     const cfg = configs.value.find((c) => c.configKey === key);
 
     if (cfg?.configType === 'JSON') {
-      value = JSON.stringify(editValues.value[key] || []);
+      value = JSON.stringify(editValues.value[key] ?? []);
     } else if (cfg?.configType === 'BOOLEAN') {
       value = editValues.value[key] ? 'true' : 'false';
     } else {
-      value = editValues.value[key] || '';
+      value = String(editValues.value[key] ?? '');
     }
 
     const updated = await updateSystemConfig(key, value);

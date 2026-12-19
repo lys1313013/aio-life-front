@@ -388,15 +388,16 @@ const save = async () => {
       parsedMeta.requiredBindingPlatform = requiredBindingPlatform.value;
     }
 
-    const payload: SysMenuSaveReq = {
+    const payload = {
       ...form.value,
       parentId: form.value.parentId || null,
-      iconColor,
+      iconColor: iconColor || null,
       name: form.value.name?.trim(),
       path: form.value.path?.trim(),
-      component: form.value.component?.trim(),
-      redirect: form.value.redirect?.trim(),
-      roles: normalizedSelectedRoles.join(','),
+      component: form.value.component?.trim() || null,
+      redirect: form.value.redirect?.trim() || null,
+      roles: normalizedSelectedRoles.join(',') || null,
+      sortOrder: form.value.sortOrder ?? 0,
       meta: parsedMeta,
     };
     if (isProtectedMenu(payload)) {

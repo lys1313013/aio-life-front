@@ -20,6 +20,7 @@ import {
   Card,
   Form,
   Input,
+  InputNumber,
   message,
   Popconfirm,
   Select,
@@ -45,6 +46,7 @@ import GlobalFloatBtn from '#/components/global-float-btn/index.vue';
 import { CATEGORY_COLOR_PRESETS } from '#/constants/dict-category';
 import { getDictIconPresets } from '#/constants/dict-icon-presets';
 import { extractIconSet, getCategoryIcon } from '#/utils/dict-icon';
+import { dictionaryPatch } from '#/utils/dictionary-patch';
 
 // 枚举数据
 const dictTypeOptions = ref<
@@ -109,6 +111,7 @@ const presetIcons = computed(() =>
 );
 
 const rules = {
+  sortOrder: [{ required: true, message: '请输入排序' }],
   dictType: [{ required: true, message: '请输入字典类型' }],
   dictLabel: [{ required: true, message: '请输入字典名称' }],
 };
@@ -360,6 +363,7 @@ const handleAdd = () => {
     icon: '',
     sortOrder: 1,
     isEnabled: 1,
+    isReadonly: 0,
   };
   showEditModal.value = true;
   void refreshNextSortOrder(formState.value.dictType);
@@ -395,7 +399,18 @@ const handleSave = async () => {
     submitLoading.value = true;
 
     if (editingRecord.value?.id) {
-      await adminUpdate(formState.value);
+      const changes = dictionaryPatch(editingRecord.value, formState.value, [
+        'dictType',
+        'dictLabel',
+        'color',
+        'icon',
+        'sortOrder',
+        'isEnabled',
+        'isReadonly',
+      ]);
+      if (Object.keys(changes).length > 0) {
+        await adminUpdate({ id: editingRecord.value.id, ...changes });
+      }
       message.success('更新基础值成功');
     } else {
       await adminInsert(formState.value);
@@ -627,10 +642,11 @@ const handleSave = async () => {
         </Form.Item>
 
         <Form.Item label="排序" name="sortOrder">
-          <Input
+          <InputNumber
             v-model:value="formState.sortOrder"
             :disabled="sortLoading"
-            type="number"
+            :min="0"
+            :precision="0"
           />
         </Form.Item>
 
