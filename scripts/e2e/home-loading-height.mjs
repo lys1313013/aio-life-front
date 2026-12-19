@@ -124,8 +124,17 @@ try {
         date: '2026-10-05T00:00:00Z',
       },
     ],
-    '/taskDetails/watched': [
-      { id: '1', content: '模拟待办', taskName: '模拟任务', isCompleted: 0 },
+    '/tasks/watched': [
+      {
+        id: '1',
+        title: '模拟待办',
+        projectName: '模拟项目',
+        status: 1,
+        priority: 0,
+        isStarred: 1,
+        version: 1,
+        steps: [],
+      },
     ],
     '/thought/dashboard': [
       { id: '1', content: '模拟闪念', createTime: '2026-10-05T00:00:00Z' },
@@ -215,7 +224,7 @@ try {
     '/membership/list',
     '/movie/page',
     '/read-record/page',
-    '/taskDetails/watched',
+    '/tasks/watched',
     '/thought/dashboard',
   ]);
   for (const [path, data] of Object.entries(fixtures)) {
@@ -541,7 +550,7 @@ try {
       failedSections.clear();
       for (const path of [
         '/thought/dashboard',
-        '/taskDetails/watched',
+        '/tasks/watched',
         '/timeRecord/queryByDateRange',
         '/github/recent-commits',
       ])
@@ -583,7 +592,7 @@ try {
       const retained = await geometry();
       for (const path of [
         '/thought/dashboard',
-        '/taskDetails/watched',
+        '/tasks/watched',
         '/timeRecord/queryByDateRange',
         '/github/recent-commits',
       ])

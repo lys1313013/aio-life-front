@@ -28,7 +28,10 @@ describe('最小请求契约', () => {
           createTime: '2026-01-01',
         },
       }),
-    ).toEqual({ bookkeepingAmount: 100, newDevice: { name: '耳机', purchasePrice: 100 } });
+    ).toEqual({
+      bookkeepingAmount: 100,
+      newDevice: { name: '耳机', purchasePrice: 100 },
+    });
   });
   it('时迹明细保留已有字符串 ID，新增项无 ID，剔除归属和审计字段', () => {
     const exercises = [
@@ -161,30 +164,31 @@ describe('最小请求契约', () => {
   it('创建移除 ID 与审计字段，更新由 URL 指定 ID', () => {
     const record = {
       id: '9007199254740993',
-      content: '任务',
+      title: '任务',
       userId: '22',
       isDeleted: 1,
       unCompletedCount: 9,
     };
-    expect(pickPayload('TaskCreateReq', record)).toEqual({ content: '任务' });
+    expect(pickPayload('TaskCreateReq', record)).toEqual({ title: '任务' });
     expect(
       minimalRequestPayload('/tasks/9007199254740993', 'PUT', record),
-    ).toEqual({ content: '任务' });
+    ).toEqual({ title: '任务' });
     expect(record.id).toBe('9007199254740993');
   });
 
-  it('排序只带定位与顺序，不回传整个任务', () => {
+  it('步骤只带 ID、名称和完成值，数组次序决定顺序', () => {
     expect(
-      pickPayloadList('TaskSortReq', [
+      pickPayloadList('TaskStepReq', [
         {
           id: '9007199254740993',
-          columnId: '2',
+          taskId: '2',
           sortOrder: 0,
-          content: '任务',
+          title: '步骤',
+          isCompleted: 0,
           userId: '11',
         },
       ]),
-    ).toEqual([{ id: '9007199254740993', columnId: '2', sortOrder: 0 }]);
+    ).toEqual([{ id: '9007199254740993', title: '步骤', isCompleted: 0 }]);
   });
 
   it('嵌套记录剔除归属和派生值', () => {

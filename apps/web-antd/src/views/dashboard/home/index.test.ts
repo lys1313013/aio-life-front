@@ -21,10 +21,10 @@ const mocks = vi.hoisted(() => ({
 vi.mock('#/api/core/dashboard', () => ({
   getDashboardCardDetail: mocks.detail,
   getDashboardTasks: mocks.tasks,
-  getWatchedTaskDetails: mocks.watched,
+  getWatchedTasks: mocks.watched,
 }));
 vi.mock('#/api/core/think', () => ({ getPinnedThoughts: mocks.thoughts }));
-vi.mock('#/api/core/todo', () => ({ updateTaskDetail: mocks.updateTask }));
+vi.mock('#/api/core/todo', () => ({ changeTaskState: mocks.updateTask }));
 vi.mock('#/api/core/user-bind', () => ({ getUserBindListApi: async () => [] }));
 vi.mock('#/store/home-cards', () => ({
   useHomeCardsStore: () => ({
@@ -104,7 +104,7 @@ vi.mock('./components/WereadRecentCard.vue', () => ({
 vi.mock('./components/WereadStatsCard.vue', () => ({
   default: { template: '<div />' },
 }));
-vi.mock('./components/WatchedTaskEditModal.vue', () => ({
+vi.mock('../../task-center/todo/task-edit-modal.vue', () => ({
   default: { template: '<div />' },
 }));
 
@@ -128,7 +128,14 @@ describe('首页卡片失败恢复', () => {
     mocks.sections.splice(0);
     mocks.thoughts.mockReset().mockResolvedValue([]);
     mocks.watched.mockReset().mockResolvedValue([]);
-    mocks.updateTask.mockReset().mockResolvedValue(true);
+    mocks.updateTask.mockReset().mockImplementation((id, state) =>
+      Promise.resolve({
+        ...watchedTask,
+        ...state,
+        id,
+        version: state.version + 1,
+      }),
+    );
     vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
     vi.stubGlobal('localStorage', {
@@ -303,9 +310,12 @@ describe('首页卡片失败恢复', () => {
     mocks.watched.mockResolvedValue([
       {
         id: '1',
-        taskId: '2',
-        content: '模拟待办',
-        isCompleted: 0,
+        title: '模拟待办',
+        status: 0,
+        priority: 0,
+        isStarred: 1,
+        version: 1,
+        steps: [],
       },
     ]);
     mocks.detail.mockResolvedValue({
@@ -358,9 +368,15 @@ describe('首页卡片失败恢复', () => {
   }
   const watchedTask = {
     id: '9223372036854775807',
-    taskId: '9223372036854775806',
-    content: '保留到刷新时的待办',
-    isCompleted: 0,
+    projectId: null,
+    projectName: null,
+    title: '保留到刷新时的待办',
+    priority: 0,
+    isStarred: 1,
+    status: 1,
+    version: 3,
+    steps: [],
+    createTime: '2026-10-01 08:00:00',
   };
 
   it('完成后保留原位置与删除线，可取消完成，下次刷新才移除', async () => {
@@ -370,17 +386,17 @@ describe('首页卡片失败恢复', () => {
     await flushPromises();
     await wrapper.get('button[aria-label="完成待办"]').trigger('click');
     await flushPromises();
-    expect(mocks.updateTask).toHaveBeenLastCalledWith({
-      id: watchedTask.id,
-      isCompleted: 1,
+    expect(mocks.updateTask).toHaveBeenLastCalledWith(watchedTask.id, {
+      version: 3,
+      status: 2,
     });
     expect(mocks.watched).toHaveBeenCalledTimes(1);
-    expect(wrapper.get('.line-through').text()).toBe(watchedTask.content);
+    expect(wrapper.get('.line-through').text()).toBe(watchedTask.title);
     await wrapper.get('button[aria-label="标记未完成"]').trigger('click');
     await flushPromises();
-    expect(mocks.updateTask).toHaveBeenLastCalledWith({
-      id: watchedTask.id,
-      isCompleted: 0,
+    expect(mocks.updateTask).toHaveBeenLastCalledWith(watchedTask.id, {
+      version: 4,
+      status: 1,
     });
     expect(wrapper.find('.line-through').exists()).toBe(false);
     await wrapper.get('button[aria-label="完成待办"]').trigger('click');
@@ -388,7 +404,7 @@ describe('首页卡片失败恢复', () => {
     await wrapper.get('button[aria-label="刷新待办"]').trigger('click');
     await flushPromises();
     expect(mocks.watched).toHaveBeenCalledTimes(2);
-    expect(wrapper.text()).not.toContain(watchedTask.content);
+    expect(wrapper.text()).not.toContain(watchedTask.title);
   });
 
   it('完成失败保留未完成状态，重试期间不重复提交', async () => {
@@ -400,7 +416,7 @@ describe('首页卡片失败恢复', () => {
     await wrapper.get('button[aria-label="完成待办"]').trigger('click');
     await flushPromises();
     expect(wrapper.find('.line-through').exists()).toBe(false);
-    let finish!: (value: boolean) => void;
+    let finish!: (value: unknown) => void;
     mocks.updateTask.mockImplementationOnce(
       () =>
         new Promise((resolve) => {
@@ -413,9 +429,11 @@ describe('首页卡片失败恢复', () => {
     expect(button.attributes('disabled')).toBeDefined();
     await button.trigger('click');
     expect(mocks.updateTask).toHaveBeenCalledTimes(2);
-    finish(true);
+    expect(wrapper.text()).toContain('普通');
+    expect(wrapper.find('.line-through').exists()).toBe(true);
+    finish({ ...watchedTask, status: 2, version: 4 });
     await flushPromises();
-    expect(wrapper.get('.line-through').text()).toBe(watchedTask.content);
+    expect(wrapper.get('.line-through').text()).toBe(watchedTask.title);
   });
 
   it('勾选成功使正在进行的旧刷新失效，保留条目到下一次刷新', async () => {
@@ -436,7 +454,7 @@ describe('首页卡片失败恢复', () => {
     await flushPromises();
     finish([]);
     await flushPromises();
-    expect(wrapper.get('.line-through').text()).toBe(watchedTask.content);
+    expect(wrapper.get('.line-through').text()).toBe(watchedTask.title);
     expect(mocks.watched).toHaveBeenCalledTimes(2);
   });
   it.each(['thoughts', 'watched'] as const)(

@@ -1011,71 +1011,68 @@ export interface SystemConfigUpdateReq {
   configValue?: null | string;
 }
 
-export interface TaskColumnCreateReq {
-  title: string;
-  sortOrder?: null | number;
-  bgColor?: null | string;
-}
-
-export interface TaskColumnSortReq {
-  id: string;
-  sortOrder: number;
-}
-
-export interface TaskColumnUpdateReq {
-  title?: null | string;
-  sortOrder?: null | number;
-  bgColor?: null | string;
-}
-
 export interface TaskCreateReq {
-  content: string;
-  detail?: null | string;
-  columnId: string;
+  projectId?: null | string;
+  title: string;
+  remark?: null | string;
+  status: number;
+  priority: number;
+  isStarred: number;
+  plannedDate?: null | string;
+  startTime?: null | string;
+  endTime?: null | string;
   dueDate?: null | string;
-  sortOrder?: null | number;
+  coverKey?: null | string;
+  steps: Array<TaskStepReq>;
 }
 
-export interface TaskDetailCreateReq {
+export interface TaskDeleteReq {
+  version: number;
+}
+
+export interface TaskProjectCreateReq {
+  name: string;
+  icon: string;
+  color: string;
+  coverKey?: null | string;
+}
+
+export interface TaskProjectUpdateReq {
+  name: string;
+  icon: string;
+  color: string;
+  coverKey?: null | string;
+  version: number;
+}
+
+export interface TaskStateReq {
+  version: number;
+  status?: null | number;
   isStarred?: null | number;
-  taskId: string;
-  content: string;
+  stepId?: null | string;
   isCompleted?: null | number;
-  sortOrder?: null | number;
-  priority?: null | number;
-  startTime?: null | string;
-  endTime?: null | string;
 }
 
-export interface TaskDetailSortReq {
-  id: string;
-  sortOrder: number;
-}
-
-export interface TaskDetailUpdateReq {
-  id: string;
-  taskId?: null | string;
-  content?: null | string;
-  isCompleted?: null | number;
-  sortOrder?: null | number;
-  priority?: null | number;
-  isStarred?: null | number;
-  startTime?: null | string;
-  endTime?: null | string;
-}
-
-export interface TaskSortReq {
-  id: string;
-  columnId?: null | string;
-  sortOrder: number;
+export interface TaskStepReq {
+  id?: null | string;
+  title: string;
+  isCompleted: number;
 }
 
 export interface TaskUpdateReq {
-  content?: null | string;
-  detail?: null | string;
-  columnId?: null | string;
+  projectId?: null | string;
+  title: string;
+  remark?: null | string;
+  status: number;
+  priority: number;
+  isStarred: number;
+  plannedDate?: null | string;
+  startTime?: null | string;
+  endTime?: null | string;
   dueDate?: null | string;
-  sortOrder?: null | number;
+  coverKey?: null | string;
+  steps: Array<TaskStepReq>;
+  version: number;
 }
 
 export interface ThoughtSaveReq {
@@ -1492,14 +1489,12 @@ export interface ApiRequests {
   SysDictTypeCreateReq: SysDictTypeCreateReq;
   SysDictTypeUpdateReq: SysDictTypeUpdateReq;
   SystemConfigUpdateReq: SystemConfigUpdateReq;
-  TaskColumnCreateReq: TaskColumnCreateReq;
-  TaskColumnSortReq: TaskColumnSortReq;
-  TaskColumnUpdateReq: TaskColumnUpdateReq;
   TaskCreateReq: TaskCreateReq;
-  TaskDetailCreateReq: TaskDetailCreateReq;
-  TaskDetailSortReq: TaskDetailSortReq;
-  TaskDetailUpdateReq: TaskDetailUpdateReq;
-  TaskSortReq: TaskSortReq;
+  TaskDeleteReq: TaskDeleteReq;
+  TaskProjectCreateReq: TaskProjectCreateReq;
+  TaskProjectUpdateReq: TaskProjectUpdateReq;
+  TaskStateReq: TaskStateReq;
+  TaskStepReq: TaskStepReq;
   TaskUpdateReq: TaskUpdateReq;
   ThoughtSaveReq: ThoughtSaveReq;
   ThoughtUpdateReq: ThoughtUpdateReq;
@@ -2444,63 +2439,62 @@ const fields: Record<string, Record<string, null | string>> = {
   SystemConfigUpdateReq: {
     configValue: null,
   },
-  TaskColumnCreateReq: {
-    title: null,
-    sortOrder: null,
-    bgColor: null,
-  },
-  TaskColumnSortReq: {
-    id: null,
-    sortOrder: null,
-  },
-  TaskColumnUpdateReq: {
-    title: null,
-    sortOrder: null,
-    bgColor: null,
-  },
   TaskCreateReq: {
-    content: null,
-    detail: null,
-    columnId: null,
+    projectId: null,
+    title: null,
+    remark: null,
+    status: null,
+    priority: null,
+    isStarred: null,
+    plannedDate: null,
+    startTime: null,
+    endTime: null,
     dueDate: null,
-    sortOrder: null,
+    coverKey: null,
+    steps: 'TaskStepReq',
   },
-  TaskDetailCreateReq: {
+  TaskDeleteReq: {
+    version: null,
+  },
+  TaskProjectCreateReq: {
+    name: null,
+    icon: null,
+    color: null,
+    coverKey: null,
+  },
+  TaskProjectUpdateReq: {
+    name: null,
+    icon: null,
+    color: null,
+    coverKey: null,
+    version: null,
+  },
+  TaskStateReq: {
+    version: null,
+    status: null,
     isStarred: null,
-    taskId: null,
-    content: null,
+    stepId: null,
     isCompleted: null,
-    sortOrder: null,
-    priority: null,
-    startTime: null,
-    endTime: null,
   },
-  TaskDetailSortReq: {
+  TaskStepReq: {
     id: null,
-    sortOrder: null,
-  },
-  TaskDetailUpdateReq: {
-    id: null,
-    taskId: null,
-    content: null,
+    title: null,
     isCompleted: null,
-    sortOrder: null,
-    priority: null,
-    isStarred: null,
-    startTime: null,
-    endTime: null,
-  },
-  TaskSortReq: {
-    id: null,
-    columnId: null,
-    sortOrder: null,
   },
   TaskUpdateReq: {
-    content: null,
-    detail: null,
-    columnId: null,
+    projectId: null,
+    title: null,
+    remark: null,
+    status: null,
+    priority: null,
+    isStarred: null,
+    plannedDate: null,
+    startTime: null,
+    endTime: null,
     dueDate: null,
-    sortOrder: null,
+    coverKey: null,
+    steps: 'TaskStepReq',
+    version: null,
   },
   ThoughtSaveReq: {
     content: null,
@@ -3033,11 +3027,10 @@ const queryFields: Record<string, string[]> = {
     [],
   '/file/download/{id:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}}':
     [],
-  '/taskColumn/query': ['page', 'pageSize'],
-  '/tasks': ['page', 'pageSize', 'taskId'],
-  '/taskDetails': ['taskId'],
-  '/taskDetails/batch': ['taskIds'],
-  '/taskDetails/watched': [],
+  '/tasks': ['page', 'pageSize'],
+  '/tasks/watched': [],
+  '/tasks/{id}': [],
+  '/tasks/projects': ['page', 'pageSize'],
   '/thought/query': [
     'content',
     'hiddenContent',
@@ -3581,43 +3574,36 @@ const requestModels: Array<{
     model: 'SysDictTypeUpdateReq',
     list: false,
   },
-  {
-    method: 'POST',
-    path: '/taskColumn',
-    model: 'TaskColumnCreateReq',
-    list: false,
-  },
-  {
-    method: 'PUT',
-    path: '/taskColumn/{id}',
-    model: 'TaskColumnUpdateReq',
-    list: false,
-  },
-  {
-    method: 'POST',
-    path: '/taskColumn/reSort',
-    model: 'TaskColumnSortReq',
-    list: true,
-  },
   { method: 'POST', path: '/tasks', model: 'TaskCreateReq', list: false },
   { method: 'PUT', path: '/tasks/{id}', model: 'TaskUpdateReq', list: false },
-  { method: 'POST', path: '/tasks/reSort', model: 'TaskSortReq', list: true },
   {
-    method: 'POST',
-    path: '/taskDetails/reSort',
-    model: 'TaskDetailSortReq',
-    list: true,
+    method: 'PUT',
+    path: '/tasks/{id}/state',
+    model: 'TaskStateReq',
+    list: false,
   },
   {
     method: 'POST',
-    path: '/taskDetails',
-    model: 'TaskDetailCreateReq',
+    path: '/tasks/{id}/delete',
+    model: 'TaskDeleteReq',
+    list: false,
+  },
+  {
+    method: 'POST',
+    path: '/tasks/projects',
+    model: 'TaskProjectCreateReq',
     list: false,
   },
   {
     method: 'PUT',
-    path: '/taskDetails',
-    model: 'TaskDetailUpdateReq',
+    path: '/tasks/projects/{id}',
+    model: 'TaskProjectUpdateReq',
+    list: false,
+  },
+  {
+    method: 'POST',
+    path: '/tasks/projects/{id}/delete',
+    model: 'TaskDeleteReq',
     list: false,
   },
   { method: 'POST', path: '/thought', model: 'ThoughtSaveReq', list: false },
@@ -4055,18 +4041,6 @@ const requestModels: Array<{
     list: false,
   },
   {
-    method: 'POST',
-    path: '/system/wardrobe-categories',
-    model: 'WardrobeCategorySaveReq',
-    list: false,
-  },
-  {
-    method: 'PUT',
-    path: '/system/wardrobe-categories/{id}',
-    model: 'WardrobeCategorySaveReq',
-    list: false,
-  },
-  {
     method: 'PUT',
     path: '/system-config/{key}',
     model: 'SystemConfigUpdateReq',
@@ -4076,6 +4050,18 @@ const requestModels: Array<{
     method: 'PUT',
     path: '/menu/preferences',
     model: 'UserMenuHiddenSaveReq',
+    list: false,
+  },
+  {
+    method: 'POST',
+    path: '/system/wardrobe-categories',
+    model: 'WardrobeCategorySaveReq',
+    list: false,
+  },
+  {
+    method: 'PUT',
+    path: '/system/wardrobe-categories/{id}',
+    model: 'WardrobeCategorySaveReq',
     list: false,
   },
   {
@@ -5559,34 +5545,43 @@ export interface SystemRegionVO {
   hasChildren: boolean;
 }
 
-export interface TaskColumnVO {
-  id?: string;
-  title?: string;
-  sortOrder?: number;
-  bgColor?: string;
+export interface TaskProjectVO {
+  id: null | string;
+  name: null | string;
+  icon: null | string;
+  color: null | string;
+  coverKey: null | string;
+  version: null | number;
+  createTime: null | string;
+  totalCount: null | number;
+  completedCount: null | number;
 }
 
-export interface TaskDetailVO {
-  id?: string;
-  taskId?: string;
-  content?: string;
-  isCompleted?: number;
-  sortOrder?: number;
-  priority?: number;
-  isStarred?: number;
-  startTime?: string;
-  endTime?: string;
-  taskName?: string;
+export interface TaskStepVO {
+  id: null | string;
+  title: null | string;
+  isCompleted: null | number;
+  sortOrder: null | number;
 }
 
 export interface TaskVO {
-  id?: string;
-  content?: string;
-  detail?: string;
-  columnId?: string;
-  dueDate?: string;
-  sortOrder?: number;
-  unCompletedCount?: number;
+  id: null | string;
+  projectId: null | string;
+  title: null | string;
+  remark: null | string;
+  status: null | number;
+  priority: null | number;
+  isStarred: null | number;
+  plannedDate: null | string;
+  startTime: null | string;
+  endTime: null | string;
+  dueDate: null | string;
+  coverKey: null | string;
+  projectName: null | string;
+  completedAt: null | string;
+  version: null | number;
+  createTime: null | string;
+  steps: Array<TaskStepVO> | null;
 }
 
 export interface ThoughtRecordVO {

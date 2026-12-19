@@ -1,13 +1,15 @@
-// Real Web settings/home with synthetic accounts and narrowly scoped API fixtures.
-import { chromium } from '@playwright/test';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
+
+// Real Web settings/home with synthetic accounts and narrowly scoped API fixtures.
+import { chromium } from '@playwright/test';
+
 const origin = process.env.HOME_CARDS_WEB_ORIGIN || 'http://127.0.0.1:5666';
 const output = 'node_modules/.cache/home-card-sort';
-const preferencesModule =
-  '/@fs' +
+const preferencesModule = `/@fs${
   new URL('../../packages/@core/preferences/src/index.ts', import.meta.url)
-    .pathname;
+    .pathname
+}`;
 await mkdir(output, { recursive: true });
 const definitions = [
   ['overview.leetcode', '每日一题', 'lucide:code'],
@@ -44,11 +46,11 @@ try {
     viewport: { width: 1440, height: 1100 },
   });
   const page = await context.newPage();
-  let cards = defaults(),
-    fail = false;
+  let cards = defaults();
+  let fail = false;
   const writes = [];
-  const calls = [],
-    errors = [];
+  const calls = [];
+  const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('response', (response) => {
     if (response.status() >= 400 && response.url().includes('/api/'))
@@ -112,7 +114,7 @@ try {
     },
     '/userbinds/list': [{ platform: 'github', platformUsername: 'fixture' }],
     '/github/recent-commits': [],
-    '/taskDetails/watched': [],
+    '/tasks/watched': [],
     '/thought/dashboard': [],
     '/quick-nav/my': [],
     '/exerciseRecord/dashboardSummary': { days: [] },
@@ -124,12 +126,12 @@ try {
       calls.push(new URL(route.request().url()).pathname);
       return route.fulfill({ json: { code: 0, data } });
     };
-    await page.route('**/api' + path, handler);
-    await page.route('**/api' + path + '?*', handler);
+    await page.route(`**/api${path}`, handler);
+    await page.route(`**/api${path}?*`, handler);
   }
   const preference = async (route) => {
-    const path = new URL(route.request().url()).pathname,
-      method = route.request().method();
+    const method = route.request().method();
+    const path = new URL(route.request().url()).pathname;
     calls.push(path);
     if (method !== 'GET') {
       writes.push(route.request().postDataJSON());
@@ -152,7 +154,7 @@ try {
               ? { ...item, sortOrder: keys.indexOf(item.cardKey) }
               : item,
           )
-          .sort(
+          .toSorted(
             (a, b) =>
               a.group.localeCompare(b.group) || a.sortOrder - b.sortOrder,
           );
@@ -169,21 +171,21 @@ try {
   };
   await page.route('**/api/home/cards', preference);
   await page.route('**/api/home/cards/*', preference);
-  await page.goto(origin + '/auth/login');
+  await page.goto(`${origin}/auth/login`);
   await page.locator('input:not([type="password"])').first().fill('fixture');
   await page.locator('input[type="password"]').fill('fixture-password');
   await page
     .locator('button')
     .filter({ hasText: /^登录$/ })
     .click();
-  await page.locator('.dashboard-home').waitFor({ timeout: 30000 });
+  await page.locator('.dashboard-home').waitFor({ timeout: 30_000 });
   await page
     .locator('[data-card-key="overview.exercise"] .analysis-card-progress')
     .waitFor({ state: 'hidden' });
   await page
     .getByText('登录成功', { exact: true })
     .waitFor({ state: 'hidden' });
-  await page.screenshot({ path: output + '/initial.png', fullPage: true });
+  await page.screenshot({ path: `${output}/initial.png`, fullPage: true });
   assert.equal(
     await page.getByRole('button', { name: '调整首页卡片排序' }).count(),
     0,
@@ -195,8 +197,8 @@ try {
   async function drag(key, targetKey) {
     const source = page.locator(`[data-card-key="${key}"]`);
     const destination = page.locator(`[data-card-key="${targetKey}"]`);
-    const a = await source.boundingBox(),
-      b = await destination.boundingBox();
+    const a = await source.boundingBox();
+    const b = await destination.boundingBox();
     await page.mouse.move(
       a.x + a.width / 2,
       key.startsWith('section.') ? a.y + 20 : a.y + a.height / 2,
@@ -300,8 +302,10 @@ try {
     }
   await page.reload();
   await page.locator('.dashboard-home').waitFor();
-  assert.equal((await order('overview'))[0], 'overview.exercise');
-  assert.equal((await order('section'))[0], 'section.links');
+  const [firstOverview] = await order('overview');
+  const [firstSection] = await order('section');
+  assert.equal(firstOverview, 'overview.exercise');
+  assert.equal(firstSection, 'section.links');
   assert.deepEqual(errors, []);
   console.log(
     'PASS: Web mouse drag in both groups, full payload, no card reload, failure rollback, reload persistence, 6 layouts',

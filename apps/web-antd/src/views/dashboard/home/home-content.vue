@@ -1,8 +1,8 @@
 <script lang="ts" setup>
 import type { Component } from 'vue';
 
-import type { WatchedTaskDetail } from '#/api/core/dashboard';
 import type { HomeSectionKind } from '#/api/core/home-sections';
+import type { Task } from '#/api/core/todo';
 
 import {
   computed,
@@ -25,10 +25,10 @@ import dayjs from 'dayjs';
 import {
   getDashboardCardDetail,
   getDashboardTasks,
-  getWatchedTaskDetails,
+  getWatchedTasks,
 } from '#/api/core/dashboard';
 import { getPinnedThoughts } from '#/api/core/think';
-import { updateTaskDetail } from '#/api/core/todo';
+import { changeTaskState } from '#/api/core/todo';
 import { getUserBindListApi } from '#/api/core/user-bind';
 import BusinessIcon from '#/components/BusinessIcon.vue';
 import FinanceCalendarCard from '#/components/finance-calendar/FinanceCalendarCard.vue';
@@ -46,6 +46,7 @@ import { findMenuChain } from '#/utils/menu-chain';
 
 import ExerciseAddModal from '../../my-hub/exercise/components/ExerciseAddModal.vue';
 import ThinkModal from '../../my-hub/think/ThinkModal.vue';
+import TaskEditModal from '../../task-center/todo/task-edit-modal.vue';
 import TimeTrackerModal from '../../time/time-tracker/components/TimeTrackerModal.vue';
 import AnalyticsTimeTracker from './analytics-time-tracker.vue';
 import AnalysisCard from './components/analysis-card.vue';
@@ -56,7 +57,6 @@ import GithubRecentCommits from './components/GithubRecentCommits.vue';
 import HomeCardSortGrid from './components/HomeCardSortGrid.vue';
 import QuickNavSection from './components/QuickNavSection.vue';
 import SummaryHomeCard from './components/SummaryHomeCard.vue';
-import WatchedTaskEditModal from './components/WatchedTaskEditModal.vue';
 import WereadRecentCard from './components/WereadRecentCard.vue';
 import WereadStatsCard from './components/WereadStatsCard.vue';
 import { useHomeRequest } from './utils/useHomeRequest';
@@ -179,14 +179,22 @@ const cardVersions = new Map<string, number>();
 const homeUser = useUserStore();
 const overviewItems = ref<OverviewItem[]>([]);
 
-const watchedTasks = ref<WatchedTaskDetail[]>([]);
+const watchedTasks = ref<Task[]>([]);
+let watchedRevision = 0;
+const previousStages = new Map<string, number>();
+const taskBusy = ref(new Set<string>());
 const watchedRequest = useHomeRequest({
   intervalSeconds: 1800,
-  fetch: getWatchedTaskDetails,
+  fetch: async () => {
+    const revision = watchedRevision;
+    return { revision, tasks: await getWatchedTasks() };
+  },
   enabled: () =>
     homeCards.enabled('section.watched') && !lockedCardMenu('section.watched'),
   apply: (data) => {
-    watchedTasks.value = data;
+    if (data.revision !== watchedRevision || taskBusy.value.size > 0) return;
+    previousStages.clear();
+    watchedTasks.value = data.tasks;
   },
   initialLoading: true,
 });
@@ -323,12 +331,11 @@ const githubBindingRequest = useHomeRequest({
   },
   onError: (error) => console.error('查询 GitHub 绑定失败:', error),
 });
-const editTaskModalVisible = ref(false);
-const editingWatchedTask = ref<null | WatchedTaskDetail>(null);
 
-function openEditTaskModal(task: WatchedTaskDetail) {
-  editingWatchedTask.value = task;
-  editTaskModalVisible.value = true;
+const editingWatchedTask = ref<null | Task>(null);
+
+function openEditTaskModal(task: Task) {
+  if (!taskBusy.value.has(task.id)) editingWatchedTask.value = task;
 }
 
 const refreshTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -344,8 +351,28 @@ function loadPinnedThoughts() {
   return thoughtsRequest.load();
 }
 
-function reloadWatchedAfterWrite() {
-  return watchedRequest.load(true);
+function removeWatched(id: string) {
+  watchedRevision++;
+  previousStages.delete(id);
+  watchedTasks.value = watchedTasks.value.filter((t) => t.id !== id);
+  editingWatchedTask.value = null;
+}
+function savedWatched(task: Task) {
+  if (task.isStarred !== 1) return removeWatched(task.id);
+  if (
+    task.status === 2 &&
+    editingWatchedTask.value &&
+    editingWatchedTask.value.status !== 2
+  ) {
+    previousStages.set(task.id, editingWatchedTask.value.status);
+  }
+  editingWatchedTask.value = null;
+  replaceWatched(task);
+}
+function replaceWatched(task: Task) {
+  watchedRevision++;
+  const index = watchedTasks.value.findIndex((t) => t.id === task.id);
+  if (index !== -1) watchedTasks.value[index] = task;
 }
 
 function openNewThought() {
@@ -366,52 +393,33 @@ function onThoughtDeleted() {
   void thoughtsRequest.load(true);
 }
 
-const taskBusy = ref(new Set<string>());
-async function handleCompleteTask(detail: WatchedTaskDetail) {
-  if (taskBusy.value.has(detail.id)) return;
-  taskBusy.value.add(detail.id);
-  const isCompleted = detail.isCompleted === 1 ? 0 : 1;
+async function handleCompleteTask(task: Task) {
+  if (taskBusy.value.has(task.id)) return;
+  taskBusy.value.add(task.id);
+  const status = task.status === 2 ? (previousStages.get(task.id) ?? 0) : 2;
+  if (task.status !== 2) previousStages.set(task.id, task.status);
+  // 快捷完成后原位保留到下次刷新，撤销时恢复之前的阶段。
+  replaceWatched({ ...task, status });
   try {
-    await updateTaskDetail({
-      id: detail.id,
-      isCompleted,
+    const result = await changeTaskState(task.id, {
+      version: task.version,
+      status,
     });
-    if (lockedCardMenu('section.watched')) return;
-    // 保留条目到下一次刷新，并阻止写入前的查询覆盖本地完成状态。
-    watchedRequest.invalidate();
-    watchedTasks.value = watchedTasks.value.map((task) =>
-      task.id === detail.id ? { ...task, isCompleted } : task,
-    );
-  } catch (error) {
-    console.error('标记完成失败:', error);
+    if (!lockedCardMenu('section.watched')) replaceWatched(result);
+  } catch {
+    if (!lockedCardMenu('section.watched')) replaceWatched(task);
   } finally {
-    taskBusy.value.delete(detail.id);
+    taskBusy.value.delete(task.id);
   }
 }
-
-function getPriorityColor(priority: number): string {
-  if (priority === 1) return 'bg-red-500';
-  if (priority === 10) return 'bg-orange-500';
-  return 'bg-gray-400';
-}
-
-function getPriorityLabel(priority: number): string {
-  if (priority === 1) return '高';
-  if (priority === 10) return '中';
-  return '低';
-}
-
-function formatTimeRange(startTime?: string, endTime?: string): string {
-  if (!startTime && !endTime) return '';
-  const formatDate = (dateStr?: string) => {
-    if (!dateStr) return '';
-    const date = new Date(dateStr);
-    return `${date.getMonth() + 1}/${date.getDate()} ${date.getHours().toString().padStart(2, '0')}:${date.getMinutes().toString().padStart(2, '0')}`;
-  };
-  if (startTime && endTime) {
-    return `${formatDate(startTime)} - ${formatDate(endTime)}`;
-  }
-  return formatDate(startTime) || formatDate(endTime) || '';
+function formatTimeRange(task: Task) {
+  return [
+    task.plannedDate,
+    task.startTime?.slice(11, 16),
+    task.endTime ? `– ${task.endTime.slice(11, 16)}` : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 }
 
 function formatThoughtTime(dateStr?: string): string {
@@ -700,7 +708,8 @@ watch(
     }
     watchedRequest.invalidate();
     watchedTasks.value = [];
-    editTaskModalVisible.value = false;
+    editingWatchedTask.value = null;
+    previousStages.clear();
   },
 );
 watch(
@@ -906,7 +915,7 @@ watch(
             />
             <p class="text-sm text-muted-foreground">暂无固定的待办</p>
             <p class="mt-1 text-xs text-muted-foreground">
-              在任务详情中点击图钉固定到首页
+              在任务看板点击星标关注任务
             </p>
           </div>
 
@@ -925,20 +934,15 @@ watch(
                 class="flex-shrink-0 rounded border-2 border-border p-0.5 transition-all hover:border-green-500 hover:bg-green-500/10 focus:outline-none focus:ring-0 focus:ring-offset-0 active:outline-none"
                 :class="{
                   'border-green-500 bg-green-500 hover:border-green-600 hover:bg-green-600':
-                    task.isCompleted === 1,
+                    task.status === 2,
                 }"
-                :aria-label="task.isCompleted === 1 ? '标记未完成' : '完成待办'"
+                :aria-label="task.status === 2 ? '标记未完成' : '完成待办'"
                 :aria-busy="taskBusy.has(task.id)"
                 :disabled="taskBusy.has(task.id)"
                 @click="handleCompleteTask(task)"
               >
-                <VbenIcon
-                  v-if="taskBusy.has(task.id)"
-                  icon="mdi:loading"
-                  class="size-3 animate-spin"
-                />
                 <svg
-                  v-else-if="task.isCompleted === 1"
+                  v-if="task.status === 2"
                   class="size-3 text-white"
                   fill="none"
                   stroke="currentColor"
@@ -956,30 +960,35 @@ watch(
 
               <div class="flex min-w-0 flex-wrap items-center gap-2">
                 <span
-                  v-if="task.priority"
-                  :class="getPriorityColor(task.priority)"
-                  class="rounded px-1.5 py-0.5 text-[10px] font-medium text-white"
+                  :class="
+                    [
+                      'bg-muted text-muted-foreground',
+                      'bg-orange-500/10 text-orange-600',
+                      'bg-destructive/10 text-destructive',
+                    ][task.priority]
+                  "
+                  class="rounded px-1.5 py-0.5 text-[10px] font-medium"
                 >
-                  {{ getPriorityLabel(task.priority) }}
+                  {{ ['普通', '中', '高'][task.priority] }}
                 </span>
-                <span
-                  class="cursor-pointer text-xs font-medium leading-snug text-foreground transition-colors hover:text-primary"
+                <button
+                  :disabled="taskBusy.has(task.id)"
+                  class="cursor-pointer break-all text-left text-xs font-medium leading-snug text-foreground transition-colors hover:text-primary"
                   :class="{
-                    'text-muted-foreground line-through':
-                      task.isCompleted === 1,
+                    'text-muted-foreground line-through': task.status === 2,
                   }"
                   @click.stop="openEditTaskModal(task)"
                 >
-                  {{ task.content }}
-                </span>
+                  {{ task.title }}
+                </button>
                 <span
-                  v-if="task.taskName"
+                  v-if="task.projectName"
                   class="rounded-md bg-secondary px-1.5 py-0.5 text-[10px] font-medium text-secondary-foreground"
                 >
-                  {{ task.taskName }}
+                  {{ task.projectName }}
                 </span>
                 <span
-                  v-if="task.startTime || task.endTime"
+                  v-if="task.plannedDate"
                   class="inline-flex items-center gap-1 text-[10px] text-muted-foreground"
                 >
                   <svg
@@ -995,7 +1004,7 @@ watch(
                       d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
                     />
                   </svg>
-                  {{ formatTimeRange(task.startTime, task.endTime) }}
+                  {{ formatTimeRange(task) }}
                 </span>
               </div>
             </div>
@@ -1270,10 +1279,12 @@ watch(
       @saved="onThoughtSaved"
       @deleted="onThoughtDeleted"
     />
-    <WatchedTaskEditModal
-      v-model:visible="editTaskModalVisible"
+    <TaskEditModal
+      v-if="editingWatchedTask"
       :task="editingWatchedTask"
-      @success="reloadWatchedAfterWrite"
+      @close="editingWatchedTask = null"
+      @saved="savedWatched"
+      @deleted="removeWatched"
     />
   </div>
 </template>

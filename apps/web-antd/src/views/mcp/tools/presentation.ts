@@ -72,20 +72,30 @@ const catalog: Record<
     summary: '保存闪念正文和备注',
     group: 'time',
   },
+  task_project_list: {
+    title: '任务项目',
+    summary: '查看项目和完成进度',
+    group: 'plan',
+  },
   task_list: {
-    title: '待办列表',
-    summary: '查看任务列表及其标识',
+    title: '任务列表',
+    summary: '查看独立任务、项目任务及步骤',
+    group: 'plan',
+  },
+  task_save: {
+    title: '添加任务',
+    summary: '新建独立任务或加入指定项目',
+    group: 'plan',
+  },
+  task_update: {
+    title: '更新任务',
+    summary: '按版本修改标题、阶段、关注或优先级',
     group: 'plan',
   },
   time_record_save: {
     title: '记录时迹',
     summary: '保存一段时间记录',
     group: 'time',
-  },
-  task_detail_save: {
-    title: '添加待办',
-    summary: '向任务列表录入一条明细',
-    group: 'plan',
   },
 };
 

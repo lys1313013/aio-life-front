@@ -1,161 +1,130 @@
+import type { PageResult } from '#/api/pagination';
 import type { ApiRequests } from '#/api/payload';
 
-import { pickPayload, pickPayloadList } from '#/api/payload';
+import { MAX_PAGE_SIZE } from '#/api/pagination';
+import { pickPayload } from '#/api/payload';
 import { getQuery } from '#/api/query';
 import { requestClient } from '#/api/request';
 
-export interface TaskColumnQuery {
-  page?: number;
-  pageSize?: number;
-}
-
-export interface TaskQuery {
-  page?: number;
-  pageSize?: number;
-  taskId?: string;
-}
-
-export interface TaskColumn {
+export interface TaskProject {
   id: string;
-  title: string;
-  sortOrder?: number;
-  bgColor?: string;
-}
-
-export interface TaskColumnListResult {
-  items: TaskColumn[];
-  total: null | number;
-}
-
-export async function getTaskColumnList(params: TaskColumnQuery = {}) {
-  return await getQuery<TaskColumnListResult>('/taskColumn/query', params);
-}
-
-export async function saveColumn(data: ApiRequests['TaskColumnCreateReq']) {
-  return await requestClient.post<TaskColumn>(
-    '/taskColumn',
-    pickPayload('TaskColumnCreateReq', data),
-  );
-}
-
-export async function updateColumn(
-  data: ApiRequests['TaskColumnUpdateReq'] & { id: string },
-) {
-  return await requestClient.put<boolean>(
-    `/taskColumn/${data.id}`,
-    pickPayload('TaskColumnUpdateReq', data),
-  );
-}
-
-export async function deleteColumn(id: string) {
-  return await requestClient.delete<void>(`/taskColumn/${id}`);
-}
-
-export async function reSortColumn(data: ApiRequests['TaskColumnSortReq'][]) {
-  return await requestClient.post<void>(
-    '/taskColumn/reSort',
-    pickPayloadList('TaskColumnSortReq', data),
-  );
-}
-
-export interface Detail {
-  id: string;
-  taskId: string;
-  content: string;
-  isCompleted: number; // 0: uncompleted, 1: completed
-  priority: number; // 1: very important, 10: important, 20: normal
-  isStarred?: number; // 0: not starred, 1: starred
-  startTime?: string;
-  endTime?: string;
+  name: string;
+  color: string;
+  icon: string;
+  coverKey?: null | string;
+  createTime: string;
+  version: number;
+  totalCount: number;
+  completedCount: number;
 }
 
 export interface Task {
   id: string;
-  columnId: string;
-  content: string;
-  detail?: string;
-  startTime?: string;
-  endTime?: string;
-  dueDate?: string;
-  details?: Detail[];
-  unCompletedCount?: number;
+  title: string;
+  remark?: null | string;
+  plannedDate?: null | string;
+  dueDate?: null | string;
+  startTime?: null | string;
+  endTime?: null | string;
+  coverKey?: null | string;
+  projectId?: null | string;
+  projectName?: null | string;
+  priority: number;
+  status: number;
+  isStarred: number;
+  createTime: string;
+  completedAt?: null | string;
+  version: number;
+  steps: {
+    id: string;
+    isCompleted: number;
+    sortOrder: number;
+    title: string;
+  }[];
+}
+type Page = { page: number; pageSize: number };
+
+export async function getTaskList(params: Page) {
+  return getQuery<PageResult<Task>>('/tasks', params);
+}
+export async function getTaskProjects(params: Page) {
+  return getQuery<PageResult<TaskProject>>('/tasks/projects', params);
 }
 
-export interface TaskListResult {
-  items: Task[];
-  total: null | number;
-}
-
-export async function getTaskList(params: TaskQuery = {}) {
-  return await requestClient.get<TaskListResult>('/tasks', { params });
-}
-
-export async function getTaskDetail(taskId: string) {
-  return await requestClient.get<Detail[]>('/taskDetails', {
-    params: { taskId },
-  });
-}
-
-export async function addTaskDetail(data: ApiRequests['TaskDetailCreateReq']) {
-  return await requestClient.post<Detail>(
-    '/taskDetails',
-    pickPayload('TaskDetailCreateReq', data),
-  );
-}
-
-export async function updateTaskDetail(
-  data: ApiRequests['TaskDetailUpdateReq'],
+/** 一次加载保留已成功页，下一次调用从失败页继续。新一轮刷新使用新实例。 */
+export function taskPages<T extends { id: string }>(
+  fetch: (page: Page) => Promise<PageResult<T>>,
 ) {
-  return await requestClient.put<boolean>(
-    '/taskDetails',
-    pickPayload('TaskDetailUpdateReq', data),
-  );
+  const rows = new Map<string, T>();
+  let page = 1;
+  let loaded = 0;
+  let done = false;
+  let pending: null | Promise<T[]> = null;
+  async function read() {
+    while (!done) {
+      const { items, total } = await fetch({ page, pageSize: MAX_PAGE_SIZE });
+      for (const item of items) rows.set(item.id, item);
+      loaded += items.length;
+      page++;
+      done = items.length === 0 || (total !== null && loaded >= total);
+    }
+    return [...rows.values()];
+  }
+  // 项目与任务并行加载，另一路先失败后立即重试时复用仍在读取的这一条请求。
+  return () => {
+    pending ??= read().finally(() => {
+      pending = null;
+    });
+    return pending;
+  };
 }
-
-export async function deleteTaskDetail(id: string) {
-  return await requestClient.delete<void>(`/taskDetails/${id}`);
+export async function createTask(data: ApiRequests['TaskCreateReq']) {
+  return requestClient.post<Task>('/tasks', pickPayload('TaskCreateReq', data));
 }
-
-export async function reSortTaskDetail(
-  data: ApiRequests['TaskDetailSortReq'][],
-) {
-  return await requestClient.post<void>(
-    '/taskDetails/reSort',
-    pickPayloadList('TaskDetailSortReq', data),
-  );
-}
-
-export async function starTaskDetail(id: string) {
-  return await requestClient.post<boolean>(`/taskDetails/star/${id}`);
-}
-
-export async function unstarTaskDetail(id: string) {
-  return await requestClient.post<boolean>(`/taskDetails/unstar/${id}`);
-}
-
-export async function saveTask(data: ApiRequests['TaskCreateReq']) {
-  return await requestClient.post<Task>(
-    '/tasks',
-    pickPayload('TaskCreateReq', data),
-  );
-}
-
 export async function updateTask(
-  data: ApiRequests['TaskUpdateReq'] & { id: string },
+  id: string,
+  data: ApiRequests['TaskUpdateReq'],
 ) {
-  return await requestClient.put<boolean>(
-    `/tasks/${data.id}`,
+  return requestClient.put<Task>(
+    `/tasks/${id}`,
     pickPayload('TaskUpdateReq', data),
   );
 }
-
-export async function deleteTask(id: string) {
-  return await requestClient.delete<void>(`/tasks/${id}`);
+export async function changeTaskState(
+  id: string,
+  data: ApiRequests['TaskStateReq'],
+) {
+  return requestClient.put<Task>(
+    `/tasks/${id}/state`,
+    pickPayload('TaskStateReq', data),
+  );
 }
-
-export async function reSortTask(data: ApiRequests['TaskSortReq'][]) {
-  return await requestClient.post<void>(
-    '/tasks/reSort',
-    pickPayloadList('TaskSortReq', data),
+export async function deleteTask(id: string, version: number) {
+  return requestClient.post<void>(
+    `/tasks/${id}/delete`,
+    pickPayload('TaskDeleteReq', { version }),
+  );
+}
+export async function createTaskProject(
+  data: ApiRequests['TaskProjectCreateReq'],
+) {
+  return requestClient.post<TaskProject>(
+    '/tasks/projects',
+    pickPayload('TaskProjectCreateReq', data),
+  );
+}
+export async function updateTaskProject(
+  id: string,
+  data: ApiRequests['TaskProjectUpdateReq'],
+) {
+  return requestClient.put<TaskProject>(
+    `/tasks/projects/${id}`,
+    pickPayload('TaskProjectUpdateReq', data),
+  );
+}
+export async function deleteTaskProject(id: string, version: number) {
+  return requestClient.post<void>(
+    `/tasks/projects/${id}/delete`,
+    pickPayload('TaskDeleteReq', { version }),
   );
 }

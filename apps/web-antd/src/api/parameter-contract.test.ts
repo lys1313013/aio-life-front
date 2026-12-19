@@ -15,7 +15,12 @@ import {
   deletePasswordApi,
   updatePasswordApi,
 } from './core/password-manager';
-import { getTaskList, updateTaskDetail } from './core/todo';
+import {
+  changeTaskState,
+  getTaskList,
+  getTaskProjects,
+  updateTask,
+} from './core/todo';
 import { getUserBindListApi } from './core/user-bind';
 import { getWereadRecent } from './core/weread';
 import { MovieApi } from './movie';
@@ -41,6 +46,7 @@ describe('web 请求参数契约', () => {
       [ReadRecordApi.pageList, '/read-record/page'],
       [MovieApi.pageList, '/movie/page'],
       [getTaskList, '/tasks'],
+      [getTaskProjects, '/tasks/projects'],
       [getMessagePageApi, '/message/page'],
       [listCoverTemplates, '/system/bank-card-covers/page'],
     ] as const) {
@@ -148,16 +154,29 @@ describe('web 请求参数契约', () => {
     );
   });
 
-  it('待办明细发送规范时间，并保留显式清空语义', async () => {
-    await updateTaskDetail({
-      id: '9223372036854775807',
+  it('任务保留字符串步骤 ID、零值和显式清空的计划', async () => {
+    const id = '9223372036854775807';
+    const step = { id: '9223372036854775806', title: '检查', isCompleted: 0 };
+    const data = {
+      title: '工作',
+      status: 0,
+      priority: 0,
+      isStarred: 0,
+      version: 1,
+      projectId: null,
+      plannedDate: '2026-10-22',
       startTime: '2026-10-22 10:30:00',
       endTime: null,
-    });
-    expect(requestClient.put).toHaveBeenLastCalledWith('/taskDetails', {
-      id: '9223372036854775807',
-      startTime: '2026-10-22 10:30:00',
-      endTime: null,
+      steps: [step],
+    };
+    const form = { ...data, id, steps: [{ ...step, sortOrder: 1 }] };
+    await updateTask(id, form);
+    expect(requestClient.put).toHaveBeenLastCalledWith(`/tasks/${id}`, data);
+    await changeTaskState(id, { version: 2, stepId: step.id, isCompleted: 0 });
+    expect(requestClient.put).toHaveBeenLastCalledWith(`/tasks/${id}/state`, {
+      version: 2,
+      stepId: step.id,
+      isCompleted: 0,
     });
   });
 });

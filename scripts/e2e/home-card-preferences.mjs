@@ -1,13 +1,15 @@
-// Real Web settings/home with synthetic accounts and narrowly scoped API fixtures.
-import { chromium } from '@playwright/test';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
+
+// Real Web settings/home with synthetic accounts and narrowly scoped API fixtures.
+import { chromium } from '@playwright/test';
+
 const origin = process.env.HOME_CARDS_WEB_ORIGIN || 'http://127.0.0.1:5666';
 const output = 'node_modules/.cache/home-card-preferences';
-const preferencesModule =
-  '/@fs' +
+const preferencesModule = `/@fs${
   new URL('../../packages/@core/preferences/src/index.ts', import.meta.url)
-    .pathname;
+    .pathname
+}`;
 await mkdir(output, { recursive: true });
 const definitions = [
   ['overview.leetcode', '每日一题', 'lucide:code'],
@@ -44,10 +46,10 @@ try {
     viewport: { width: 1440, height: 1100 },
   });
   const page = await context.newPage();
-  let cards = defaults(),
-    fail = false;
-  const calls = [],
-    errors = [];
+  let cards = defaults();
+  let fail = false;
+  const calls = [];
+  const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   const fixtures = {
     '/auth/login': { accessToken: 'home-card-fixture' },
@@ -107,7 +109,7 @@ try {
     },
     '/userbinds/list': [{ platform: 'github', platformUsername: 'fixture' }],
     '/github/recent-commits': [],
-    '/taskDetails/watched': [],
+    '/tasks/watched': [],
     '/thought/dashboard': [],
     '/quick-nav/my': [],
     '/exerciseRecord/dashboardSummary': { days: [] },
@@ -119,12 +121,12 @@ try {
       calls.push(new URL(route.request().url()).pathname);
       return route.fulfill({ json: { code: 0, data } });
     };
-    await page.route('**/api' + path, handler);
-    await page.route('**/api' + path + '?*', handler);
+    await page.route(`**/api${path}`, handler);
+    await page.route(`**/api${path}?*`, handler);
   }
   const preference = async (route) => {
-    const path = new URL(route.request().url()).pathname,
-      method = route.request().method();
+    const method = route.request().method();
+    const path = new URL(route.request().url()).pathname;
     calls.push(path);
     if (method !== 'GET') {
       if (fail)
@@ -138,7 +140,7 @@ try {
               ? { ...item, sortOrder: keys.indexOf(item.cardKey) }
               : item,
           )
-          .sort(
+          .toSorted(
             (a, b) =>
               a.group.localeCompare(b.group) || a.sortOrder - b.sortOrder,
           );
@@ -155,14 +157,14 @@ try {
   };
   await page.route('**/api/home/cards', preference);
   await page.route('**/api/home/cards/*', preference);
-  await page.goto(origin + '/auth/login');
+  await page.goto(`${origin}/auth/login`);
   await page.locator('input:not([type="password"])').first().fill('fixture');
   await page.locator('input[type="password"]').fill('fixture-password');
   await page
     .locator('button')
     .filter({ hasText: /^登录$/ })
     .click();
-  await page.locator('.home-card-row').first().waitFor({ timeout: 30000 });
+  await page.locator('.home-card-row').first().waitFor({ timeout: 30_000 });
   assert.equal(await page.locator('.home-card-row').count(), 16);
   await page
     .getByText('登录成功', { exact: true })
@@ -220,17 +222,16 @@ try {
   const third = page.locator(
     '[data-card-key="overview.exercise"] .card-drag-handle',
   );
-  const a = await first.boundingBox(),
-    b = await third.boundingBox();
+  const a = await first.boundingBox();
+  const b = await third.boundingBox();
   await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
   await page.mouse.down();
   await page.mouse.move(b.x + b.width / 2, b.y + b.height - 2, { steps: 12 });
   await page.mouse.up();
   await page.waitForFunction(
     () =>
-      document
-        .querySelector('.home-card-row')
-        ?.getAttribute('data-card-key') === 'overview.github',
+      document.querySelector('.home-card-row')?.dataset.cardKey ===
+      'overview.github',
   );
   await page.reload();
   await page.locator('.home-card-row').first().waitFor();
@@ -242,14 +243,14 @@ try {
   cards = cards.map((item) => ({ ...item, isEnabled: 0 }));
   calls.length = 0;
   fixtures['/user/info'].homePath = '/';
-  await page.goto(origin + '/');
+  await page.goto(`${origin}/`);
   await page.locator('.dashboard-home').waitFor();
   await page.waitForTimeout(250);
   assert.equal(
     calls.filter(
       (path) =>
         path.startsWith('/api/dashboard/card/') ||
-        path === '/api/taskDetails/watched' ||
+        path === '/api/tasks/watched' ||
         path === '/api/thought/dashboard',
     ).length,
     0,

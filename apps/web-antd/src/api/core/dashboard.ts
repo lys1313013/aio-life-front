@@ -1,16 +1,6 @@
-import { requestClient } from '#/api/request';
+import type { Task } from './todo';
 
-export interface WatchedTaskDetail {
-  id: string;
-  taskId: string;
-  taskName: string;
-  content: string;
-  priority: number;
-  isCompleted: number; // 0: uncompleted, 1: completed
-  isStarred?: number; // 0: not starred, 1: starred
-  startTime?: string;
-  endTime?: string;
-}
+import { requestClient } from '#/api/request';
 
 export interface DashboardCard {
   icon: string;
@@ -47,9 +37,6 @@ export async function getDashboardCardDetail(type: string) {
   return await requestClient.get<DashboardCard>(`/dashboard/card/${type}`);
 }
 
-/**
- * Get watched task details
- */
-export async function getWatchedTaskDetails() {
-  return await requestClient.get<WatchedTaskDetail[]>('/taskDetails/watched');
+export async function getWatchedTasks() {
+  return requestClient.get<Task[]>('/tasks/watched');
 }
