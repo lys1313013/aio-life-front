@@ -630,9 +630,15 @@ const saveAdminPersonality = async () => {
         'vector 必须是长度 15 的数字数组，且每项只能为 0/1/2（L/M/H）',
       );
     }
-    const payload: CbtiPersonalitySaveReq = {
-      ...adminForm.value,
-      code: adminForm.value.code?.trim(),
+    const form = adminForm.value;
+    const payload = {
+      ...form,
+      code: form.code.trim(),
+      motto: form.motto || null,
+      color: form.color || null,
+      description: form.description || null,
+      techStack: form.techStack || null,
+      spirit: form.spirit || null,
       vector,
       strengths: parseLines(adminStrengthsText.value),
       weaknesses: parseLines(adminWeaknessesText.value),

@@ -35,12 +35,7 @@ export async function getUserBasicInfoApi(id: string) {
   return { ...data, avatar: data.avatarUrl || '' };
 }
 
-export interface UpdateUserParams {
-  nickname: string;
-  introduction: string;
-  email?: string;
-  avatarFileId?: null | string;
-}
+export type UpdateUserParams = ApiRequests['UpdateUserReq'];
 
 /**
  * 更新用户信息

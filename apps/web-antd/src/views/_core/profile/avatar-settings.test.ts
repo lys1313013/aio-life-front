@@ -24,6 +24,15 @@ describe('头像文件绑定', () => {
     });
     expect(avatarFileList({ avatarFileId: null, avatarUrl: null })).toEqual([]);
   });
+  it('省略简介保留，删除内容显式清空', () => {
+    expect(avatarProfilePayload({ nickname: '昵称' })).toEqual({
+      nickname: '昵称',
+    });
+    expect(avatarProfilePayload({ ...base, introduction: '' })).toEqual({
+      nickname: base.nickname,
+      introduction: null,
+    });
+  });
   it.each(['uploading', 'error', 'removed'])(
     '上传状态 %s 不能保存',
     (status) => {

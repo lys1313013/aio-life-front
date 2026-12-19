@@ -24,6 +24,7 @@ const profileBaseSettingRef = ref();
 const saving = ref(false);
 const uploading = ref(0);
 const ready = ref(false);
+let savedAvatar: null | string = null;
 
 const handlePaste = async (e: ClipboardEvent) => {
   const items = e.clipboardData?.items;
@@ -120,6 +121,7 @@ const handleSubmit = async (values: any) => {
   let payload;
   try {
     payload = avatarProfilePayload(values);
+    if (payload.avatarFileId === savedAvatar) delete payload.avatarFileId;
   } catch (error) {
     message.error((error as Error).message);
     return;
@@ -128,6 +130,7 @@ const handleSubmit = async (values: any) => {
   try {
     await updateUserInfoApi(payload);
     const data = await authStore.fetchUserInfo();
+    savedAvatar = data.avatarFileId ?? null;
     profileBaseSettingRef.value
       .getFormApi()
       .setValues({ ...data, avatarFiles: avatarFileList(data) });
@@ -142,6 +145,7 @@ onMounted(async () => {
   saving.value = true;
   try {
     const data = await getUserInfoApi();
+    savedAvatar = data.avatarFileId ?? null;
     profileBaseSettingRef.value
       .getFormApi()
       .setValues({ ...data, avatarFiles: avatarFileList(data) });

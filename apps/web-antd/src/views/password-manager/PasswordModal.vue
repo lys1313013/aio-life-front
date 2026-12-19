@@ -99,14 +99,16 @@ const fetchPasswordForEdit = async (id: string) => {
           );
         }
       } catch {
-        // 备注解密失败可以忽略
+        message.error('备注读取失败，请重新打开后再编辑');
+        visible.value = false;
+        return;
       }
     }
 
     formState.value.username = data.username || '';
     formState.value.title = data.title;
     formState.value.website = data.website || '';
-    formState.value.category = data.category || '其他';
+    formState.value.category = data.category || '';
     formState.value.salt = data.salt;
     formState.value.favorite = data.favorite || false;
   } catch {
@@ -166,17 +168,19 @@ const handleSubmit = async () => {
       store.masterKey,
       formState.value.salt,
     );
-    const encryptedRemark = await encryptText(
-      formState.value.remark || '',
-      store.masterKey,
-      formState.value.salt,
-    );
+    const encryptedRemark = formState.value.remark
+      ? await encryptText(
+          formState.value.remark,
+          store.masterKey,
+          formState.value.salt,
+        )
+      : null;
 
     data = {
       title: formState.value.title,
-      website: formState.value.website,
-      category: formState.value.category,
-      username: formState.value.username,
+      website: formState.value.website || null,
+      category: formState.value.category || null,
+      username: formState.value.username || null,
       password: encryptedPassword,
       salt: formState.value.salt,
       remark: encryptedRemark,

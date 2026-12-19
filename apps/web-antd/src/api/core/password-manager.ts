@@ -6,12 +6,12 @@ import { requestClient } from '#/api/request';
 export interface PasswordVault {
   id: string;
   title: string;
-  website: string;
-  category: string;
-  username: string;
+  website?: string;
+  category?: string;
+  username?: string;
   password: string;
   salt: string;
-  remark: string;
+  remark?: string;
   favorite: boolean;
   updateTime: string;
 }

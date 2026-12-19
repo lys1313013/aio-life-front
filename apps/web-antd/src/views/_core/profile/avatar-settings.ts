@@ -25,13 +25,15 @@ export function avatarFileList(
 /** 上传项只用于展示，提交只取服务端返回的文件 ID；空列表显式清除。 */
 export function avatarProfilePayload(values: {
   avatarFiles?: AvatarItem[];
-  introduction: string;
+  introduction?: null | string;
   nickname: string;
 }): UpdateUserParams {
-  const result: UpdateUserParams = {
-    nickname: values.nickname,
-    introduction: values.introduction,
-  };
+  const nickname = values.nickname?.trim();
+  if (!nickname) throw new Error('请输入昵称');
+  const result: UpdateUserParams = { nickname };
+  if (values.introduction !== undefined) {
+    result.introduction = values.introduction || null;
+  }
   if (values.avatarFiles === undefined) return result;
   if (!Array.isArray(values.avatarFiles) || values.avatarFiles.length > 1)
     throw new Error('头像数据异常，请重新上传');

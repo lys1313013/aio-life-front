@@ -49,6 +49,11 @@ beforeEach(() => {
 });
 
 it('上传响应保留文件 ID，保存只提交 avatarFileId，移除项发送 null', async () => {
+  state.getUserInfoApi.mockResolvedValueOnce({
+    ...profile,
+    avatarFileId: null,
+    avatarUrl: null,
+  });
   const wrapper = mount(BaseSetting);
   await flushPromises();
   const form = wrapper.findComponent({ name: 'ProfileBaseSetting' });
@@ -114,5 +119,21 @@ it('粘贴图片仅更新头像上传项，不重载覆盖尚未保存的昵称�
   );
   expect(state.fetchUserInfo).not.toHaveBeenCalled();
   expect(state.form.setValues).not.toHaveBeenCalled();
+  wrapper.unmount();
+});
+
+it('更改简介不带回显头像', async () => {
+  const wrapper = mount(BaseSetting);
+  await flushPromises();
+  wrapper.findComponent({ name: 'ProfileBaseSetting' }).vm.$emit('submit', {
+    nickname: profile.nickname,
+    introduction: '',
+    avatarFiles: [{ status: 'done', response: { id, fileUrl: url } }],
+  });
+  await flushPromises();
+  expect(state.updateUserInfoApi).toHaveBeenCalledWith({
+    nickname: profile.nickname,
+    introduction: null,
+  });
   wrapper.unmount();
 });

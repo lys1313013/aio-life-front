@@ -235,13 +235,12 @@ const handleOk = async () => {
     delete formState.value.accessToken;
   }
   const payload = {
-    ...formState.value,
-    platformUsername: isShanbay.value
+    id: formState.value.id,
+    platform: formState.value.platform,
+    platformUsername: apiKeyBinding.value
       ? undefined
-      : formState.value.platformUsername,
-    accessToken: apiKeyBinding.value
-      ? formState.value.accessToken?.trim() || undefined
-      : formState.value.accessToken,
+      : formState.value.platformUsername?.trim() || null,
+    accessToken: formState.value.accessToken?.trim() || undefined,
   };
   modalLoading.value = true;
   try {

@@ -63,7 +63,11 @@ const searchText = ref('');
 const selectedCategory = ref<string | undefined>(undefined);
 const categories = ref<string[]>([]);
 const usedCategories = computed(() => [
-  ...new Set(passwords.value.map((item) => item.category).filter(Boolean)),
+  ...new Set(
+    passwords.value
+      .map((item) => item.category)
+      .filter((category): category is string => !!category),
+  ),
 ]);
 const categoryOptions = computed(() => [
   ...new Set([...categories.value, ...usedCategories.value]),
@@ -319,16 +323,7 @@ const handleToggleFavorite = async (item: DecryptedPassword) => {
   favoritePending.value.add(id);
   applyFavorite(favorite);
   try {
-    await updatePasswordApi(id, {
-      title: item.title,
-      website: item.website,
-      category: item.category,
-      username: item.username,
-      password: item.password,
-      salt: item.salt,
-      remark: item.remark,
-      favorite,
-    });
+    await updatePasswordApi(id, { favorite });
     applyFavorite(favorite);
   } catch {
     applyFavorite(previous);
