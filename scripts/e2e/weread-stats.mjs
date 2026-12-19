@@ -353,23 +353,37 @@ try {
         const first = await covers.first().boundingBox();
         const second = await covers.nth(2).boundingBox();
         const pitch = second.x - first.x;
-        const x = shelfRect.x + shelfRect.width / 2;
+        const weekRect = await week.boundingBox();
+        const monthRect = await month.boundingBox();
+        const x = weekRect.x + weekRect.width / 2;
         const y = shelfRect.y + 20;
+        const checkScroll = async (left) => {
+          await expect
+            .poll(() => shelf.evaluate((el) => el.scrollLeft))
+            .toBe(left);
+          for (const [item, rect] of [
+            [week, weekRect],
+            [month, monthRect],
+            [covers.first(), first],
+          ]) {
+            const current = await item.boundingBox();
+            assert.equal(current.x, rect.x - left);
+          }
+          await expect(dialog).toBeHidden();
+        };
         const drag = async (distance) => {
           await page.mouse.move(x, y);
           await page.mouse.down();
           await page.mouse.move(x - distance, y, { steps: 8 });
           await page.mouse.up();
         };
-        // 真实短拖后应自动推进两列，不能靠测试滚动到占位。
+        // 从周统计起拖，两个摘要和书封应一起移动两列，且不打开详情。
         await drag(42);
         const more = shelf.getByRole('status', { name: '正在加载更多书籍' });
         await expect(more).toHaveCount(1);
         await expect(shelf.locator('.weread-skeleton')).toHaveCount(4);
         await expect(covers).toHaveCount(initialCount);
-        await expect
-          .poll(() => shelf.evaluate((el) => el.scrollLeft))
-          .toBe(Math.round(pitch * 2));
+        await checkScroll(Math.round(pitch * 2));
         const pendingLeft = await shelf.evaluate((el) => el.scrollLeft);
         const pendingCover = await more
           .locator('.weread-cover')
@@ -388,7 +402,7 @@ try {
         await expect(covers.last()).toHaveAttribute('title', /长文字/);
         await capture('drag');
         await drag(-42);
-        await expect.poll(() => shelf.evaluate((el) => el.scrollLeft)).toBe(0);
+        await checkScroll(0);
         if (width < 1024) {
           const cdp = await context.newCDPSession(page);
           await cdp.send('Input.dispatchTouchEvent', {
@@ -406,9 +420,7 @@ try {
             touchPoints: [],
           });
           await cdp.detach();
-          await expect
-            .poll(() => shelf.evaluate((el) => el.scrollLeft))
-            .toBe(Math.round(pitch * 2));
+          await checkScroll(Math.round(pitch * 2));
         }
         assert.equal(context.pages().length, 1);
         assert.deepEqual(recentRequests, [

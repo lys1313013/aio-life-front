@@ -46,6 +46,7 @@ const connected = ref<boolean | null>(null);
 const denied = ref(false);
 const cardRef = ref<HTMLElement>();
 const scrollRef = ref<HTMLElement>();
+const booksViewport = ref<HTMLElement>();
 const draggingShelf = ref(false);
 const firstColumns = 4;
 const dragColumns = 2;
@@ -60,7 +61,7 @@ function columnStep(element: HTMLElement) {
 function fetchFirstPage() {
   if (!props.withStats) return getWereadRecent();
   // 骨架与实书共用列宽。首批至少四列，超宽书架也要留出可拖动的余量。
-  const shelf = scrollRef.value;
+  const shelf = booksViewport.value;
   const step = shelf && columnStep(shelf);
   const count = shelf && step ? Math.floor(shelf.clientWidth / step) + 1 : 0;
   return getWereadRecent(
@@ -457,7 +458,27 @@ function readingDate(value: string) {
     </div>
     <div
       v-else
-      class="pointer-events-none relative flex min-h-0 min-w-0 flex-1"
+      ref="scrollRef"
+      class="weread-body relative flex min-w-0"
+      :class="{
+        'pointer-events-none': books.length === 0,
+        'weread-loading': initialLoading,
+        'weread-scroll': books.length > 0,
+        'weread-dragging': draggingShelf,
+      }"
+      :tabindex="books.length > 0 ? 0 : undefined"
+      :aria-label="books.length > 0 ? '最近阅读列表' : undefined"
+      @pointerdown.stop="startShelfDrag"
+      @pointermove="moveShelfDrag"
+      @pointerup="endShelfDrag"
+      @pointercancel="endShelfDrag"
+      @lostpointercapture.self="endShelfDrag"
+      @mousedown.stop
+      @touchstart.stop
+      @dragstart.prevent
+      @scroll.passive="onScroll"
+      @click.capture="guardShelfClick"
+      @click.stop="refresh"
     >
       <div v-if="withStats" class="weread-summaries pointer-events-auto">
         <WereadStatsCard
@@ -468,122 +489,100 @@ function readingDate(value: string) {
           @details="detail = $event"
         />
       </div>
-      <div class="min-w-0 flex-1">
+      <div ref="booksViewport" class="min-w-0 flex-1">
         <div
           v-if="initialLoading || books.length > 0"
-          ref="scrollRef"
-          class="weread-body relative"
-          :class="{
-            'weread-loading': initialLoading,
-            'weread-scroll pointer-events-auto': !initialLoading,
-            'weread-dragging': draggingShelf,
-          }"
-          :tabindex="initialLoading ? undefined : 0"
+          class="weread-track"
           :role="initialLoading ? 'status' : undefined"
-          :aria-label="initialLoading ? '正在加载最近阅读' : '最近阅读列表'"
-          @pointerdown.stop="startShelfDrag"
-          @pointermove="moveShelfDrag"
-          @pointerup="endShelfDrag"
-          @pointercancel="endShelfDrag"
-          @lostpointercapture.self="endShelfDrag"
-          @mousedown.stop
-          @touchstart.stop
-          @dragstart.prevent
-          @scroll.passive="onScroll"
-          @click.capture="guardShelfClick"
-          @click.stop="refresh"
+          :aria-label="initialLoading ? '正在加载最近阅读' : undefined"
         >
-          <div class="weread-track">
+          <div
+            v-for="column in columns"
+            :key="column[0]!.bookId"
+            class="weread-column"
+          >
             <div
-              v-for="column in columns"
-              :key="column[0]!.bookId"
-              class="weread-column"
-            >
-              <div
-                v-for="book in column"
-                :key="book.bookId"
-                class="weread-book pointer-events-auto"
-                @click.stop
-              >
-                <BookLink
-                  :book="book"
-                  compact
-                  :title="
-                    withStats
-                      ? [
-                          book.title,
-                          book.progress == null ? '' : `${book.progress}%`,
-                          readingDate(book.readUpdateTime),
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')
-                      : undefined
-                  "
-                  class="weread-book-link hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
-                >
-                  <BusinessCardCover
-                    class="weread-cover"
-                    :natural-ratio="!withStats"
-                    :public-url="book.cover"
-                    :icon="visuals.visual('section.weread').icon"
-                  />
-                  <span v-if="!withStats" class="weread-content">
-                    <span class="weread-title truncate" :title="book.title">{{
-                      book.title
-                    }}</span>
-                    <span class="weread-meta text-muted-foreground">
-                      <span
-                        class="shrink-0 tabular-nums"
-                        :aria-label="`${book.title}阅读进度`"
-                        >{{
-                          book.progress == null ? '—' : `${book.progress}%`
-                        }}</span
-                      >
-                      <span class="min-w-0 truncate tabular-nums">{{
-                        readingDate(book.readUpdateTime)
-                      }}</span>
-                    </span>
-                  </span>
-                </BookLink>
-              </div>
-            </div>
-            <div
-              v-for="n in placeholderColumns"
-              :key="`skeleton-${n}`"
-              class="weread-column"
-              :role="loadingMore && n === 1 ? 'status' : undefined"
-              :aria-label="
-                loadingMore && n === 1 ? '正在加载更多书籍' : undefined
-              "
+              v-for="book in column"
+              :key="book.bookId"
+              class="weread-book pointer-events-auto"
               @click.stop
             >
-              <div
-                v-for="row in rows"
-                :key="row"
-                class="weread-book weread-skeleton"
-                aria-hidden="true"
+              <BookLink
+                :book="book"
+                compact
+                :title="
+                  withStats
+                    ? [
+                        book.title,
+                        book.progress == null ? '' : `${book.progress}%`,
+                        readingDate(book.readUpdateTime),
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')
+                    : undefined
+                "
+                class="weread-book-link hover:text-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
               >
-                <span
-                  class="weread-cover image-loading-shimmer rounded bg-muted-foreground/10"
-                ></span>
+                <BusinessCardCover
+                  class="weread-cover"
+                  :natural-ratio="!withStats"
+                  :public-url="book.cover"
+                  :icon="visuals.visual('section.weread').icon"
+                />
                 <span v-if="!withStats" class="weread-content">
-                  <span class="h-3 w-4/5 rounded bg-muted-foreground/10"></span>
-                  <span
-                    class="h-2.5 w-3/5 rounded bg-muted-foreground/10"
-                  ></span>
+                  <span class="weread-title truncate" :title="book.title">{{
+                    book.title
+                  }}</span>
+                  <span class="weread-meta text-muted-foreground">
+                    <span
+                      class="shrink-0 tabular-nums"
+                      :aria-label="`${book.title}阅读进度`"
+                      >{{
+                        book.progress == null ? '—' : `${book.progress}%`
+                      }}</span
+                    >
+                    <span class="min-w-0 truncate tabular-nums">{{
+                      readingDate(book.readUpdateTime)
+                    }}</span>
+                  </span>
                 </span>
-              </div>
+              </BookLink>
             </div>
-            <div v-if="moreFailed" class="weread-status">
-              <button
-                type="button"
-                class="min-h-11 text-sm text-destructive"
-                aria-label="重试加载更多书籍"
-                @click.stop="loadMore"
-              >
-                加载失败，点击重试
-              </button>
+          </div>
+          <div
+            v-for="n in placeholderColumns"
+            :key="`skeleton-${n}`"
+            class="weread-column"
+            :role="loadingMore && n === 1 ? 'status' : undefined"
+            :aria-label="
+              loadingMore && n === 1 ? '正在加载更多书籍' : undefined
+            "
+            @click.stop
+          >
+            <div
+              v-for="row in rows"
+              :key="row"
+              class="weread-book weread-skeleton"
+              aria-hidden="true"
+            >
+              <span
+                class="weread-cover image-loading-shimmer rounded bg-muted-foreground/10"
+              ></span>
+              <span v-if="!withStats" class="weread-content">
+                <span class="h-3 w-4/5 rounded bg-muted-foreground/10"></span>
+                <span class="h-2.5 w-3/5 rounded bg-muted-foreground/10"></span>
+              </span>
             </div>
+          </div>
+          <div v-if="moreFailed" class="weread-status">
+            <button
+              type="button"
+              class="min-h-11 text-sm text-destructive"
+              aria-label="重试加载更多书籍"
+              @click.stop="loadMore"
+            >
+              加载失败，点击重试
+            </button>
           </div>
         </div>
         <div
