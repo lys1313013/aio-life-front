@@ -102,24 +102,84 @@ describe('目标复用编辑器', () => {
     await flushPromises();
     expect(form.props('model').isPinned).toBe(0);
   });
-  it('编辑类型不同的已有目标保留日期、数值、标签和固定状态', async () => {
+  it('只改标题时不覆盖其他端修改的进度、日期和标签，直接展示服务端结果', async () => {
     const wrapper = mount(GoalEditor);
     wrapper.vm.open(existing);
     await flushPromises();
+    const form = wrapper.getComponent({ name: 'TestForm' }).props('model');
+    form.title = '新目标';
+    form.tags = '阅读，运动';
+    const latest = { ...existing, title: '新目标', currentValue: 12, tags: [] };
+    api.update.mockResolvedValue(latest);
+    await wrapper.get('[data-save]').trigger('click');
+    await flushPromises();
+    expect(api.update).toHaveBeenCalledWith({ id: existing.id, title: '新目标' });
+    expect(api.create).not.toHaveBeenCalled();
+    expect(wrapper.emitted('saved')).toEqual([[latest]]);
+  });
+  it('未修改直接关闭，不发请求或上报旧记录', async () => {
+    const wrapper = mount(GoalEditor);
+    wrapper.vm.open(existing);
+    await flushPromises();
+    await wrapper.get('[data-save]').trigger('click');
+    await flushPromises();
+    expect(api.update).not.toHaveBeenCalled();
+    expect(wrapper.emitted('saved')).toBeUndefined();
+    expect(wrapper.getComponent({ name: 'TestModal' }).props('open')).toBe(
+      false,
+    );
+  });
+  it('手动目标清空日期、目标值和标签，保留零进度', async () => {
+    const wrapper = mount(GoalEditor);
+    wrapper.vm.open(existing);
+    await flushPromises();
+    const form = wrapper.getComponent({ name: 'TestForm' }).props('model');
+    Object.assign(form, {
+      startDate: undefined,
+      endDate: undefined,
+      targetValue: undefined,
+      currentValue: 0,
+      tags: '',
+    });
     api.update.mockResolvedValue(existing);
     await wrapper.get('[data-save]').trigger('click');
     await flushPromises();
     expect(api.update).toHaveBeenCalledWith({
-      ...existing,
-      progressMode: 'manual',
-      progressQuery: '',
+      id: existing.id,
+      startDate: null,
+      endDate: null,
+      targetValue: null,
+      currentValue: 0,
+      tags: [],
+    });
+  });
+  it('切到查询模式提交查询配置，切回手动不回填快照中的当前值', async () => {
+    const wrapper = mount(GoalEditor);
+    wrapper.vm.open(existing);
+    await flushPromises();
+    const form = wrapper.getComponent({ name: 'TestForm' });
+    const query = {
+      progressMode: 'graphql' as const,
+      progressQuery: 'query P { progress { count } }',
+      progressValuePath: 'progress.count',
       progressVariables: '{}',
       progressVariableBindings: '{}',
-      progressValuePath: '',
-      targetOperator: 'gte',
+    };
+    Object.assign(form.props('model'), query);
+    api.update.mockResolvedValue({ ...existing, ...query });
+    await wrapper.get('[data-save]').trigger('click');
+    await flushPromises();
+    expect(api.update).toHaveBeenCalledWith({ id: existing.id, ...query });
+    wrapper.vm.open({ ...existing, ...query });
+    await flushPromises();
+    form.props('model').progressMode = 'manual';
+    api.update.mockResolvedValue(existing);
+    await wrapper.get('[data-save]').trigger('click');
+    await flushPromises();
+    expect(api.update).toHaveBeenLastCalledWith({
+      id: existing.id,
+      progressMode: 'manual',
     });
-    expect(api.create).not.toHaveBeenCalled();
-    expect(wrapper.emitted('saved')).toEqual([[existing]]);
   });
   it('删除使用字符串ID，成功后关闭并通知父页面', async () => {
     api.delete.mockResolvedValue(undefined);
@@ -168,10 +228,14 @@ describe('目标复用编辑器', () => {
     expect(wrapper.get('[role="status"]').text()).toContain('当前值 25');
     expect(wrapper.text()).not.toContain('固定变量 JSON');
     expect(wrapper.text()).not.toContain('日期绑定 JSON');
+    wrapper.getComponent({ name: 'TestForm' }).props('model').description =
+      '更新说明';
     api.update.mockResolvedValue(existing);
     await wrapper.get('[data-save]').trigger('click');
     await flushPromises();
-    expect(api.update.mock.calls[0]?.[0].currentValue).toBeUndefined();
-    expect(api.update.mock.calls[0]?.[0].progressMode).toBe('graphql');
+    expect(api.update).toHaveBeenCalledWith({
+      id: existing.id,
+      description: '更新说明',
+    });
   });
 });

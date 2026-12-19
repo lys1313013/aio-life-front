@@ -5,6 +5,7 @@ import type { VariableValue } from './query-variables';
 
 import type { GoalEntity } from '#/api/core/goal';
 import type { ProgressStatus } from '#/api/core/progress-status';
+import type { ApiRequests } from '#/api/payload';
 
 import { computed, ref, watch } from 'vue';
 
@@ -31,6 +32,7 @@ import {
   updateGoal,
 } from '#/api/core/goal';
 import { PROGRESS_STATUS } from '#/api/core/progress-status';
+import { changedFields } from '#/api/payload';
 import { AppModalDelete, AppModal as Modal } from '#/components/app-modal';
 
 import {
@@ -52,7 +54,6 @@ interface FormState {
   title: string;
   type: number;
   status: ProgressStatus;
-  progress: number;
   targetValue?: number;
   currentValue?: number;
   progressMode: 'graphql' | 'manual';
@@ -95,23 +96,56 @@ function resetVariables() {
     queryError.value = (error as Error).message;
   }
 }
-function queryPayload() {
+function queryPayload(opening = false) {
   const form = formState.value;
-  if (
-    form.progressMode === 'graphql' &&
-    (!form.progressQuery.trim() || !form.progressValuePath.trim())
-  )
-    throw new Error('请填写查询和结果路径');
-  return {
+  const mode = {
     progressMode: form.progressMode,
+    targetOperator: form.targetOperator,
+  };
+  if (form.progressMode === 'manual') return mode;
+  const query = {
+    ...mode,
     progressQuery: form.progressQuery,
     progressVariables: form.progressVariables,
     progressVariableBindings: form.progressVariableBindings,
-    ...(form.progressMode === 'graphql'
-      ? writeVariableValues(form.progressQuery, variableValues.value)
-      : {}),
     progressValuePath: form.progressValuePath,
-    targetOperator: form.targetOperator,
+  };
+  try {
+    if (!form.progressQuery.trim() || !form.progressValuePath.trim())
+      throw new Error('请填写查询和结果路径');
+    return {
+      ...query,
+      ...writeVariableValues(form.progressQuery, variableValues.value),
+    };
+  } catch (error) {
+    // 无效的已存查询仍可打开修正，预览、保存时照常校验。
+    if (opening) return query;
+    throw error;
+  }
+}
+type GoalDraft = Omit<ApiRequests['GoalUpdateReq'], 'id'>;
+let original: GoalDraft = {};
+function goalDraft(opening = false): GoalDraft {
+  const form = formState.value;
+  return {
+    isPinned: form.isPinned,
+    title: form.title,
+    type: form.type,
+    status: form.status,
+    targetValue: form.targetValue ?? null,
+    // 切回手动模式时仅提交用户确实修改过的当前值。
+    currentValue:
+      opening || form.progressMode === 'manual'
+        ? (form.currentValue ?? null)
+        : undefined,
+    ...queryPayload(opening),
+    startDate: form.startDate?.format('YYYY-MM-DD HH:mm:ss') ?? null,
+    endDate: form.endDate?.format('YYYY-MM-DD HH:mm:ss') ?? null,
+    description: form.description,
+    tags: form.tags
+      .split(/[,，]/)
+      .map((tag) => tag.trim())
+      .filter(Boolean),
   };
 }
 async function previewQuery() {
@@ -145,7 +179,6 @@ const formState = ref<FormState>({
   title: '',
   type: 1,
   status: PROGRESS_STATUS.NOT_STARTED,
-  progress: 0,
   targetValue: undefined,
   currentValue: undefined,
   progressMode: 'manual',
@@ -283,12 +316,12 @@ watch(
 const handleAdd = (defaultPinned = false) => {
   modalVisible.value = false;
   modalTitle.value = '添加';
+  original = {};
   formState.value = {
     isPinned: defaultPinned ? 1 : 0,
     title: '',
     type: 1,
     status: PROGRESS_STATUS.IN_PROGRESS,
-    progress: 0,
     targetValue: undefined,
     currentValue: undefined,
     progressMode: 'manual',
@@ -318,7 +351,6 @@ const handleEdit = (item: GoalEntity) => {
     title: item.title,
     type: item.type,
     status: item.status,
-    progress: item.progress || 0,
     targetValue: item.targetValue,
     currentValue: item.currentValue,
     progressMode: item.progressMode ?? 'manual',
@@ -333,6 +365,7 @@ const handleEdit = (item: GoalEntity) => {
     tags: tagsStr,
   };
   resetVariables();
+  original = goalDraft(true);
   modalVisible.value = true;
 };
 
@@ -352,33 +385,15 @@ const handleSave = async () => {
     await formRef.value.validate();
     submitLoading.value = true;
 
-    // 标签按逗号分隔文本编辑，提交时转为字符串数组
-    const tagsArray = formState.value.tags
-      .split(/[,，]/)
-      .map((t) => t.trim())
-      .filter(Boolean);
-
-    const payload: GoalEntity = {
-      id: formState.value.id,
-      isPinned: formState.value.isPinned,
-      title: formState.value.title,
-      type: formState.value.type,
-      status: formState.value.status,
-      progress: formState.value.progress,
-      targetValue: formState.value.targetValue,
-      currentValue:
-        formState.value.progressMode === 'manual'
-          ? formState.value.currentValue
-          : undefined,
-      ...queryPayload(),
-      startDate: formState.value.startDate?.format('YYYY-MM-DD HH:mm:ss'),
-      endDate: formState.value.endDate?.format('YYYY-MM-DD HH:mm:ss'),
-      description: formState.value.description,
-      tags: tagsArray,
-    };
-
-    const saved = formState.value.id
-      ? await updateGoal({ ...payload, id: formState.value.id })
+    const { id } = formState.value;
+    const draft = goalDraft();
+    const payload = id ? changedFields(original, draft) : draft;
+    if (id && Object.keys(payload).length === 0) {
+      modalVisible.value = false;
+      return;
+    }
+    const saved = id
+      ? await updateGoal({ ...payload, id })
       : await createGoal(payload);
     const [refreshed] = await refreshGoalRows([saved]);
     emit('saved', refreshed!);

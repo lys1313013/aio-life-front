@@ -205,11 +205,10 @@ try {
         ),
         true,
       );
+      await dialog.getByPlaceholder('请输入描述...').fill('更新说明');
       await dialog.getByRole('button', { name: /保\s*存/ }).click();
       await dialog.waitFor({ state: 'hidden' });
-      assert.equal(writes[0].id, rows[1].id);
-      assert.equal(writes[0].targetOperator, 'gt');
-      assert.equal(writes[0].currentValue, undefined);
+      assert.deepEqual(writes[0], { id: rows[1].id, description: '更新说明' });
       // 自动达标按计算状态筛选；保存已达标目标后仍留在“已完成”列表。
       await page.locator('.ant-select').nth(1).click();
       await page
@@ -222,6 +221,7 @@ try {
       );
       await cards.first().click();
       await dialog.waitFor();
+      await dialog.getByPlaceholder('请输入描述...').fill('已达标');
       await dialog.getByRole('button', { name: /保\s*存/ }).click();
       await dialog.waitFor({ state: 'hidden' });
       assert.equal(await cards.count(), 1);
