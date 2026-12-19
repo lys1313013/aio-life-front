@@ -156,6 +156,9 @@ const relationshipForm = ref<
   tags: '',
 });
 const editingRelationshipId = ref<null | string>(null);
+const fixedDirection = computed(() =>
+  ONE_WAY_RELATION_TYPES.has(relationshipForm.value.relationType),
+);
 
 const searchOptions = computed(() =>
   allNodes.value.map(({ name, id }) => ({ label: name, value: id })),
@@ -414,7 +417,9 @@ const openEditRelationshipForm = (rel: RelationshipDetailVO) => {
     sourcePersonId: selectedPersonDetail.value.id,
     targetPersonIds: [rel.target.id],
     relationType: rel.relationType ?? '',
-    direction: rel.direction || '双向',
+    direction: ONE_WAY_RELATION_TYPES.has(rel.relationType ?? '')
+      ? '单向'
+      : rel.direction || '双向',
     description: rel.description ?? '',
     tags: rel.tags ?? '',
   };
@@ -425,6 +430,7 @@ const handleRelationshipSubmit = async () => {
   if (relationshipSubmitLoading.value || !canSaveRelationship.value) return;
   const id = editingRelationshipId.value;
   const { targetPersonIds, ...data } = relationshipForm.value;
+  if (fixedDirection.value) data.direction = '单向';
   relationshipSubmitLoading.value = true;
   try {
     if (id === null) {
@@ -1019,7 +1025,8 @@ onMounted(fetchGraphData);
           />
         </FormItem>
         <FormItem label="方向">
-          <Select v-model:value="relationshipForm.direction">
+          <span v-if="fixedDirection">单向</span>
+          <Select v-else v-model:value="relationshipForm.direction">
             <SelectOption value="单向">单向（当前人物 → 对方）</SelectOption>
             <SelectOption value="双向">双向（彼此）</SelectOption>
           </Select>
