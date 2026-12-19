@@ -130,7 +130,7 @@ const formOptions: VbenFormProps = {
     {
       component: 'Select',
       componentProps: {
-        placeholder: '请选择支出类型',
+        placeholder: '请选择',
         options: dictOptions, // 绑定类型选项
         allowClear: true, // 添加清除选项功能
         showSearch: true, // 支持输入查询
@@ -138,7 +138,7 @@ const formOptions: VbenFormProps = {
         fieldNames: { label: 'label', value: 'id' }, // 指定 label 和 value 的字段名
       },
       fieldName: 'expenseTypeId',
-      label: '支出类型',
+      label: '类型',
     },
     {
       component: 'Select',
@@ -236,7 +236,7 @@ const gridOptions: VxeGridProps<RowType> = {
     },
     {
       field: 'expenseTypeId',
-      title: '支出类型',
+      title: '类型',
       sortable: true,
       width: 100,
       formatter: ({ cellValue }) => {

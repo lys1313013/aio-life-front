@@ -384,7 +384,7 @@ async function submit() {
               placeholder="如：日常用卡"
             />
           </FormItem>
-          <FormItem label="卡片名称">
+          <FormItem label="名称">
             <Input
               :value="form.cardName ?? undefined"
               @update:value="form.cardName = $event ?? null"

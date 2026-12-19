@@ -798,7 +798,7 @@ onMounted(() => {
       <Form layout="vertical">
         <div class="mb-3 rounded-md bg-muted/30 p-3">
           <div class="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
-            <Form.Item label="菜单名称">
+            <Form.Item label="名称">
               <Input v-model:value="metaTitle" placeholder="例如 时间管理" />
             </Form.Item>
             <Form.Item label="路由名称">
@@ -840,7 +840,7 @@ onMounted(() => {
             />
           </Form.Item>
           <div class="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
-            <Form.Item label="菜单图标">
+            <Form.Item label="图标">
               <div class="flex items-center gap-2">
                 <div
                   class="flex size-8 shrink-0 items-center justify-center rounded-md border border-stone-200 text-lg text-stone-600 dark:border-stone-700 dark:text-stone-300"

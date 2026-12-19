@@ -81,7 +81,7 @@ async function save() {
         >
       </div>
       <label class="block"
-        >项目名称<input
+        >名称<input
           v-model="form.name"
           autofocus
           aria-label="项目名称"

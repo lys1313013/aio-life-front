@@ -142,7 +142,7 @@ const parentOptions = computed(() => {
   const id = editingCategory.value?.id;
   const hasChildren = mergedCategories.value.some((c) => c.parentId === id);
   return [
-    { label: '无（一级分类）', value: '' },
+    { label: '无', value: '' },
     ...(hasChildren
       ? []
       : categories.value
@@ -720,7 +720,7 @@ onMounted(() => {
       @ok="handleSaveCategory"
     >
       <Form ref="formRef" :model="formState" :rules="rules" layout="vertical">
-        <Form.Item label="上级分类" name="parentId">
+        <Form.Item label="父分类" name="parentId">
           <Select
             v-model:value="parentValue"
             :options="parentOptions"
@@ -728,8 +728,8 @@ onMounted(() => {
             option-filter-prop="label"
           />
         </Form.Item>
-        <Form.Item label="分类名称" name="name">
-          <Input v-model:value="formState.name" placeholder="请输入分类名称" />
+        <Form.Item label="名称" name="name">
+          <Input v-model:value="formState.name" />
         </Form.Item>
 
         <Form.Item label="颜色" name="color">

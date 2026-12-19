@@ -280,7 +280,7 @@ try {
         await page.locator('.name').first().click();
         const titleLabel = page
           .locator('label')
-          .filter({ hasText: /^\*\s*任务名称$/ });
+          .filter({ hasText: /^\*\s*名称$/ });
         const titleInput = titleLabel.getByRole('textbox', {
           name: '任务名称',
         });

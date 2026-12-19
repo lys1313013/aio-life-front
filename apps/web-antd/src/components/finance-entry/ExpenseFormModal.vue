@@ -187,7 +187,7 @@ const [Form, formApi] = useAppForm({
         fieldNames: { label: 'label', value: 'id' }, // 指定 label 和 value 的字段名
       },
       fieldName: 'expenseTypeId',
-      label: '支出类型',
+      label: '类型',
       rules: 'selectRequired',
     },
     {
@@ -214,7 +214,7 @@ const [Form, formApi] = useAppForm({
         style: { width: '100%' },
       },
       fieldName: 'expenseTime',
-      label: '支出日期',
+      label: '日期',
       rules: 'required',
     },
     {

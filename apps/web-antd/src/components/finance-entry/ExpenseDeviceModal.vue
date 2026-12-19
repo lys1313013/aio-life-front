@@ -321,7 +321,7 @@ onMounted(initialize);
             </Popconfirm>
           </template>
           <template v-else>
-            <FormItem label="设备名称" required>
+            <FormItem label="名称" required>
               <Input
                 v-model:value="draft.name"
                 aria-label="设备名称"
@@ -335,7 +335,7 @@ onMounted(initialize);
                 :maxlength="255"
               />
             </FormItem>
-            <FormItem label="设备类型">
+            <FormItem label="类型">
               <Select
                 v-model:value="draft.type"
                 aria-label="设备类型"
@@ -344,7 +344,7 @@ onMounted(initialize);
               />
             </FormItem>
             <div class="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
-              <FormItem label="购买价格">
+              <FormItem label="购入价">
                 <InputNumber
                   v-model:value="draft.purchasePrice"
                   aria-label="购买价格"

@@ -58,16 +58,15 @@ const [Form, formApi] = useAppForm({
   schema: [
     {
       component: 'Input',
-      componentProps: { placeholder: '活动名称' },
       fieldName: 'title',
       formItemClass: 'app-form-full',
-      label: '活动名称',
+      label: '名称',
       rules: 'required',
     },
     {
       component: 'Select',
       componentProps: () => ({
-        placeholder: '选择活动类型',
+        placeholder: '请选择',
         options: dictOptions.value,
         loading: dictLoading.value,
         showSearch: true,
@@ -75,7 +74,7 @@ const [Form, formApi] = useAppForm({
         style: { width: '100%' },
       }),
       fieldName: 'eventType',
-      label: '活动类型',
+      label: '类型',
     },
     {
       component: 'Input',
@@ -92,7 +91,7 @@ const [Form, formApi] = useAppForm({
         style: { width: '100%' },
       },
       fieldName: 'eventDate',
-      label: '活动日期',
+      label: '日期',
     },
     {
       component: 'Input',

@@ -142,7 +142,7 @@ async function remove() {
         <label class="flex-1">
           <span
             ><span class="mr-1 text-destructive" aria-hidden="true">*</span
-            >任务名称</span
+            >名称</span
           >
           <Input
             v-model:value="draft.title"

@@ -96,7 +96,7 @@ const [Form, formApi] = useAppForm({
         fieldNames: { label: 'label', value: 'id' }, // 指定 label 和 value 的字段名
       },
       fieldName: 'incomeTypeId',
-      label: '收入类型',
+      label: '类型',
       rules: 'required',
     },
     {
@@ -107,7 +107,7 @@ const [Form, formApi] = useAppForm({
         valueFormat: 'YYYY-MM-DD',
       },
       fieldName: 'incomeDate',
-      label: '收入日期',
+      label: '日期',
       rules: 'required',
     },
     {

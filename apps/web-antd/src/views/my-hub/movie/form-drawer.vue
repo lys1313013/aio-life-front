@@ -45,7 +45,7 @@ const [Form, formApi] = useAppForm({
     {
       component: 'Select',
       fieldName: 'type',
-      label: '影视类型',
+      label: '类型',
       componentProps: {
         options: typeOptions,
       },
@@ -55,7 +55,7 @@ const [Form, formApi] = useAppForm({
     {
       component: 'Select',
       fieldName: 'status',
-      label: '观看状态',
+      label: '状态',
       componentProps: {
         options: statusOptions,
       },

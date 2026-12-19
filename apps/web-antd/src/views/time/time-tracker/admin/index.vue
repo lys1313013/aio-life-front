@@ -259,7 +259,7 @@ const parentOptions = computed(() => {
   const id = formState.value.id;
   const hasChildren = publicCategories.value.some((c) => c.parentId === id);
   return [
-    { label: '无（一级分类）', value: '' },
+    { label: '无', value: '' },
     ...(hasChildren
       ? []
       : publicCategories.value
@@ -601,7 +601,7 @@ const handleSubmitCategory = async () => {
         layout="vertical"
         class="mt-4"
       >
-        <Form.Item label="上级分类" name="parentId">
+        <Form.Item label="父分类" name="parentId">
           <Select
             v-model:value="parentValue"
             :options="parentOptions"
@@ -609,8 +609,8 @@ const handleSubmitCategory = async () => {
             option-filter-prop="label"
           />
         </Form.Item>
-        <Form.Item label="分类名称" name="name">
-          <Input v-model:value="formState.name" placeholder="请输入分类名称" />
+        <Form.Item label="名称" name="name">
+          <Input v-model:value="formState.name" />
         </Form.Item>
 
         <Form.Item label="颜色" name="color">

@@ -564,7 +564,7 @@ onActivated(() => {
           </FormItem>
         </div>
         <FormItem
-          label="卡面名称"
+          label="名称"
           name="name"
           :rules="[
             { required: true, whitespace: true, message: '请输入卡面名称' },
@@ -593,7 +593,7 @@ onActivated(() => {
               :disabled="editingInUse"
             />
           </FormItem>
-          <FormItem label="银行卡类型" name="cardType">
+          <FormItem label="类型" name="cardType">
             <Select
               :value="form.cardType ?? undefined"
               @update:value="form.cardType = String($event)"

@@ -630,7 +630,7 @@ const formOptions: VbenFormProps = {
     {
       component: 'Select',
       componentProps: {
-        placeholder: '请选择运动类型',
+        placeholder: '请选择',
         options: dictOptions, // 绑定类型选项
         allowClear: true, // 添加清除选项功能
         showSearch: true, // 支持输入查询
@@ -638,12 +638,12 @@ const formOptions: VbenFormProps = {
         fieldNames: { label: 'label', value: 'value' }, // 指定 label 和 value 的字段名
       },
       fieldName: 'exerciseTypeId',
-      label: '运动类型',
+      label: '类型',
     },
     {
       component: 'Input',
       fieldName: 'description',
-      label: '运动描述',
+      label: '描述',
     },
   ],
   // 控制表单是否显示折叠按钮
@@ -745,7 +745,7 @@ const gridOptions = computed<VxeGridProps<RowType>>(() => ({
     {
       field: 'exerciseTypeId',
       minWidth: 120,
-      title: '运动类型',
+      title: '类型',
       sortable: true,
       headerAlign: 'center',
       align: 'center',

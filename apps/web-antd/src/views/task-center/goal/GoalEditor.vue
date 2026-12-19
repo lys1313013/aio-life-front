@@ -416,12 +416,8 @@ defineExpose({
       />
     </template>
     <AForm ref="formRef" :model="formState" :rules="rules" layout="vertical">
-      <AFormItem label="目标标题" name="title">
-        <AInput
-          v-model:value="formState.title"
-          placeholder="请输入目标标题"
-          allow-clear
-        />
+      <AFormItem label="标题" name="title">
+        <AInput v-model:value="formState.title" allow-clear />
       </AFormItem>
 
       <div class="flex gap-4">

@@ -277,7 +277,7 @@ async function remove(provider: MembershipProviderVO) {
     >
       <Form ref="formRef" :model="form" :rules="rules" layout="vertical">
         <div class="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
-          <FormItem label="平台名称" name="name">
+          <FormItem label="名称" name="name">
             <Input v-model:value="form.name" :maxlength="100" />
           </FormItem>
           <FormItem label="分类" name="category">

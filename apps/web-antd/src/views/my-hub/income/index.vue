@@ -77,7 +77,7 @@ const formOptions: VbenFormProps = {
     {
       component: 'Select',
       componentProps: {
-        placeholder: '请选择收入类型',
+        placeholder: '请选择',
         options: dictOptions, // 绑定收入类型选项
         allowClear: true, // 添加清除选项功能
         showSearch: true, // 支持输入查询
@@ -85,7 +85,7 @@ const formOptions: VbenFormProps = {
         fieldNames: { label: 'label', value: 'id' }, // 指定 label 和 value 的字段名
       },
       fieldName: 'incomeTypeId', // 修改为按收入类型查询
-      label: '收入类型',
+      label: '类型',
     },
     {
       component: 'RangePicker',
@@ -125,7 +125,7 @@ const gridOptions: VxeGridProps<RowType> = {
     { title: '序号', type: 'seq', width: 60 },
     {
       field: 'incomeTypeId',
-      title: '收入类型',
+      title: '类型',
       width: 120,
       sortable: true,
       formatter: ({ cellValue }) => {
@@ -136,7 +136,7 @@ const gridOptions: VxeGridProps<RowType> = {
     {
       field: 'grossAmount',
       cellType: 'number',
-      title: '收入金额',
+      title: '金额',
       width: 120,
       sortable: true,
       align: 'right',

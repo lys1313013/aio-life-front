@@ -59,7 +59,7 @@ const [Form, formApi] = useAppForm({
         fieldNames: { label: 'label', value: 'value' },
       },
       fieldName: 'exerciseTypeId',
-      label: '运动类型',
+      label: '类型',
       rules: 'selectRequired',
     },
     {
@@ -71,7 +71,7 @@ const [Form, formApi] = useAppForm({
         style: { width: '100%' },
       },
       fieldName: 'exerciseDate',
-      label: '运动日期',
+      label: '日期',
       rules: 'required',
       defaultValue: dayjs().format('YYYY-MM-DD'),
     },

@@ -774,8 +774,8 @@ export default {
         </AFormItem>
 
         <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <AFormItem label="视频标题">
-            <AInput v-model:value="newVideo.title" placeholder="视频标题" />
+          <AFormItem label="标题">
+            <AInput v-model:value="newVideo.title" />
           </AFormItem>
 
           <AFormItem label="BV号">
@@ -817,7 +817,7 @@ export default {
             />
           </AFormItem>
 
-          <AFormItem label="学习状态">
+          <AFormItem label="状态">
             <ASelect
               v-model:value="newVideo.status"
               class="w-full"

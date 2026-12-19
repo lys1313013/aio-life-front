@@ -163,7 +163,7 @@ onUnmounted(() => {
       <AButton v-else @click="load">重新加载详情</AButton>
     </div>
     <AForm v-else :model="newDevice" layout="vertical" class="device-form">
-      <AFormItem label="设备名称">
+      <AFormItem label="名称">
         <AInput v-model:value="newDevice.name" />
       </AFormItem>
       <AFormItem label="配置">
@@ -171,7 +171,7 @@ onUnmounted(() => {
       </AFormItem>
       <ARow :gutter="16">
         <ACol :xs="24" :sm="12">
-          <AFormItem label="设备类型">
+          <AFormItem label="类型">
             <ASelect
               v-model:value="newDevice.type"
               style="width: 100%"
@@ -180,7 +180,7 @@ onUnmounted(() => {
           </AFormItem>
         </ACol>
         <ACol :xs="24" :sm="12">
-          <AFormItem label="设备状态">
+          <AFormItem label="状态">
             <ASelect
               v-model:value="newDevice.status"
               style="width: 100%"
@@ -191,7 +191,7 @@ onUnmounted(() => {
       </ARow>
       <ARow :gutter="16">
         <ACol :xs="24" :sm="12">
-          <AFormItem label="价格">
+          <AFormItem label="购入价">
             <AInputNumber
               v-model:value="newDevice.purchasePrice"
               style="width: 100%"
@@ -225,7 +225,7 @@ onUnmounted(() => {
           </AFormItem>
         </ACol>
       </ARow>
-      <AFormItem label="设备图片">
+      <AFormItem label="图片">
         <ImageUpload
           v-model:file-id="newDevice.fileId"
           :upload-fn="uploadImage"
@@ -235,7 +235,6 @@ onUnmounted(() => {
         <ATextarea
           v-model:value="newDevice.remark"
           :rows="3"
-          placeholder="其他备注信息"
         />
       </AFormItem>
     </AForm>
