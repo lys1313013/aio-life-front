@@ -113,9 +113,10 @@ const existing: MembershipVO = {
   billingCycle: 'year',
   monthlyAmount: 8,
   autoRenew: 1,
+  isPinned: 1,
   remark: '自定义月均金额需要保留',
   status: 'active',
-  remainingDays: 89,
+  remainingDays: '89',
 };
 function render(values?: MembershipVO) {
   return mount(MembershipFormModal, { props: { open: true, values } });
@@ -156,13 +157,11 @@ describe('会员共享编辑器', () => {
     categorySelector.vm.$emit('change', 'study');
     submit(wrapper);
     await flushPromises();
-    expect(api.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        providerId: null,
-        category: 'study',
-        provider: undefined,
-      }),
-    );
+    expect(api.update).toHaveBeenCalledWith({
+      id: existing.id,
+      category: 'study',
+      provider: null,
+    });
   });
 
   it('选择平台补充名称，切换跟随自动名称且保留手动名称', async () => {
@@ -266,23 +265,22 @@ describe('会员共享编辑器', () => {
       .findAllComponents({ name: 'EditorOption' })
       .find((item) => item.props('value') === record.providerId)!;
     expect(option.attributes('disabled')).toBeDefined();
+    wrapper.findComponent({ name: 'EditorForm' }).props('model').remark = '修改';
     submit(wrapper);
     await flushPromises();
-    expect(api.update).toHaveBeenLastCalledWith(
-      expect.objectContaining({ providerId: record.providerId }),
-    );
-    const selector = wrapper.findAllComponents({ name: 'EditorSelect' })[1]!;
+    expect(api.update).toHaveBeenLastCalledWith({ id: record.id, remark: '修改' });
+    const reopened = render(record);
+    await flushPromises();
+    const selector = reopened.findAllComponents({ name: 'EditorSelect' })[1]!;
     selector.vm.$emit('update:value', undefined);
     selector.vm.$emit('change', undefined);
     await flushPromises();
-    submit(wrapper);
+    submit(reopened);
     await flushPromises();
-    expect(api.update).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        providerId: null,
-        provider: existing.provider,
-      }),
-    );
+    expect(api.update).toHaveBeenLastCalledWith({
+      id: record.id,
+      providerId: null,
+    });
   });
 
   it('平台加载失败显示重试，重试成功恢复选项', async () => {
@@ -298,8 +296,69 @@ describe('会员共享编辑器', () => {
     expect(wrapper.find('[role="alert"]').exists()).toBe(false);
   });
 
-  it('已有记录完整回填并原样提交所有编辑字段，发出服务端保存结果', async () => {
-    const saved = { ...existing, remainingDays: 88 };
+  it('从首页新增默认固定，编辑时可单独取消固定并保留续费设置', async () => {
+    const wrapper = mount(MembershipFormModal, {
+      props: { open: true, defaultPinned: true },
+    });
+    await flushPromises();
+    const pin = () =>
+      wrapper
+        .findAllComponents({ name: 'EditorField' })
+        .find((item) => item.props('name') === 'isPinned')!
+        .getComponent({ name: 'EditorSwitch' });
+    expect(pin().props('checked')).toBe(true);
+    await wrapper.setProps({ open: false });
+    await wrapper.setProps({ open: true, values: existing });
+    await flushPromises();
+    api.update.mockResolvedValue({ ...existing, isPinned: 0 });
+    pin().vm.$emit('update:checked', false);
+    submit(wrapper);
+    await flushPromises();
+    expect(api.update).toHaveBeenCalledWith({ id: existing.id, isPinned: 0 });
+  });
+
+  it('编辑时清除日期和金额等可选字段，零值仍按数字提交', async () => {
+    const wrapper = render(existing);
+    await flushPromises();
+    const model = wrapper.findComponent({ name: 'EditorForm' }).props('model');
+    Object.assign(model, {
+      startDate: undefined,
+      price: undefined,
+      monthlyAmount: 0,
+      provider: '',
+      remark: '',
+    });
+    submit(wrapper);
+    await flushPromises();
+    expect(api.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        startDate: null,
+        price: null,
+        monthlyAmount: 0,
+        provider: null,
+        remark: null,
+      }),
+    );
+  });
+
+  it('未修改时直接关闭，不提交旧数据', async () => {
+    const wrapper = render(existing);
+    await flushPromises();
+    submit(wrapper);
+    await flushPromises();
+    expect(api.update).not.toHaveBeenCalled();
+    expect(wrapper.emitted('saved')).toBeUndefined();
+    expect(wrapper.emitted('update:open')).toEqual([[false]]);
+  });
+
+  it('完整回填后仅提交改动的备注，保留其他端更新并发出服务端结果', async () => {
+    const latest = {
+      ...existing,
+      price: 200,
+      providerId: '900719925474099401',
+      expiryDate: '2027-02-01',
+    };
+    const saved = { ...latest, remark: '修改备注', remainingDays: '88' };
     api.update.mockResolvedValue(saved);
     const wrapper = render(existing);
     await flushPromises();
@@ -314,6 +373,7 @@ describe('会员共享编辑器', () => {
       billingCycle: 'year',
       monthlyAmount: 8,
       autoRenew: true,
+      isPinned: true,
       remark: existing.remark,
     });
     expect(model.startDate.format('YYYY-MM-DD')).toBe(existing.startDate);
@@ -334,14 +394,16 @@ describe('会员共享编辑器', () => {
       'monthlyAmount',
       'color',
       'autoRenew',
+      'isPinned',
       'remark',
     ]);
+    await wrapper.setProps({ values: latest });
+    model.remark = saved.remark;
     submit(wrapper);
     await flushPromises();
-    const { remainingDays: _days, status: _status, ...expected } = existing;
     expect(api.update).toHaveBeenCalledExactlyOnceWith({
-      ...expected,
-      providerId: null,
+      id: existing.id,
+      remark: saved.remark,
     });
     expect(api.create).not.toHaveBeenCalled();
     expect(wrapper.emitted('saved')).toEqual([[saved]]);
@@ -370,9 +432,11 @@ describe('会员共享编辑器', () => {
       selector.vm.$emit('change', billingCycle);
       submit(wrapper);
       await flushPromises();
-      expect(api.update).toHaveBeenCalledWith(
-        expect.objectContaining({ billingCycle, monthlyAmount, price }),
-      );
+      expect(api.update).toHaveBeenCalledWith({
+        id: existing.id,
+        billingCycle,
+        monthlyAmount,
+      });
     },
   );
 
@@ -383,7 +447,12 @@ describe('会员共享编辑器', () => {
     await flushPromises();
     expect(
       wrapper.findComponent({ name: 'EditorForm' }).props('model'),
-    ).toMatchObject({ name: '', billingCycle: 'month', autoRenew: false });
+    ).toMatchObject({
+      name: '',
+      billingCycle: 'month',
+      autoRenew: false,
+      isPinned: false,
+    });
     expect(wrapper.findComponent({ name: 'EditorDelete' }).exists()).toBe(
       false,
     );
@@ -418,6 +487,7 @@ describe('会员共享编辑器', () => {
         billingCycle: 'year',
         monthlyAmount: 10,
         autoRenew: 0,
+        isPinned: 0,
       }),
     );
     expect(api.update).not.toHaveBeenCalled();
@@ -434,6 +504,7 @@ describe('会员共享编辑器', () => {
     );
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     const wrapper = render(existing);
+    wrapper.findComponent({ name: 'EditorForm' }).props('model').remark = '修改';
     submit(wrapper);
     submit(wrapper);
     await flushPromises();

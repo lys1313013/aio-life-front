@@ -65,7 +65,8 @@ const record = {
   billingCycle: 'year',
   monthlyAmount: 16.5,
   status: 'active',
-  remainingDays: 365,
+  remainingDays: '365',
+  isPinned: 0,
   autoRenew: 0,
 };
 const fixtures = {
@@ -336,10 +337,13 @@ try {
     .first()
     .innerText();
   assert.ok(selectedCategory.includes('音乐'));
+  await modal.getByRole('switch', { name: '固定到首页' }).click();
   await modal.locator('[data-modal-confirm]').click();
   await page.waitForTimeout(300);
   assert.equal(writes.at(-1).data.providerId, providers[1].id);
   assert.equal(writes.at(-1).data.category, 'music');
+  assert.equal(writes.at(-1).data.isPinned, 1);
+  await page.getByLabel('已固定到首页').waitFor();
   for (const width of [390, 820, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
     for (const dark of [false, true]) {

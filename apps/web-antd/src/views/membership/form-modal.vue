@@ -31,6 +31,7 @@ import {
   updateMembership,
 } from '#/api/membership';
 import { queryMembershipProviders } from '#/api/membership/providers';
+import { changedFields } from '#/api/payload';
 import { AppModal as AModal, AppModalDelete } from '#/components/app-modal';
 
 import {
@@ -41,7 +42,10 @@ import {
 } from './constants';
 import MembershipLogo from './MembershipLogo.vue';
 
-const props = defineProps<{ values?: MembershipVO }>();
+const props = defineProps<{
+  defaultPinned?: boolean;
+  values?: MembershipVO;
+}>();
 const emit = defineEmits<{
   deleted: [id: string];
   saved: [record: MembershipVO];
@@ -144,6 +148,7 @@ interface FormState {
   billingCycle: string;
   monthlyAmount?: number;
   autoRenew: boolean;
+  isPinned: boolean;
   remark?: string;
 }
 
@@ -159,10 +164,31 @@ const emptyForm = (): FormState => ({
   billingCycle: 'month',
   monthlyAmount: undefined,
   autoRenew: false,
+  isPinned: props.defaultPinned === true,
   remark: '',
 });
 
 const formState = ref<FormState>(emptyForm());
+let initialPayload: MembershipReq | undefined;
+
+function membershipPayload(state: FormState): MembershipReq {
+  return {
+    id: state.id,
+    name: state.name,
+    category: state.category || 'other',
+    provider: state.provider || null,
+    providerId: state.providerId || null,
+    color: state.color,
+    startDate: state.startDate?.format('YYYY-MM-DD') ?? null,
+    expiryDate: state.expiryDate?.format('YYYY-MM-DD') ?? '',
+    price: state.price ?? null,
+    billingCycle: state.billingCycle,
+    monthlyAmount: state.monthlyAmount ?? undefined,
+    autoRenew: state.autoRenew ? 1 : 0,
+    isPinned: state.isPinned ? 1 : 0,
+    remark: state.remark || null,
+  };
+}
 
 const rules: Record<string, Rule[]> = {
   name: [{ required: true, message: '请输入会员名称', trigger: 'blur' }],
@@ -197,11 +223,13 @@ watch(
         billingCycle: item.billingCycle || 'month',
         monthlyAmount: item.monthlyAmount ?? item.price,
         autoRenew: item.autoRenew === 1,
+        isPinned: item.isPinned === 1,
         remark: item.remark || '',
       };
     } else {
       formState.value = emptyForm();
     }
+    initialPayload = item ? membershipPayload(formState.value) : undefined;
     await nextTick();
     formRef.value?.clearValidate();
   },
@@ -221,25 +249,18 @@ const handleSave = async () => {
   try {
     await formRef.value.validate();
 
-    const payload: MembershipReq = {
-      id: formState.value.id,
-      name: formState.value.name,
-      category: formState.value.category || 'other',
-      provider: formState.value.provider || undefined,
-      providerId: formState.value.providerId || null,
-      color: formState.value.color,
-      startDate: formState.value.startDate?.format('YYYY-MM-DD'),
-      expiryDate: formState.value.expiryDate!.format('YYYY-MM-DD'),
-      price: formState.value.price,
-      billingCycle: formState.value.billingCycle,
-      monthlyAmount: formState.value.monthlyAmount,
-      autoRenew: formState.value.autoRenew ? 1 : 0,
-      remark: formState.value.remark || undefined,
-    };
-
-    const saved = formState.value.id
-      ? await updateMembership({ ...payload, id: formState.value.id })
-      : await createMembership(payload);
+    const payload = membershipPayload(formState.value);
+    let saved: MembershipVO;
+    if (initialPayload?.id) {
+      const changes = changedFields(initialPayload, payload);
+      if (!Object.keys(changes).length) {
+        modalVisible.value = false;
+        return;
+      }
+      saved = await updateMembership({ ...changes, id: initialPayload.id });
+    } else {
+      saved = await createMembership(payload);
+    }
 
     modalVisible.value = false;
     emit('saved', saved);
@@ -467,16 +488,28 @@ const recalculateMonthlyAmount = () => {
         </div>
       </AFormItem>
 
-      <AFormItem label="自动续费" name="autoRenew">
-        <div class="flex items-center gap-2">
-          <ASwitch v-model:checked="formState.autoRenew" />
-          <span class="text-sm text-muted-foreground">
-            {{
-              formState.autoRenew ? '到期后自动扣费续期' : '到期后需要手动续费'
-            }}
-          </span>
-        </div>
-      </AFormItem>
+      <div class="flex flex-wrap gap-x-6">
+        <AFormItem label="自动续费" name="autoRenew" class="flex-auto">
+          <div class="flex items-center gap-2">
+            <ASwitch
+              v-model:checked="formState.autoRenew"
+              aria-label="自动续费"
+            />
+            <span class="text-sm text-muted-foreground">
+              {{
+                formState.autoRenew ? '到期后自动扣费续期' : '到期后需要手动续费'
+              }}
+            </span>
+          </div>
+        </AFormItem>
+        <AFormItem label="固定到首页" name="isPinned" class="flex-auto">
+          <ASwitch
+            v-model:checked="formState.isPinned"
+            aria-label="固定到首页"
+            :disabled="submitLoading"
+          />
+        </AFormItem>
+      </div>
 
       <AFormItem label="备注" name="remark">
         <ATextarea

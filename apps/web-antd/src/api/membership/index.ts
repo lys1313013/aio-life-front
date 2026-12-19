@@ -10,17 +10,18 @@ export interface MembershipReq {
   id?: string;
   name: string;
   category?: string;
-  provider?: string;
+  provider?: null | string;
   providerId?: null | string;
   icon?: string;
   color?: string;
-  startDate?: string;
+  startDate?: null | string;
   expiryDate: string;
-  price?: number;
+  price?: null | number;
   billingCycle?: string;
   monthlyAmount?: number;
   autoRenew?: number;
-  remark?: string;
+  isPinned?: number;
+  remark?: null | string;
 }
 
 /**
@@ -40,13 +41,14 @@ export interface MembershipVO {
   billingCycle?: string;
   monthlyAmount?: number;
   autoRenew?: number;
+  isPinned: number;
   remark?: string;
   providerName?: string;
   providerIconKey?: null | string;
   /** active-生效中 expiring-即将到期 expired-已过期 */
   status: 'active' | 'expired' | 'expiring';
   /** 剩余天数，已过期为负数 */
-  remainingDays: number;
+  remainingDays: string;
 }
 
 /**

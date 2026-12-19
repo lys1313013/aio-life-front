@@ -5,7 +5,8 @@ import { computed, onMounted, ref, watch } from 'vue';
 
 import { IconifyIcon } from '@vben/icons';
 
-import { CalendarOutlined } from '@ant-design/icons-vue';
+import { CalendarOutlined, PushpinFilled } from '@ant-design/icons-vue';
+import { useEventBus } from '@vueuse/core';
 import {
   Empty as AEmpty,
   Switch as ASwitch,
@@ -27,6 +28,7 @@ const STATUS_META: Record<string, { color: string; label: string }> = {
 };
 
 // Data
+const membershipChanges = useEventBus('membership-list-changed');
 const members = ref<MembershipVO[]>([]);
 const stats = ref<MembershipStatsVO>({
   activeCount: 0,
@@ -94,7 +96,7 @@ const filteredMembers = computed(() => {
       const rankA = a.status === 'expired' ? 1 : 0;
       const rankB = b.status === 'expired' ? 1 : 0;
       if (rankA !== rankB) return rankA - rankB;
-      return a.remainingDays - b.remainingDays;
+      return Number(a.remainingDays) - Number(b.remainingDays);
     });
 });
 
@@ -142,13 +144,17 @@ const handleEdit = (item: MembershipVO) => {
 
 const handleSaved = (item: MembershipVO) => {
   const index = members.value.findIndex((member) => member.id === item.id);
+  const wasPinned = members.value[index]?.isPinned === 1;
   if (index === -1) members.value.unshift(item);
   else members.value.splice(index, 1, item);
+  if (wasPinned || item.isPinned === 1) membershipChanges.emit();
   loadStats();
 };
 
 const handleDeleted = (id: string) => {
+  const deleted = members.value.find((member) => member.id === id);
   members.value = members.value.filter((member) => member.id !== id);
+  if (deleted?.isPinned === 1) membershipChanges.emit();
   loadStats();
 };
 
@@ -300,6 +306,11 @@ const formatAmount = (value?: number) => Number(value ?? 0).toFixed(2);
           </div>
 
           <div class="mb-3 flex flex-wrap items-center gap-1.5">
+            <PushpinFilled
+              v-if="item.isPinned === 1"
+              aria-label="已固定到首页"
+              class="text-primary"
+            />
             <ATag
               :color="getStatusMeta(item.status).color"
               class="m-0 border-0 font-medium"
@@ -331,7 +342,7 @@ const formatAmount = (value?: number) => Number(value ?? 0).toFixed(2);
               :class="
                 item.status === 'expired'
                   ? 'bg-gray-500/10 text-gray-400'
-                  : item.remainingDays <= 7
+                  : Number(item.remainingDays) <= 7
                     ? 'bg-orange-500/10 text-orange-500'
                     : 'bg-green-500/10 text-green-500'
               "
