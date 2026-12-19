@@ -46,6 +46,7 @@ import { query as queryDictData } from '#/api/core/userDictData';
 import { fetchAllPages, MAX_PAGE_SIZE } from '#/api/pagination';
 import { AppModal as Modal } from '#/components/app-modal';
 import GlobalFloatBtn from '#/components/global-float-btn/index.vue';
+import { getCategoryIcon } from '#/utils/dict-icon';
 
 import FormDrawerDemo from './form-drawer.vue';
 
@@ -75,12 +76,24 @@ const globalDateRange = ref<[Dayjs, Dayjs] | undefined>(undefined);
 interface ExerciseType {
   id: string;
   dictLabel: string;
+  icon?: null | string;
+  color?: null | string;
   isEnabled?: number;
 }
 
 const exerciseTypes = ref<ExerciseType[]>([]);
-const typeLabels = computed(
-  () => new Map(exerciseTypes.value.map((item) => [item.id, item.dictLabel])),
+const typesById = computed(
+  () =>
+    new Map(
+      exerciseTypes.value.map((item) => [
+        item.id,
+        {
+          label: item.dictLabel,
+          icon: getCategoryIcon(item.icon || undefined),
+          color: item.color || undefined,
+        },
+      ]),
+    ),
 );
 const dictOptions = computed(() =>
   exerciseTypes.value
@@ -112,9 +125,9 @@ const loadExerciseTypes = () => {
 };
 
 const getExerciseTypeLabel = (id: string) =>
-  typeLabels.value.get(id) || '未知类型';
+  typesById.value.get(id)?.label || '未知类型';
 
-// 根据运动类型 value 派生稳定的 tag 颜色
+// 手机卡片沿用按运动类型 ID 派生的标签颜色
 const typeColorMap = [
   'blue',
   'green',
@@ -1102,10 +1115,18 @@ const tableReload = () => {
         </template>
         <template #exerciseType="{ row }">
           <Tag
-            :color="getExerciseTypeColor(row.exerciseTypeId)"
-            class="type-tag"
+            class="type-tag category-tag"
+            :style="{ color: typesById.get(row.exerciseTypeId)?.color }"
           >
-            {{ getExerciseTypeLabel(row.exerciseTypeId) }}
+            <component
+              :is="typesById.get(row.exerciseTypeId)?.icon"
+              v-if="typesById.get(row.exerciseTypeId)?.icon"
+              class="size-4 shrink-0"
+              aria-hidden="true"
+            />
+            <span class="truncate">
+              {{ getExerciseTypeLabel(row.exerciseTypeId) }}
+            </span>
           </Tag>
         </template>
         <template #exerciseCount="{ row }">
@@ -1340,6 +1361,14 @@ const tableReload = () => {
   text-overflow: ellipsis;
   vertical-align: middle;
   border-radius: 10px;
+}
+
+.category-tag {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  background-color: color-mix(in srgb, currentcolor 6%, transparent);
+  border-color: color-mix(in srgb, currentcolor 20%, transparent);
 }
 
 :deep(.mobile-card-col) {

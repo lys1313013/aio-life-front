@@ -29,8 +29,21 @@ vi.mock('@vben/plugins/echarts', () => ({
 vi.mock('#/adapter/vxe-table', () => ({
   useVbenVxeGrid: (options: any) => {
     mocks.gridOptions = options.gridOptions;
-    return [{ template: '<div />' }, { reload: vi.fn() }];
+    return [
+      {
+        template: `<div>
+          <slot name="exerciseType" :row="{ exerciseTypeId: '9223372036854775000' }" />
+          <slot name="exerciseType" :row="{ exerciseTypeId: '9223372036854775001' }" />
+          <slot name="exerciseType" :row="{ exerciseTypeId: '9223372036854775002' }" />
+        </div>`,
+      },
+      { reload: vi.fn() },
+    ];
   },
+}));
+vi.mock('#/utils/dict-icon', () => ({
+  getCategoryIcon: (icon?: string) =>
+    icon ? { template: `<i data-icon="${icon}" />` } : null,
 }));
 vi.mock('#/adapter/modal-dialog', () => ({ appDialog: { confirm: vi.fn() } }));
 vi.mock('#/components/app-modal', () => ({
@@ -98,6 +111,38 @@ beforeEach(() => {
 afterEach(() => {
   wrapper.unmount();
   vi.useRealTimers();
+});
+
+it('桌面表格按分类 ID 显示图标和颜色，保留停用分类并兼容缺失配置', async () => {
+  mocks.dictionary.mockResolvedValueOnce({
+    items: [
+      {
+        id: typeId,
+        dictLabel: '俯卧撑',
+        icon: 'svg:push-up',
+        color: '#123456',
+        isEnabled: 0,
+      },
+      {
+        id: '9223372036854775001',
+        dictLabel: '跑步',
+        icon: null,
+        color: null,
+        isEnabled: 1,
+      },
+    ],
+    total: 2,
+  });
+  await queryPage();
+  await flushPromises();
+  const tags = wrapper.findAll('.category-tag');
+  expect(tags.map((tag) => tag.text())).toEqual(['俯卧撑', '跑步', '未知类型']);
+  expect(tags[0]!.get('i').attributes('data-icon')).toBe('svg:push-up');
+  expect(tags[0]!.attributes('style')).toContain('color: #123456');
+  for (const tag of tags.slice(1)) {
+    expect(tag.find('i').exists()).toBe(false);
+    expect(tag.attributes('style') || '').not.toContain('color:');
+  }
 });
 
 it('统计独立于明细分页，跨年数据完整且大整数类型ID不失真', async () => {
