@@ -82,6 +82,7 @@ export default {
       visible: false,
       isParsing: false,
       saving: false,
+      originalVideo: null,
       newVideo: {
         title: '',
         url: '',
@@ -286,6 +287,7 @@ export default {
           video.watchedDurationSeconds,
         ),
       };
+      this.originalVideo = { ...this.newVideo };
       this.visible = true;
     },
 
@@ -297,9 +299,18 @@ export default {
       }
       this.saving = true;
       try {
-        await (this.newVideo.id
-          ? updateBiVideo(this.newVideo.id, this.newVideo)
-          : insertBVideo(this.newVideo));
+        if (this.newVideo.id) {
+          const changes = {};
+          for (const key of ['title', 'url', 'durationSeconds', 'watchedDurationSeconds', 'status',
+            'episodes', 'currentEpisode', 'bvid', 'aid', 'notes', 'cover', 'description', 'ownerName', 'pagesInfo']) {
+            const value = this.newVideo[key];
+            if (value === this.originalVideo[key]) continue;
+            changes[key] = value === '' ? null : value;
+          }
+          await updateBiVideo(this.newVideo.id, changes);
+        } else {
+          await insertBVideo(this.newVideo);
+        }
         message.success('保存成功');
         this.query();
         this.visible = false;
@@ -315,6 +326,7 @@ export default {
     },
 
     resetForm() {
+      this.originalVideo = null;
       this.newVideo = {
         title: '',
         url: '',

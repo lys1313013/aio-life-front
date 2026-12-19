@@ -9,10 +9,11 @@ import { Button, Input, message, Tooltip, Upload } from 'ant-design-vue';
 
 import { useAppForm } from '#/adapter/form';
 import { PROGRESS_STATUS } from '#/api/core/progress-status';
-import { retryWorkCover } from '#/api/rankings';
 import { ReadRecordApi } from '#/api/readRecord';
 import { AppModalDelete, AppModalFooter } from '#/components/app-modal';
-import { fetchAuthImageUrl } from '#/utils/file';
+
+import { mediaUpdate } from '../media-update';
+import { useMediaCover } from '../use-media-cover';
 
 const props = defineProps<{
   values?: any;
@@ -107,24 +108,6 @@ const [Form, formApi] = useAppForm({
       defaultValue: 0,
     },
     {
-      component: 'Input',
-      fieldName: 'coverImgUrl',
-      label: '封面图片链接',
-      dependencies: {
-        show: () => false,
-        triggerFields: ['coverImgUrl'],
-      },
-    },
-    {
-      component: 'Input',
-      fieldName: 'fileId',
-      label: '封面图片文件ID',
-      dependencies: {
-        show: () => false,
-        triggerFields: ['fileId'],
-      },
-    },
-    {
       fieldName: 'finishDate',
       label: '读完日期',
       component: 'DatePicker',
@@ -152,44 +135,27 @@ const [Form, formApi] = useAppForm({
   showDefaultActions: false,
 });
 
-const previewImg = ref<string>('');
-const retryCoverWorkId = ref<null | string>(null);
-const retrying = ref(false);
-async function retryCover() {
-  const id = retryCoverWorkId.value;
-  if (!id || retrying.value) return;
-  retrying.value = true;
-  try {
-    const path = await retryWorkCover(id);
-    const preview = await fetchAuthImageUrl(path);
-    if (retryCoverWorkId.value === id) {
-      previewImg.value = preview;
-      retryCoverWorkId.value = null;
-    }
-  } finally {
-    retrying.value = false;
-  }
-}
+const {
+  applyParsedCover,
+  fileId,
+  previewImg,
+  removeCover,
+  resetCover,
+  retryCover,
+  retryCoverWorkId,
+  retrying,
+} = useMediaCover();
 const doubanUrl = ref<string>('');
 
 watch(
   () => props.values,
   (newVal) => {
-    retryCoverWorkId.value = newVal?.retryCoverWorkId || null;
+    resetCover(newVal);
     if (newVal) {
       formApi.setValues(newVal);
-      previewImg.value = '';
-      if (newVal.fileId || newVal.coverImgUrl) {
-        fetchAuthImageUrl(newVal.fileId, newVal.coverImgUrl)
-          .then((url) => {
-            if (props.values === newVal) previewImg.value = url;
-          })
-          .catch(() => {});
-      }
       doubanUrl.value = newVal.url || '';
     } else {
       formApi.resetForm();
-      previewImg.value = '';
       doubanUrl.value = '';
     }
   },
@@ -213,15 +179,7 @@ const handleParseDouban = async () => {
       const parsedValues: Record<string, any> = {};
       if (res.title) parsedValues.title = res.title;
       if (res.author) parsedValues.author = res.author;
-      parsedValues.coverImgUrl = res.coverImgUrl || null;
-      const { fileId } = await formApi.getValues();
-      const selectedFile = fileId || res.fileId || null;
-      parsedValues.fileId = selectedFile;
-      retryCoverWorkId.value = res.retryCoverWorkId;
-      previewImg.value = await fetchAuthImageUrl(
-        selectedFile,
-        res.coverImgUrl,
-      ).catch(() => '');
+      applyParsedCover(res);
       if (res.totalProgress) parsedValues.totalProgress = res.totalProgress;
 
       // 自动将链接填入表单的 url 字段
@@ -245,8 +203,7 @@ const handleUploadCover = async ({ file, onSuccess, onError }: any) => {
     uploadLoading.value = true;
     const res = await ReadRecordApi.uploadCover(file as File);
     if (res) {
-      formApi.setValues({ coverImgUrl: '', fileId: res.id });
-      previewImg.value = await fetchAuthImageUrl(res.id).catch(() => '');
+      fileId.value = res.id;
       message.success('上传封面成功');
       onSuccess?.(res, file);
     }
@@ -280,14 +237,17 @@ const onSubmit = async () => {
     if (!valid) return;
 
     submitLoading.value = true;
-    const values = await formApi.getValues();
+    const values: Record<string, any> = {
+      ...(await formApi.getValues()),
+      fileId: fileId.value,
+    };
     delete values.coverImgUrl;
 
     // 兜底逻辑：不管用户是否点击了解析，都以 UI 上的豆瓣链接为准
     values.url = doubanUrl.value;
 
     if (props.values?.id) {
-      await ReadRecordApi.update({ ...values, id: props.values.id } as any);
+      await ReadRecordApi.update(mediaUpdate(props.values, values, false));
     } else {
       await ReadRecordApi.save(values as any);
       message.success('添加成功');
@@ -320,7 +280,7 @@ const handleDelete = async () => {
       class="mb-5 rounded-xl border border-gray-200/80 bg-gray-50/70 p-3.5 dark:border-gray-700 dark:bg-gray-800/40"
     >
       <div class="flex flex-col gap-4 sm:flex-row">
-        <div class="flex shrink-0 justify-center sm:block">
+        <div class="relative flex w-20 shrink-0 flex-col self-center sm:self-start">
           <Upload
             accept="image/*"
             :show-upload-list="false"
@@ -361,8 +321,19 @@ const handleDelete = async () => {
               </div>
             </div>
           </Upload>
+          <button
+            v-if="fileId"
+            type="button"
+            aria-label="移除自定义封面"
+            title="移除自定义封面"
+            class="absolute right-1 top-1 flex size-7 items-center justify-center rounded-full bg-black/65 text-white hover:bg-red-600"
+            :disabled="uploadLoading || parseLoading || submitLoading"
+            @click="removeCover"
+          >
+            <IconifyIcon icon="lucide:trash-2" aria-hidden="true" />
+          </button>
           <Button
-            v-if="retryCoverWorkId && !previewImg"
+            v-if="retryCoverWorkId && !previewImg && !fileId"
             type="link"
             size="small"
             :loading="retrying"
