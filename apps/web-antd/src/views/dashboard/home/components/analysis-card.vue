@@ -11,6 +11,7 @@ import { Card } from 'ant-design-vue';
 import RefreshableCardHeader from '#/components/RefreshableCardHeader.vue';
 
 interface Props {
+  compactIcon?: boolean;
   error?: boolean;
   icon?: Component | string;
   iconColor?: string;
@@ -94,7 +95,10 @@ function handleNavigation(event: MouseEvent, url: string) {
         :loading="isUpdating"
         :refresh="() => emit('retry')"
       >
-        <div class="flex min-w-0 items-center gap-1.5 sm:gap-2">
+        <div
+          class="flex min-w-0 items-center"
+          :class="compactIcon ? 'gap-[8px]' : 'gap-1.5 sm:gap-2'"
+        >
           <component
             v-if="icon"
             :is="iconClickUrl ? 'button' : 'span'"
@@ -102,14 +106,16 @@ function handleNavigation(event: MouseEvent, url: string) {
             :aria-label="iconClickUrl ? `打开${title}图标入口` : undefined"
             :class="{
               'cursor-pointer hover:text-primary': !!iconClickUrl,
+              'w-[18px]': compactIcon,
+              'w-5 sm:w-6': !compactIcon,
             }"
-            class="analysis-card-icon inline-flex size-5 flex-shrink-0 items-center justify-center text-foreground transition-colors sm:size-6"
+            class="analysis-card-icon inline-flex h-5 flex-shrink-0 items-center justify-center text-foreground transition-colors sm:h-6"
             @click="handleNavigation($event, iconClickUrl)"
           >
             <VbenIcon
               :icon="icon"
               :style="{ color: iconColor || undefined }"
-              class="size-4 sm:size-5"
+              :class="compactIcon ? 'size-[18px]' : 'size-4 sm:size-5'"
             />
           </component>
           <component

@@ -31,7 +31,7 @@ const routes: RouteRecordRaw[] = [
       },
       {
         meta: {
-          icon: 'mdi:run-fast',
+          icon: 'tabler:run',
           title: '运动',
         },
         name: 'exercise',

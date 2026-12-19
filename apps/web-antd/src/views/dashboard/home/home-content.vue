@@ -753,15 +753,12 @@ watch(
     >
       <template #default="{ item }">
         <AnalysisCard
+          :compact-icon="item.cardKey === 'overview.exercise'"
           :loading="item.loading"
           :refreshing="item.refreshing"
           :error="item.error"
-          :icon="
-            menuVisuals.visual(`overview.${item.type?.toLowerCase()}`).icon
-          "
-          :icon-color="
-            menuVisuals.visual(`overview.${item.type?.toLowerCase()}`).iconColor
-          "
+          :icon="menuVisuals.visual(item.cardKey).icon"
+          :icon-color="menuVisuals.visual(item.cardKey).iconColor"
           :icon-click-url="item.iconClickUrl"
           :title="item.title"
           :title-click-url="item.titleClickUrl"
