@@ -6,6 +6,7 @@ import {
   VerticalAlignTopOutlined,
 } from '@ant-design/icons-vue';
 import { Button, Card, FloatButton, Popconfirm, Spin } from 'ant-design-vue';
+import dayjs from 'dayjs';
 
 import { getByDictType } from '#/api/core/common';
 import { deleteData, getDevice, query } from '#/api/core/device';
@@ -13,11 +14,18 @@ import { getByDictType as getUserDictType } from '#/api/core/userDictType';
 import { fetchAllPages } from '#/api/pagination';
 import { AppModal as Modal } from '#/components/app-modal';
 import GlobalFloatBtn from '#/components/global-float-btn/index.vue';
+import ItemPreferenceStatus from '#/components/ItemPreferenceStatus.vue';
 import { deviceTypeVisual } from '#/utils/device-type-visual';
 import { fetchAuthImageUrl } from '#/utils/file';
 
 import { useRecordDeepLink } from '../composables/useRecordDeepLink';
 import DeviceEditorModal from './DeviceEditorModal.vue';
+
+function sumKnownCosts(items, field) {
+  const known = items.filter((item) => item[field] != null);
+  if (items.length && !known.length) return '—';
+  return known.reduce((sum, item) => sum + Number(item[field]), 0).toFixed(2);
+}
 
 export default {
   components: {
@@ -30,6 +38,7 @@ export default {
     DeleteOutlined,
     VerticalAlignTopOutlined,
     GlobalFloatBtn,
+    ItemPreferenceStatus,
     DeviceEditorModal,
     VbenIcon,
   },
@@ -70,17 +79,13 @@ export default {
       );
     },
     totalAmt() {
-      return this.electronics
-        .reduce((sum, item) => sum + item.purchasePrice, 0)
-        .toFixed(2);
+      return sumKnownCosts(this.electronics, 'purchasePrice');
     },
     totalCount() {
       return this.electronics.length;
     },
     totalDailyCost() {
-      return this.electronics
-        .reduce((sum, item) => sum + Number.parseFloat(item.dailyCost), 0)
-        .toFixed(2);
+      return sumKnownCosts(this.electronics, 'dailyCost');
     },
     statusCount() {
       const counts = { using: 0, damaged: 0, given: 0, idle: 0 };
@@ -142,15 +147,16 @@ export default {
         const items = result.filter(
           (item) => !this.deletedDeviceIds.has(item.id),
         );
-        this.allDevices = items.map((item) => ({
-          ...item,
-          usaDay: this.getUsageDays(item.purchaseDate, item.endDate),
-          dailyCost: this.calculateAvgCost(
-            item.purchasePrice,
-            item.purchaseDate,
-            item.endDate,
-          ),
-        }));
+        this.allDevices = items.map((item) => {
+          const days = this.getUsageDays(item.purchaseDate, item.endDate);
+          return {
+            ...item,
+            usaDay: days,
+            dailyCost: item.purchasePrice == null || days == null
+              ? null
+              : Number(item.purchasePrice) / days,
+          };
+        });
         if (!this.tabList.some((tab) => tab.key === this.tabKey))
           this.tabKey = '';
         // 主动触发认证图片 URL 的加载
@@ -184,18 +190,10 @@ export default {
       this.visible = false;
       this.selectedDevice = null;
     },
-    calculateAvgCost(price, purchaseDate, endDate) {
-      const usageDays = this.getUsageDays(purchaseDate, endDate);
-      if (usageDays <= 0) return price.toFixed(2);
-      return (price / usageDays).toFixed(2);
-    },
-
     getUsageDays(purchaseDate, endDate) {
-      const purchase = new Date(purchaseDate);
-      const end = endDate ? new Date(endDate) : new Date();
-      const diffTime = end - purchase;
-      const days = Math.floor(diffTime / (1000 * 60 * 60 * 24));
-      return days <= 0 ? 1 : days;
+      if (!purchaseDate) return null;
+      const end = endDate ? dayjs(endDate) : dayjs().startOf('day');
+      return Math.max(1, end.diff(dayjs(purchaseDate), 'day'));
     },
 
     getStatusClass(status) {
@@ -403,13 +401,19 @@ export default {
             </APopconfirm>
           </div>
           <div class="card-content">
-            <h3>{{ item.name }}</h3>
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="min-w-0">{{ item.name }}</h3>
+              <ItemPreferenceStatus
+                :is-pinned="item.isPinned"
+                :rating="item.rating"
+              />
+            </div>
             <p v-if="item.spec" class="spec">{{ item.spec }}</p>
-            <p class="price">价格: {{ item.purchasePrice }}</p>
-            <p class="purchase-date">购买时间: {{ item.purchaseDate }}</p>
-            <p class="usage-days">已使用: {{ item.usaDay }} 天</p>
+            <p class="price">价格: {{ item.purchasePrice ?? '—' }}</p>
+            <p class="purchase-date">购买时间: {{ item.purchaseDate ?? '—' }}</p>
+            <p class="usage-days">已使用: {{ item.usaDay ?? '—' }} 天</p>
             <div class="card-footer">
-              <p class="avg-cost">日均: {{ item.dailyCost }} 元/天</p>
+              <p class="avg-cost">日均: {{ item.dailyCost?.toFixed(2) ?? '—' }} 元/天</p>
               <span class="status-badge" :class="getStatusClass(item.status)">
                 {{ getStatusText(item.status) }}
               </span>

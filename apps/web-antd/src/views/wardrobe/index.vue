@@ -1,14 +1,15 @@
 <script setup lang="ts">
+import type { WardrobeItemSaveReq } from '#/api/payload';
 import type {
   CategoryVO,
-  WardrobeItemReq,
   WardrobeItemVO,
   WardrobeStatsVO,
 } from '#/api/wardrobe';
 
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 
 import {
+  Button,
   Card,
   Col,
   Empty,
@@ -29,6 +30,7 @@ import {
 } from '#/api/wardrobe';
 import GlobalFloatBtn from '#/components/global-float-btn/index.vue';
 
+import { useRecordDeepLink } from '../my-hub/composables/useRecordDeepLink';
 import FilterBar from './components/FilterBar.vue';
 import ItemCard from './components/ItemCard.vue';
 import ItemForm from './components/ItemForm.vue';
@@ -126,6 +128,16 @@ const handleEdit = (item: WardrobeItemVO) => {
   formVisible.value = true;
 };
 
+const { deepLinkRecord, deepLinkError, retryDeepLink, deepLinkResetVersion } =
+  useRecordDeepLink('/wardrobe', getWardrobeItem);
+watch(deepLinkRecord, (item) => {
+  if (item) handleEdit(item);
+});
+watch(deepLinkResetVersion, () => {
+  formVisible.value = false;
+  editingItem.value = null;
+});
+
 async function refreshStats() {
   const revision = ++statsRevision;
   try {
@@ -157,24 +169,23 @@ const handleDelete = async (id: string) => {
   }
 };
 
-const handleSave = async (data: WardrobeItemReq) => {
+const handleSave = async (data: WardrobeItemSaveReq, id?: string) => {
   if (
     saving.value ||
-    (data.id &&
-      (deletingIds.value.has(data.id) || syncingIds.value.has(data.id)))
+    (id && (deletingIds.value.has(id) || syncingIds.value.has(id)))
   )
     return;
   saving.value = true;
   try {
-    if (data.id) {
-      await updateWardrobeItem(data.id, data);
+    if (id) {
+      await updateWardrobeItem(id, data);
     } else {
       await saveWardrobeItem(data);
     }
     formVisible.value = false;
     void refreshStats();
     // 创建响应没有 ID，单独补读衣物列表；编辑只刷新对应记录。
-    if (data.id) void reloadItem(data.id);
+    if (id) void reloadItem(id);
     else void loadItems();
   } catch {
     // 请求客户端已提示。
@@ -198,6 +209,7 @@ onMounted(async () => {
 
 <template>
   <div class="wardrobe-page">
+    <Button v-if="deepLinkError" @click="retryDeepLink">重新加载详情</Button>
     <Spin :spinning="loading">
       <!-- 统计卡片 -->
       <Row :gutter="[16, 16]" class="stats-row">

@@ -2,6 +2,7 @@ import type { ApiRequests } from '#/api/payload';
 
 import { pickPayload } from '#/api/payload';
 import { requestClient } from '#/api/request';
+import { afterHomeSectionWrite } from '#/utils/home-section-change';
 
 import { ATTACHMENT_BIZ_TYPE, uploadFile } from '../core/common';
 
@@ -11,6 +12,9 @@ import { ATTACHMENT_BIZ_TYPE, uploadFile } from '../core/common';
 export interface WardrobeItemReq {
   id?: string;
   name: string;
+  rating: number;
+  isPinned: number;
+  status: string;
   categoryId?: string;
   color?: string;
   brand?: string;
@@ -28,6 +32,9 @@ export interface WardrobeItemReq {
 export interface WardrobeItemVO {
   id: string;
   name: string;
+  rating: number;
+  isPinned: number;
+  status: string;
   categoryId?: string;
   categoryName?: string;
   color?: string;
@@ -102,9 +109,12 @@ export async function getWardrobeItem(id: string) {
 export async function saveWardrobeItem(
   data: ApiRequests['WardrobeItemSaveReq'],
 ) {
-  return requestClient.post(
-    '/wardrobe/items',
-    pickPayload('WardrobeItemSaveReq', data),
+  return afterHomeSectionWrite(
+    'wardrobe',
+    requestClient.post(
+      '/wardrobe/items',
+      pickPayload('WardrobeItemSaveReq', data),
+    ),
   );
 }
 
@@ -115,9 +125,12 @@ export async function updateWardrobeItem(
   id: string,
   data: ApiRequests['WardrobeItemSaveReq'],
 ) {
-  return requestClient.put(
-    `/wardrobe/items/${id}`,
-    pickPayload('WardrobeItemSaveReq', data),
+  return afterHomeSectionWrite(
+    'wardrobe',
+    requestClient.put(
+      `/wardrobe/items/${id}`,
+      pickPayload('WardrobeItemSaveReq', data),
+    ),
   );
 }
 
@@ -125,7 +138,10 @@ export async function updateWardrobeItem(
  * 删除衣物
  */
 export async function deleteWardrobeItem(id: string) {
-  return requestClient.delete(`/wardrobe/items/${id}`);
+  return afterHomeSectionWrite(
+    'wardrobe',
+    requestClient.delete(`/wardrobe/items/${id}`),
+  );
 }
 
 /**

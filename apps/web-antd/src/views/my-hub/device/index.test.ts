@@ -49,6 +49,7 @@ interface DevicePageVm {
   tabList: { key: string; tab: string }[];
   totalAmt: string;
   totalCount: number;
+  totalDailyCost: string;
 }
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -68,6 +69,25 @@ beforeEach(() => vi.clearAllMocks());
 afterEach(() => wrappers.splice(0).forEach((wrapper) => wrapper.unmount()));
 
 describe('设备分类与完整列表', () => {
+  it('金额与日均仅汇总可计算的记录，区分未知与零', async () => {
+    const items = [
+      { ...device('1'), endDate: '2026-10-03' },
+      { ...device('2', '82'), purchasePrice: undefined },
+      { ...device('3'), purchaseDate: undefined },
+      { ...device('4', '83'), purchasePrice: 0 },
+    ];
+    api.query.mockResolvedValue({ items, total: items.length });
+    const vm = await render();
+    expect(vm.totalAmt).toBe('200.00');
+    expect(vm.totalDailyCost).toBe('50.00');
+    vm.onTabChange('82');
+    expect(vm.totalAmt).toBe('—');
+    expect(vm.totalDailyCost).toBe('—');
+    vm.onTabChange('83');
+    expect(vm.totalAmt).toBe('0.00');
+    expect(vm.totalDailyCost).toBe('0.00');
+  });
+
   it('保留后续页出现的分类，过滤空分类，切换时不丢失其他分类', async () => {
     const items = Array.from({ length: 201 }, (_, index) =>
       device(

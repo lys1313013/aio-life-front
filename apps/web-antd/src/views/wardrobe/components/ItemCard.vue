@@ -4,7 +4,10 @@ import type { WardrobeItemVO } from '#/api/wardrobe';
 import { DeleteOutlined, EditOutlined } from '@ant-design/icons-vue';
 import { Button, Card, CardMeta, Image, Popconfirm } from 'ant-design-vue';
 
+import ItemPreferenceStatus from '#/components/ItemPreferenceStatus.vue';
 import { useAuthImageUrl } from '#/composables/useAuthImageUrl';
+
+import { wardrobeStatusLabel } from './item-status';
 
 const props = defineProps<{
   deleting: boolean;
@@ -74,6 +77,11 @@ const { blobUrl: coverImage, loading: imageLoading } = useAuthImageUrl(
       </template>
       <template #description>
         <div class="card-desc">
+          <ItemPreferenceStatus
+            :is-pinned="item.isPinned"
+            :rating="item.rating"
+          />
+          <span>{{ wardrobeStatusLabel(item.status) }}</span>
           <span v-if="item.categoryName" class="tag">{{
             item.categoryName
           }}</span>
@@ -158,6 +166,7 @@ const { blobUrl: coverImage, loading: imageLoading } = useAuthImageUrl(
 
 .card-desc {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }

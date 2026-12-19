@@ -23,8 +23,10 @@ import {
   uploadImage,
 } from '#/api/core/device';
 import { getByDictType as getUserDictType } from '#/api/core/userDictType';
+import { changedFields } from '#/api/payload';
 import { AppModal, AppModalDelete } from '#/components/app-modal';
 import ImageUpload from '#/components/ImageUpload.vue';
+import ItemPreferences from '#/components/ItemPreferences.vue';
 
 const props = defineProps<{
   deviceId?: string;
@@ -43,8 +45,30 @@ const failed = ref(false);
 const saving = ref(false);
 const deleting = ref(false);
 let version = 0;
+let original: ReturnType<typeof deviceValues> | null = null;
+
+function deviceValues(form: typeof newDevice.value) {
+  return {
+    name: form.name,
+    rating: form.rating,
+    isPinned: form.isPinned,
+    spec: form.spec || null,
+    type: form.type || null,
+    status: form.status || null,
+    purchasePrice: form.purchasePrice == null || form.purchasePrice === ''
+      ? null
+      : Number(form.purchasePrice),
+    purchaseDate: form.purchaseDate?.format('YYYY-MM-DD') || null,
+    endDate: form.endDate?.format('YYYY-MM-DD') || null,
+    fileId: form.fileId || null,
+    purchasePlace: form.purchasePlace || null,
+    remark: form.remark || null,
+  };
+}
+
 async function load() {
   const current = ++version;
+  original = null;
   newDevice.value = {};
   failed.value = false;
   loading.value = false;
@@ -69,12 +93,24 @@ async function load() {
     statusOptions.value = statuses?.dictDetailList || [];
     newDevice.value = record
       ? {
-          ...record,
+          id: record.id,
+          name: record.name,
+          rating: record.rating,
+          isPinned: record.isPinned,
+          spec: record.spec,
+          type: record.type,
+          status: record.status,
+          purchasePrice: record.purchasePrice,
+          fileId: record.fileId,
+          purchasePlace: record.purchasePlace,
+          remark: record.remark,
           purchaseDate: record.purchaseDate ? dayjs(record.purchaseDate) : null,
           endDate: record.endDate ? dayjs(record.endDate) : null,
         }
       : {
           name: '',
+          rating: 0,
+          isPinned: 0,
           spec: '',
           purchasePrice: null,
           purchaseDate: dayjs(),
@@ -85,6 +121,7 @@ async function load() {
           remark: '',
           type: props.initialType || '',
         };
+    if (record?.id) original = deviceValues(newDevice.value);
   } catch {
     if (current === version) failed.value = true;
   } finally {
@@ -94,15 +131,19 @@ async function load() {
 async function save() {
   if (loading.value || failed.value || saving.value || deleting.value) return;
   const current = version;
-  const payload = {
-    ...newDevice.value,
-    purchaseDate: newDevice.value.purchaseDate?.format('YYYY-MM-DD') || null,
-    endDate: newDevice.value.endDate?.format('YYYY-MM-DD') || null,
-  };
+  const values = deviceValues(newDevice.value);
   saving.value = true;
   try {
-    if (payload.id) await update(payload.id, payload);
-    else await add(payload);
+    if (original) {
+      const changes = changedFields(original, values);
+      if (Object.keys(changes).length === 0) {
+        open.value = false;
+        return;
+      }
+      await update(newDevice.value.id, changes);
+    } else {
+      await add({ ...values, type: newDevice.value.type });
+    }
     if (current !== version) return;
     emit('saved');
     open.value = false;
@@ -163,14 +204,21 @@ onUnmounted(() => {
       <AButton v-else @click="load">重新加载详情</AButton>
     </div>
     <AForm v-else :model="newDevice" layout="vertical" class="device-form">
-      <AFormItem label="名称">
-        <AInput v-model:value="newDevice.name" />
-      </AFormItem>
-      <AFormItem label="配置">
-        <AInput v-model:value="newDevice.spec" placeholder="" />
-      </AFormItem>
+      <div class="grid grid-cols-2 gap-3">
+        <AFormItem label="名称">
+          <AInput v-model:value="newDevice.name" />
+        </AFormItem>
+        <AFormItem label="配置">
+          <AInput v-model:value="newDevice.spec" placeholder="" />
+        </AFormItem>
+      </div>
+      <ItemPreferences
+        v-model:is-pinned="newDevice.isPinned"
+        v-model:rating="newDevice.rating"
+      />
+
       <ARow :gutter="16">
-        <ACol :xs="24" :sm="12">
+        <ACol :span="12">
           <AFormItem label="类型">
             <ASelect
               v-model:value="newDevice.type"
@@ -179,7 +227,7 @@ onUnmounted(() => {
             />
           </AFormItem>
         </ACol>
-        <ACol :xs="24" :sm="12">
+        <ACol :span="12">
           <AFormItem label="状态">
             <ASelect
               v-model:value="newDevice.status"
@@ -190,7 +238,7 @@ onUnmounted(() => {
         </ACol>
       </ARow>
       <ARow :gutter="16">
-        <ACol :xs="24" :sm="12">
+        <ACol :span="12">
           <AFormItem label="购入价">
             <AInputNumber
               v-model:value="newDevice.purchasePrice"
@@ -198,14 +246,14 @@ onUnmounted(() => {
             />
           </AFormItem>
         </ACol>
-        <ACol :xs="24" :sm="12">
+        <ACol :span="12">
           <AFormItem label="购买平台">
             <AInput v-model:value="newDevice.purchasePlace" />
           </AFormItem>
         </ACol>
       </ARow>
       <ARow :gutter="16">
-        <ACol :xs="24" :sm="12">
+        <ACol :span="12">
           <AFormItem label="购买日期">
             <ADatePicker
               format="YYYY-MM-DD"
@@ -214,7 +262,7 @@ onUnmounted(() => {
             />
           </AFormItem>
         </ACol>
-        <ACol :xs="24" :sm="12">
+        <ACol :span="12">
           <AFormItem label="退役日期">
             <ADatePicker
               format="YYYY-MM-DD"
@@ -225,18 +273,17 @@ onUnmounted(() => {
           </AFormItem>
         </ACol>
       </ARow>
-      <AFormItem label="图片">
-        <ImageUpload
-          v-model:file-id="newDevice.fileId"
-          :upload-fn="uploadImage"
-        />
-      </AFormItem>
-      <AFormItem label="备注">
-        <ATextarea
-          v-model:value="newDevice.remark"
-          :rows="3"
-        />
-      </AFormItem>
+      <div class="grid grid-cols-2 gap-3">
+        <AFormItem label="图片">
+          <ImageUpload
+            v-model:file-id="newDevice.fileId"
+            :upload-fn="uploadImage"
+          />
+        </AFormItem>
+        <AFormItem label="备注">
+          <ATextarea v-model:value="newDevice.remark" :rows="3" />
+        </AFormItem>
+      </div>
     </AForm>
   </AppModal>
 </template>
