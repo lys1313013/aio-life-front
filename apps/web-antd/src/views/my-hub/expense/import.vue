@@ -4,8 +4,9 @@ import type { EchartsUIType } from '@vben/plugins/echarts';
 import type { ParseContext, Transaction } from './importParser';
 
 import type { VxeGridProps } from '#/adapter/vxe-table';
+import type { UserDictDataEntity } from '#/api/core/userDictType';
 
-import { computed, onMounted, ref } from 'vue';
+import { computed, ref } from 'vue';
 
 import { EchartsUI, useEcharts } from '@vben/plugins/echarts';
 
@@ -16,8 +17,14 @@ import JSZip from 'jszip';
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import { saveBatch } from '#/api/core/expense';
 import { getByDictType } from '#/api/core/userDictType';
+import { getImportRules } from '#/api/system/wechat-bill-rules';
 
-import { parseCSV, parseMobileCSV, parseWechatExcel } from './importParser';
+import {
+  matchExpTypeId,
+  parseCSV,
+  parseMobileCSV,
+  parseWechatExcel,
+} from './importParser';
 
 // 表格行类型
 type RowType = Transaction;
@@ -84,11 +91,13 @@ const handleFileChange = (e: Event) => {
   const target = e.target as HTMLInputElement;
   if (target.files?.length && target.files[0]) {
     handleFile(target.files[0]);
+    target.value = '';
   }
 };
 
 // 处理上传的文件
 const handleFile = async (file: File) => {
+  if (loading.value || submitLoading.value) return;
   // 检查文件类型
   if (
     !file.name.endsWith('.zip') &&
@@ -99,10 +108,21 @@ const handleFile = async (file: File) => {
     return;
   }
 
-  // 重置过滤状态，确保新导入的数据显示正常
-  selectedCategory.value = null;
-
   loading.value = true;
+  let wechatRules: ParseContext['wechatRules'];
+  try {
+    const [rules, expense, payment] = await Promise.all([
+      file.name.endsWith('.xlsx') ? getImportRules() : undefined,
+      getByDictType('exp_type'),
+      getByDictType('pay_type'),
+    ]);
+    wechatRules = rules;
+    setImportTypes(expense.dictDetailList, payment.dictDetailList);
+  } catch {
+    loading.value = false;
+    return;
+  }
+  selectedCategory.value = null;
   resultsVisible.value = false;
 
   try {
@@ -190,18 +210,24 @@ const handleFile = async (file: File) => {
     } else if (file.name.endsWith('.xlsx')) {
       // 处理Excel文件
       const arrayBuffer = await readFileAsArrayBuffer(file);
-      // 检测是否为微信账单
-      const isWechatBill = file.name.includes('微信支付账单');
-      if (isWechatBill) {
-        const result = parseWechatExcel(arrayBuffer, getParseContext());
-        parsedTransactions = result.transactions;
-        fileMinDate = result.minDate;
-        fileMaxDate = result.maxDate;
-      } else {
-        throw new Error('暂不支持该Excel文件格式');
-      }
+      // 解析器校验微信表头，允许用户重命名导出的文件。
+      const result = parseWechatExcel(arrayBuffer, {
+        ...getParseContext(),
+        wechatRules,
+      });
+      parsedTransactions = result.transactions;
+      fileMinDate = result.minDate;
+      fileMaxDate = result.maxDate;
     }
 
+    // 支付宝电脑端解析器只预填默认值，按原交易分类补全。微信规则只在解析时应用一次。
+    if (!file.name.endsWith('.xlsx')) {
+      const context = getParseContext();
+      for (const row of parsedTransactions) {
+        if (!row.transactionType)
+          row.expenseTypeId = matchExpTypeId(row.type, context);
+      }
+    }
     transactions.value = parsedTransactions;
 
     let globalStartTime = '';
@@ -212,20 +238,10 @@ const handleFile = async (file: File) => {
     }
     updateStats(parsedTransactions, globalStartTime, globalEndTime);
 
-    // 只在首次导入时匹配支出类型，后续导入不清除用户的选择
-    if (dictOptions.value.length > 0) {
-      // 检查是否有未设置支出类型的记录
-      const hasUnmatchedRecords = transactions.value.some(
-        (t) => !t.expenseTypeId || t.expenseTypeId === defaultExpTypeId.value,
-      );
-      if (hasUnmatchedRecords) {
-        matchExpenseTypes();
-      }
-    }
-
     // 更新表格数据
     gridApi.setState({
       gridOptions: {
+        columns: gridOptions.columns,
         data: transactions.value,
       },
     });
@@ -364,7 +380,8 @@ const updateCharts = (transactions: Transaction[]) => {
             monthlyCategoryData[monthKey] = {};
           }
           monthlyCategoryData[monthKey][category] =
-            (monthlyCategoryData[monthKey][category] || 0) + transaction.bookkeepingAmount;
+            (monthlyCategoryData[monthKey][category] || 0) +
+            transaction.bookkeepingAmount;
         }
       }
     }
@@ -611,75 +628,23 @@ const selectOptions = computed(() => {
   }));
 });
 
-const loadExpTypes = async () => {
-  try {
-    const res = await getByDictType('exp_type');
-    dictOptions.value = res.dictDetailList.map((item) => ({
-      ...item,
-      label: item.dictLabel || item.label,
-      value: item.dictValue || item.value,
-    }));
-
-    const res2 = await getByDictType('pay_type');
-    payTypeOptions.value = res2.dictDetailList.map((item) => ({
-      ...item,
-      label: item.dictLabel || item.label,
-      value: item.dictValue || item.value,
-    }));
-
-    // 更新表格列的支出类型选项
-    if (gridOptions.columns) {
-      const columns = gridOptions.columns;
-      const expTypeColumn = columns.find((col) => col.field === 'expenseTypeId');
-      if (expTypeColumn && expTypeColumn.editRender) {
-        expTypeColumn.editRender.options = selectOptions.value;
-      }
-    }
-
-    // 自动匹配支出类型
-    matchExpenseTypes();
-  } catch (error) {
-    console.error('加载字典数据失败:', error);
-  }
+const setImportTypes = (
+  expense: UserDictDataEntity[],
+  payment: UserDictDataEntity[],
+) => {
+  dictOptions.value = expense.map((item) => ({
+    ...item,
+    label: item.dictLabel,
+  }));
+  payTypeOptions.value = payment.map((item) => ({
+    ...item,
+    label: item.dictLabel,
+  }));
+  const column = gridOptions.columns?.find(
+    (col) => col.field === 'expenseTypeId',
+  );
+  if (column?.editRender) column.editRender.options = selectOptions.value;
 };
-
-// 根据原交易分类自动匹配支出类型
-const matchExpenseTypes = () => {
-  if (dictOptions.value.length === 0) return;
-
-  transactions.value.forEach((transaction) => {
-    // 如果支出类型还没有设置，或者设置为默认值，则尝试匹配
-    if (
-      !transaction.expenseTypeId ||
-      transaction.expenseTypeId === defaultExpTypeId.value
-    ) {
-      const transactionType = transaction.transactionType || transaction.type;
-      if (transactionType) {
-        // 查找匹配的支出类型
-        const matchedOption = dictOptions.value.find(
-          (option) => option.label === transactionType,
-        );
-        if (matchedOption) {
-          transaction.expenseTypeId = matchedOption.id;
-        }
-      }
-    }
-  });
-
-  // 更新表格数据
-  if (transactions.value.length > 0) {
-    gridApi.setState({
-      gridOptions: {
-        data: transactions.value,
-      },
-    });
-  }
-};
-
-// 在组件挂载时加载值集数据
-onMounted(() => {
-  loadExpTypes();
-});
 
 const gridOptions: VxeGridProps<RowType> = {
   border: true, // 表格是否显示边框

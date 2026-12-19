@@ -1399,6 +1399,13 @@ export interface WechatAuthRequests_Register {
   policyVersion: string;
 }
 
+export interface WechatBillRuleSaveReq {
+  keyword?: null | string;
+  goodsKeyword?: null | string;
+  transactionTypeKeyword?: null | string;
+  expenseTypeId: string;
+}
+
 export interface WechatWebLoginController_BrowserRequest {
   scene: string;
   browserSecret: string;
@@ -1575,6 +1582,7 @@ export interface ApiRequests {
   WechatAuthRequests_InitializePassword: WechatAuthRequests_InitializePassword;
   WechatAuthRequests_Login: WechatAuthRequests_Login;
   WechatAuthRequests_Register: WechatAuthRequests_Register;
+  WechatBillRuleSaveReq: WechatBillRuleSaveReq;
   WechatWebLoginController_BrowserRequest: WechatWebLoginController_BrowserRequest;
   WechatWebLoginController_ConfirmRequest: WechatWebLoginController_ConfirmRequest;
   WechatWebLoginController_PasswordRequest: WechatWebLoginController_PasswordRequest;
@@ -2833,6 +2841,12 @@ const fields: Record<string, Record<string, null | string>> = {
     agreedPolicy: null,
     policyVersion: null,
   },
+  WechatBillRuleSaveReq: {
+    keyword: null,
+    goodsKeyword: null,
+    transactionTypeKeyword: null,
+    expenseTypeId: null,
+  },
   WechatWebLoginController_BrowserRequest: {
     scene: null,
     browserSecret: null,
@@ -3164,6 +3178,9 @@ const queryFields: Record<string, string[]> = {
   '/userDictType/dictTypeEnum': [],
   '/userDictType/getByDictType': ['dictType'],
   '/userbinds/list': [],
+  '/system/wechat-bill-rules': [],
+  '/system/wechat-bill-rules/expense-types': [],
+  '/bill-import/wechat-rules': [],
   '/notification/channels/wechat-mini': [],
   '/weread/recent': ['cursor', 'pageSize'],
   '/weread/connection': [],
@@ -3824,6 +3841,18 @@ const requestModels: Array<{
     method: 'PUT',
     path: '/userbinds',
     model: 'UserThirdPartyAccountUpdateReq',
+    list: false,
+  },
+  {
+    method: 'POST',
+    path: '/system/wechat-bill-rules',
+    model: 'WechatBillRuleSaveReq',
+    list: false,
+  },
+  {
+    method: 'PUT',
+    path: '/system/wechat-bill-rules/{id}',
+    model: 'WechatBillRuleSaveReq',
     list: false,
   },
   {
@@ -5961,6 +5990,14 @@ export interface WardrobeStatsVO {
   seasonCount: null | Record<string, unknown>;
   totalValue: null | number | string;
   avgPurchasePrice: null | number | string;
+}
+
+export interface WechatBillRuleVO {
+  id: null | string;
+  keyword: null | string;
+  goodsKeyword: null | string;
+  transactionTypeKeyword: null | string;
+  expenseTypeId: null | string;
 }
 
 export interface WechatLoginVO {

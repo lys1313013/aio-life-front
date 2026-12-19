@@ -47,6 +47,13 @@ export interface DictOption {
 }
 
 export interface ParseContext {
+  /** 服务端依次按条件数、总字符数降序，规则 ID 升序返回。 */
+  wechatRules?: {
+    expenseTypeId: string;
+    goodsKeyword: string;
+    keyword: string;
+    transactionTypeKeyword: string;
+  }[];
   /** 支出类型字典（exp_type），用于按交易分类自动匹配 */
   dictOptions: DictOption[];
   /** 支付方式字典（pay_type），用于识别支付宝/微信 */
@@ -71,7 +78,10 @@ function findPayTypeId(
   return option ? option.id : '';
 }
 
-function matchExpTypeId(transactionType: string, ctx: ParseContext): string {
+export function matchExpTypeId(
+  transactionType: string,
+  ctx: ParseContext,
+): string {
   if (transactionType && ctx.dictOptions.length > 0) {
     const matched = ctx.dictOptions.find(
       (option) => option.label === transactionType,
@@ -157,7 +167,9 @@ function applyMobileRefunds(
       // 部分退款：原交易仍计入支出，扣减退款金额
       target.successfulRefund = round2(target.successfulRefund + refundAmt);
       const gross = target.transactionAmount ?? target.bookkeepingAmount;
-      target.bookkeepingAmount = round2(Math.max(0, gross - target.successfulRefund));
+      target.bookkeepingAmount = round2(
+        Math.max(0, gross - target.successfulRefund),
+      );
       continue;
     }
 
@@ -457,6 +469,14 @@ export function parseWechatExcel(
 
   const wechatTypeId = findPayTypeId(ctx.payTypeOptions, '2', '微信');
 
+  // 个人停用的公共类型不可选，继续尝试下一条规则。
+  const visible = new Set(ctx.dictOptions.map((option) => option.id));
+  const rules = ctx.wechatRules?.filter(
+    (rule) =>
+      (rule.keyword || rule.goodsKeyword || rule.transactionTypeKeyword) &&
+      visible.has(rule.expenseTypeId),
+  );
+
   // 解析Excel文件
   const workbook = XLSX.read(arrayBuffer);
   if (workbook.SheetNames.length === 0) {
@@ -599,7 +619,13 @@ export function parseWechatExcel(
         successfulRefund,
         remark: remark || '',
         fundStatus: paymentMethod || '',
-        expenseTypeId: ctx.defaultExpTypeId, // 默认支出类型
+        expenseTypeId:
+          rules?.find(
+            (rule) =>
+              counterparty.includes(rule.keyword) &&
+              goods.includes(rule.goodsKeyword) &&
+              transactionType.includes(rule.transactionTypeKeyword),
+          )?.expenseTypeId ?? matchExpTypeId(transactionType, ctx),
         payTypeId: wechatTypeId, // 微信支付类型
       };
 

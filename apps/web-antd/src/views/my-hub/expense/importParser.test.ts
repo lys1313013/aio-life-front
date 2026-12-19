@@ -398,6 +398,120 @@ function buildWechatExcel(rows: any[][]): ArrayBuffer {
 }
 
 describe('parseWechatExcel（微信支付账单）', () => {
+  it('组合条件须同时命中，单字段只查对应列，忽略不可见规则和空条件', () => {
+    const rows = [
+      ['商户消费', '模拟平台', '单车骑行'],
+      ['扫码支付', '模拟平台', '单车骑行'],
+      ['商户消费', '模拟平台', '酒店'],
+      ['微信红包（单发）', '其他', '单车骑行'],
+      ['扫码支付', '其他', '地铁乘车费'],
+      ['扫码支付', '单车骑行', '模拟平台'],
+    ];
+    const buffer = buildWechatExcel(
+      rows.map((row) => [
+        '2026-07-01 12:00:00',
+        ...row,
+        '支出',
+        '8.00',
+        '零钱',
+        '支付成功',
+      ]),
+    );
+    const { transactions } = parseWechatExcel(buffer, {
+      ...ctx,
+      wechatRules: [
+        {
+          keyword: '平台',
+          goodsKeyword: '单车',
+          transactionTypeKeyword: '商户',
+          expenseTypeId: 'hidden',
+        },
+        {
+          keyword: '平台',
+          goodsKeyword: '单车',
+          transactionTypeKeyword: '商户',
+          expenseTypeId: 'd2',
+        },
+        {
+          keyword: '平台',
+          goodsKeyword: '单车',
+          transactionTypeKeyword: '',
+          expenseTypeId: 'd1',
+        },
+        {
+          keyword: '',
+          goodsKeyword: '地铁乘车费',
+          transactionTypeKeyword: '',
+          expenseTypeId: 'd2',
+        },
+        {
+          keyword: '',
+          goodsKeyword: '',
+          transactionTypeKeyword: '微信红包',
+          expenseTypeId: 'd1',
+        },
+        {
+          keyword: '',
+          goodsKeyword: '',
+          transactionTypeKeyword: '',
+          expenseTypeId: 'd1',
+        },
+      ],
+    });
+    expect(transactions.map((row) => row.expenseTypeId)).toEqual([
+      'd2',
+      'd1',
+      'd0',
+      'd1',
+      'd2',
+      'd0',
+    ]);
+  });
+
+  it('按交易对方优先匹配可见规则，保留原分类，未命中再按原分类匹配', () => {
+    const buffer = buildWechatExcel(
+      ['滴滴出行科技', '滴滴代驾', '其他商户'].map((name) => [
+        '2026-07-01 12:00:00',
+        '餐饮美食',
+        name,
+        '滴滴出行',
+        '支出',
+        '8.00',
+        '零钱',
+        '支付成功',
+      ]),
+    );
+    const { transactions } = parseWechatExcel(buffer, {
+      ...ctx,
+      wechatRules: [
+        {
+          goodsKeyword: '',
+          transactionTypeKeyword: '',
+          keyword: '滴滴出行科技',
+          expenseTypeId: 'hidden',
+        },
+        {
+          goodsKeyword: '',
+          transactionTypeKeyword: '',
+          keyword: '滴滴出行',
+          expenseTypeId: 'd2',
+        },
+        {
+          goodsKeyword: '',
+          transactionTypeKeyword: '',
+          keyword: '滴滴',
+          expenseTypeId: 'd0',
+        },
+      ],
+    });
+    expect(transactions.map((row) => row.expenseTypeId)).toEqual([
+      'd2',
+      'd0',
+      'd1',
+    ]);
+    expect(transactions[0]?.transactionType).toBe('餐饮美食');
+  });
+
   it('解析支出记录并去除金额中的 ¥ 符号', () => {
     const buffer = buildWechatExcel([
       [
