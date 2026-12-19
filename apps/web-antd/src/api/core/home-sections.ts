@@ -1,4 +1,7 @@
-import type { HomeSectionVO_Device } from '#/api/payload';
+import type {
+  HomeSectionVO_Device,
+  HomeSectionVO_Garment,
+} from '#/api/payload';
 
 import { requestClient } from '#/api/request';
 
@@ -48,6 +51,7 @@ export interface HomeSections {
   income: FinancialSection & { amount: number };
   expense: FinancialSection & { amount: number };
   video: SectionData & { items: ContinuingVideo[] };
+  wardrobe: SectionData & { items: (HomeSectionVO_Garment & { id: string })[] };
   device: SectionData & { items: CurrentDevice[] };
 }
 

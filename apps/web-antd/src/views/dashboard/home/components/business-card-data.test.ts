@@ -40,7 +40,7 @@ describe('业务首页数据规则', () => {
       expect(() => hasMoreRecords(total, 1, 20, 20)).toThrow();
     }
   });
-  it('会员排除过期，今天到期仍保留，到期日近到远且同日按完整ID排序', () => {
+  it('已固定的订阅过期仍显示，按到期日升序和完整 ID 降序排列', () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-10-04T12:00:00'));
     const rows = [
@@ -50,8 +50,10 @@ describe('业务首页数据规则', () => {
       ['4', '2026-10-04'],
       ['9007199254740992', '2026-10-05'],
       ['9007199254740993', '2026-10-05'],
-    ].map(([id, expiryDate]) => ({ id, expiryDate }) as MembershipVO);
+    ].map(([id, expiryDate]) => ({ id, expiryDate, isPinned: 1 }) as MembershipVO);
     expect(sortMemberships(rows).map((row) => row.id)).toEqual([
+      '2',
+      '1',
       '4',
       '9007199254740993',
       '9007199254740992',
@@ -59,11 +61,8 @@ describe('业务首页数据规则', () => {
     ]);
     expect(
       sortMemberships([
-        {
-          id: '5',
-          expiryDate: '2026-10-05',
-          status: 'expired',
-        } as MembershipVO,
+        { ...rows[0]!, status: 'expired', isPinned: 0 },
+        { ...rows[3]!, isPinned: 0 },
       ]),
     ).toEqual([]);
     expect(rows).toHaveLength(6);

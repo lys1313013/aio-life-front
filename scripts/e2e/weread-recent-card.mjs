@@ -52,6 +52,7 @@ const memberVisual = {
 const memberships = Array.from({ length: 4 }, (_, i) => ({
   id: `member-${i}`,
   name: `模拟会员 ${i}`,
+  isPinned: 1,
   expiryDate: '2099-12-31',
   status: 'active',
   category: 'other',

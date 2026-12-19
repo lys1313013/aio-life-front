@@ -6,6 +6,7 @@ import type {
 
 import {
   computed,
+  nextTick,
   onActivated,
   onBeforeUnmount,
   onDeactivated,
@@ -19,6 +20,7 @@ import { useAccessStore, useUserStore } from '@vben/stores';
 
 import { getHomeSection, isFinancialSection } from '#/api/core/home-sections';
 import { useActiveRequest } from '#/composables/useActiveRequest';
+import { useCardAccessFailure } from '#/composables/useCardAccessFailure';
 import { useMenuVisualsStore } from '#/store/menu-visuals';
 import { useSecondaryLockStore } from '#/store/secondary-lock';
 import { HOME_SECTION_CHANGED } from '#/utils/home-section-change';
@@ -40,8 +42,6 @@ export function useBusinessSection<K extends HomeSectionKind>(
   const visuals = useMenuVisualsStore();
   const locks = useSecondaryLockStore();
   const data = shallowRef<HomeSections[K] | null>(null);
-  const deniedPath = ref('');
-  const forbidden = ref(false);
   const active = ref(true);
   const identity = computed(
     () => user.userInfo?.userId || user.userInfo?.id || '',
@@ -60,6 +60,10 @@ export function useBusinessSection<K extends HomeSectionKind>(
     ),
   );
   const path = computed(() => chain.value.at(-1)?.path);
+  const { deniedPath, forbidden, handleAccessFailure } = useCardAccessFailure(
+    identity,
+    path,
+  );
   const relatedChains = computed(() =>
     kind === 'finance'
       ? [
@@ -157,22 +161,7 @@ export function useBusinessSection<K extends HomeSectionKind>(
       data.value = result;
       lastSuccess = Date.now();
     },
-    onError: (error) => {
-      const failure = error as {
-        response?: {
-          data?: { code?: number; data?: { menuPath?: string } };
-          status?: number;
-        };
-      };
-      if (failure.response?.data?.code === 2001) {
-        deniedPath.value =
-          failure.response.data.data?.menuPath || path.value || '';
-        data.value = null;
-      } else if (failure.response?.status === 403) {
-        forbidden.value = true;
-        data.value = null;
-      }
-    },
+    onError: handleAccessFailure,
   });
   let timer: ReturnType<typeof setInterval> | undefined;
   function clearTimer() {
@@ -212,17 +201,9 @@ export function useBusinessSection<K extends HomeSectionKind>(
   watch(
     identity,
     () => {
-      forbidden.value = false;
-      deniedPath.value = '';
       period.value = sessionPeriods.get(periodKey()) ?? 'month';
     },
     { flush: 'sync' },
-  );
-  watch(
-    () => locks.unlockedPaths.size,
-    () => {
-      deniedPath.value = '';
-    },
   );
   watch(
     [identity, available, locked],
@@ -266,7 +247,8 @@ export function useBusinessSection<K extends HomeSectionKind>(
   });
   onActivated(() => {
     active.value = true;
-    resume();
+    // 嵌套 KeepAlive 的激活顺序不固定，等请求控制器恢复后再检查写入失效。
+    void nextTick(resume);
   });
   onBeforeUnmount(() => {
     active.value = false;

@@ -156,3 +156,36 @@ it('设备条目在首页打开弹窗，标题仍导航，锁定后销毁编辑�
     .trigger('click');
   expect(mocks.push).toHaveBeenCalledWith('/device');
 });
+
+it.each(['device', 'wardrobe'] as const)(
+  '%s 仅成功空结果隐藏，可重新显示全部固定记录',
+  async (kind) => {
+    data.value = { items: [] };
+    const wrapper = mount(SummaryHomeCard, { props: { kind } });
+    expect(wrapper.find('section').exists()).toBe(false);
+    expect(wrapper.emitted('visibility')?.at(-1)).toEqual([false]);
+    data.value = {
+      items: Array.from({ length: 4 }, (_, i) => ({
+        id: `900719925474099${i}`,
+        name: `条目${i}`,
+        rating: i,
+        usageDays: null,
+        dailyCost: null,
+      })),
+    };
+    await flushPromises();
+    expect(wrapper.emitted('visibility')?.at(-1)).toEqual([true]);
+    expect(wrapper.findAll('.summary-row')).toHaveLength(4);
+    expect(wrapper.find('[aria-label="喜爱度 3 颗红心"]').exists()).toBe(true);
+    if (kind === 'wardrobe') {
+      await wrapper.findAll('.summary-row')[3]!.trigger('click');
+      expect(mocks.push).toHaveBeenCalledWith({
+        path: '/wardrobe',
+        query: { id: '9007199254740993' },
+      });
+    }
+    data.value = { items: [] };
+    await flushPromises();
+    expect(wrapper.find('section').exists()).toBe(false);
+  },
+);

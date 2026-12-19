@@ -15,6 +15,7 @@ import { useAccessStore } from '@vben/stores';
 import { ReloadOutlined } from '@ant-design/icons-vue';
 
 import { queryVideoCovers, retryVideoCover } from '#/api/core/bilibili-video';
+import BusinessIcon from '#/components/BusinessIcon.vue';
 import { useAuthImageUrl } from '#/composables/useAuthImageUrl';
 import { deviceTypeVisual } from '#/utils/device-type-visual';
 import { clearImageCache } from '#/utils/file';
@@ -22,7 +23,7 @@ import VideoCover from '#/views/my-hub/videoWatch/VideoCover.vue';
 
 const props = defineProps<{
   fileId?: null | string;
-  kind: 'device' | 'video';
+  kind: 'device' | 'video' | 'wardrobe';
   recordId: string;
   state?: null | string;
   title: string;
@@ -44,7 +45,7 @@ let generation = 0;
 let attempts = 0;
 
 const { blobUrl, loading } = useAuthImageUrl(() => {
-  return active.value && access.accessToken && props.kind === 'device'
+  return active.value && access.accessToken && props.kind !== 'video'
     ? props.fileId
     : undefined;
 });
@@ -113,7 +114,7 @@ async function retryVideo() {
 watch(
   () => access.accessToken,
   () => {
-    if (props.kind === 'device') clearImageCache(props.fileId);
+    if (props.kind !== 'video') clearImageCache(props.fileId);
   },
   { flush: 'sync' },
 );
@@ -168,7 +169,7 @@ onUnmounted(() => {
     class="relative shrink-0 overflow-hidden rounded-md bg-muted/30"
     :style="{ width: kind === 'video' ? '72px' : '44px', height: '44px' }"
     :aria-busy="
-      kind === 'device' ? loading : retrying || localState === 'PENDING'
+      kind !== 'video' ? loading : retrying || localState === 'PENDING'
     "
   >
     <template v-if="kind === 'video'">
@@ -210,8 +211,13 @@ onUnmounted(() => {
         class="absolute inset-0 flex items-center justify-center text-muted-foreground"
         :class="{ 'image-loading-shimmer': loading }"
       >
+        <BusinessIcon
+          v-if="!loading && kind === 'wardrobe'"
+          card-key="section.wardrobe"
+          class="size-5"
+        />
         <VbenIcon
-          v-if="!loading"
+          v-else-if="!loading"
           :icon="deviceVisual.icon"
           :style="{ color: deviceVisual.color }"
           class="size-5"

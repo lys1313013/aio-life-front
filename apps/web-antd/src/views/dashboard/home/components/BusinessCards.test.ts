@@ -1,5 +1,6 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 
+import { useEventBus } from '@vueuse/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import BusinessCards from './BusinessCards.vue';
@@ -326,10 +327,31 @@ describe('首页卡片显示规则', () => {
     expect(wrapper.text()).not.toContain('30 / 100');
     expect(wrapper.text()).not.toContain('3 / 10');
   });
-  it('首页会员不展示已过期记录，全部过期时隐藏卡片', async () => {
+  it('列表首次固定订阅后只刷新原本隐藏的会员卡片', async () => {
+    const wrapper = mount(BusinessCards);
+    await flushPromises();
+    expect(wrapper.find('section[aria-label="会员"]').exists()).toBe(false);
+    const goalReads = mocks.goals.mock.calls.length;
+    mocks.memberships.mockResolvedValue([
+      {
+        id: '9007199254740993',
+        name: '固定订阅',
+        isPinned: 1,
+        status: 'active',
+        expiryDate: '2099-01-01',
+      },
+    ]);
+    useEventBus('membership-list-changed').emit();
+    await flushPromises();
+    expect(wrapper.text()).toContain('固定订阅');
+    expect(mocks.goals).toHaveBeenCalledTimes(goalReads);
+  });
+
+  it('已固定的过期订阅仍显示过期天数，取消全部固定后隐藏卡片', async () => {
     const expired = {
       id: '1',
       name: '已过期会员',
+      isPinned: 1,
       expiryDate: '2000-01-01',
       status: 'expired',
     };
@@ -338,6 +360,7 @@ describe('首页卡片显示规则', () => {
       {
         id: '2',
         name: '有效会员',
+        isPinned: 1,
         expiryDate: '2099-01-01',
         status: 'active',
         category: 'AI',
@@ -347,11 +370,16 @@ describe('首页卡片显示规则', () => {
     const wrapper = mount(BusinessCards);
     await flushPromises();
     expect(wrapper.text()).toContain('有效会员');
-    expect(wrapper.text()).not.toContain('已过期会员');
+    expect(wrapper.get('[aria-label="编辑已过期会员"]').text()).toMatch(
+      /已过期 \d+ 天/,
+    );
     expect(
       wrapper.get('[aria-label="编辑有效会员"] img').attributes('src'),
     ).toBe('/api/membership/provider-icons/chatgpt');
-    mocks.memberships.mockResolvedValue([expired]);
+    mocks.memberships.mockResolvedValue([
+      { ...expired, isPinned: 0 },
+      { id: '2', isPinned: 0, status: 'active', expiryDate: '2099-01-01' },
+    ]);
     await wrapper.get('[aria-label="刷新会员"]').trigger('click');
     await flushPromises();
     expect(wrapper.find('section[aria-label="会员"]').exists()).toBe(false);

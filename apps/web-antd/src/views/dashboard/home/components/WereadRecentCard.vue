@@ -20,6 +20,7 @@ import dayjs from 'dayjs';
 import { getWereadRecent } from '#/api/core/weread';
 import { AppModal } from '#/components/app-modal';
 import BusinessIcon from '#/components/BusinessIcon.vue';
+import { useCardAccessFailure } from '#/composables/useCardAccessFailure';
 import { useMenuVisualsStore } from '#/store/menu-visuals';
 import { useSecondaryLockStore } from '#/store/secondary-lock';
 import { findMenuChain } from '#/utils/menu-chain';
@@ -43,7 +44,6 @@ const visuals = useMenuVisualsStore();
 const locks = useSecondaryLockStore();
 const books = ref<WereadRecentBook[]>([]);
 const connected = ref<boolean | null>(null);
-const denied = ref(false);
 const cardRef = ref<HTMLElement>();
 const scrollRef = ref<HTMLElement>();
 const booksViewport = ref<HTMLElement>();
@@ -180,10 +180,14 @@ const chain = computed(() =>
   ),
 );
 const path = computed(() => chain.value.at(-1)?.path);
+const { deniedPath, forbidden, handleAccessFailure } = useCardAccessFailure(
+  identity,
+  path,
+);
 const locked = computed(
   () =>
     !locks.loaded ||
-    denied.value ||
+    !!deniedPath.value ||
     chain.value.some(
       (menu) =>
         (locks.isMenuLocked(String(menu.menuId)) &&
@@ -191,7 +195,9 @@ const locked = computed(
         (locks.showModal && locks.pendingTargetPath === menu.path),
     ),
 );
-const available = computed(() => !!path.value && !access.loginExpired);
+const available = computed(
+  () => !!path.value && !access.loginExpired && !forbidden.value,
+);
 const request = useHomeRequest({
   returnStaleSeconds: 300,
   onResume: () => fillViewport(),
@@ -215,16 +221,7 @@ const request = useHomeRequest({
       fillViewport();
     });
   },
-  onError: (error) => {
-    if (
-      (error as { response?: { data?: { code?: number } } })?.response?.data
-        ?.code === 2001
-    ) {
-      denied.value = true;
-      books.value = [];
-      connected.value = null;
-    }
-  },
+  onError: handleAccessFailure,
 });
 const { loading, loaded, failed } = request;
 const initialLoading = computed(() => !loaded.value && loading.value);
@@ -277,22 +274,10 @@ watch(
   },
   { immediate: true, flush: 'sync' },
 );
-watch(
-  identity,
-  () => {
-    denied.value = false;
-  },
-  { flush: 'sync' },
-);
-watch(
-  () => locks.unlockedPaths.size,
-  () => {
-    denied.value = false;
-  },
-);
 void visuals.load();
 void locks.loadLockedMenus();
 function openPage() {
+  if (deniedPath.value) return locks.triggerUnlock(deniedPath.value, false);
   if (path.value) void router.push(path.value);
 }
 async function loadMore() {
@@ -336,14 +321,7 @@ async function loadMore() {
     void nextTick(fillViewport);
   } catch (error) {
     if (!valid()) return;
-    if (
-      (error as { response?: { data?: { code?: number } } })?.response?.data
-        ?.code === 2001
-    ) {
-      denied.value = true;
-      books.value = [];
-      nextCursor.value = null;
-    } else moreFailed.value = true;
+    if (!handleAccessFailure(error)) moreFailed.value = true;
   } finally {
     if (valid()) loadingMore.value = false;
   }

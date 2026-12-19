@@ -2,6 +2,8 @@ import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { rememberErrorStatus } from '#/api/request-error';
+
 import BusinessListCard from './BusinessListCard.vue';
 
 vi.mock('@vben/common-ui', () => ({ VbenIcon: { template: '<i />' } }));
@@ -221,12 +223,32 @@ describe('业务首页卡片请求与滚动', () => {
     const fetchPage = vi
       .fn()
       .mockResolvedValueOnce({ items: [row('private')], hasMore: false })
-      .mockRejectedValue({ response: { data: { code: 2001 } } });
+      .mockRejectedValue({ code: 2001, data: { menuPath: '/record' } });
     const wrapper = create(fetchPage);
     await flushPromises();
     await wrapper.vm.reload();
     expect(wrapper.text()).not.toContain('记录 private');
-    expect(wrapper.emitted('access-denied')).toHaveLength(1);
+    expect(wrapper.emitted('access-denied')).toEqual([['/record']]);
+  });
+  it('续页被拒后清空旧记录，从第一页重试', async () => {
+    const failure = { code: 100_400, data: null };
+    rememberErrorStatus(failure, 403);
+    const fetchPage = vi
+      .fn()
+      .mockResolvedValueOnce({ items: [row('private')], hasMore: true })
+      .mockRejectedValueOnce(failure)
+      .mockResolvedValueOnce({ items: [row('new')], hasMore: false });
+    const wrapper = create(fetchPage);
+    const area = scrollArea(wrapper);
+    await flushPromises();
+    await area.trigger('scroll');
+    await flushPromises();
+    expect(wrapper.text()).not.toContain('记录 private');
+    expect(wrapper.emitted('access-denied')).toBeUndefined();
+    await wrapper.get('[aria-label="阅读加载失败，重试"]').trigger('click');
+    await flushPromises();
+    expect(fetchPage.mock.calls.map(([page]) => page)).toEqual([1, 2, 1]);
+    expect(wrapper.text()).toContain('记录 new');
   });
   it('紧凑列表保留全部记录，点条目编辑且触底继续分页', async () => {
     const rows = ['1', '2', '3', '4'].map((id) => ({

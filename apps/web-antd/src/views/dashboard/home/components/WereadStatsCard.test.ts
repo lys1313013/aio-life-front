@@ -236,6 +236,20 @@ it('首次失败显示卡内重试并可恢复', async () => {
   expect(wrapper.find('[aria-label="本周 1 小时 5 分"]').exists()).toBe(true);
 });
 
+it('刷新收到二级锁后清空阅读统计且不自动重试', async () => {
+  const wrapper = mount(WereadStatsCard);
+  await flushPromises();
+  mocks.stats.mockRejectedValueOnce({
+    code: 2001,
+    data: { menuPath: '/record/weread' },
+  });
+  await wrapper.vm.refresh();
+  await flushPromises();
+  expect(wrapper.text()).toContain('解锁');
+  expect(wrapper.find('.chart').exists()).toBe(false);
+  expect(mocks.stats).toHaveBeenCalledTimes(2);
+});
+
 it('锁未解锁时不请求并显示解锁入口', async () => {
   locks.locked = true;
   const wrapper = mount(WereadStatsCard);

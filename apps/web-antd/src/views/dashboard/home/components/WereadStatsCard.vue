@@ -25,6 +25,7 @@ import { getWereadStats } from '#/api/core/home-sections';
 import BusinessIcon from '#/components/BusinessIcon.vue';
 import RefreshableCardHeader from '#/components/RefreshableCardHeader.vue';
 import { useActiveRequest } from '#/composables/useActiveRequest';
+import { useCardAccessFailure } from '#/composables/useCardAccessFailure';
 import { useMenuVisualsStore } from '#/store/menu-visuals';
 import { useSecondaryLockStore } from '#/store/secondary-lock';
 import { findMenuChain } from '#/utils/menu-chain';
@@ -60,7 +61,6 @@ const granularity = ref<WereadStatsGranularity>(
   props.preview ?? props.initialData?.granularity ?? readGranularity(),
 );
 const data = ref<null | WereadStatsSection>(null);
-const denied = ref(false);
 const lastSuccess = ref(0);
 let active = true;
 let hasShownBars = false;
@@ -77,11 +77,17 @@ const chain = computed(() =>
   ),
 );
 const path = computed(() => chain.value.at(-1)?.path);
-const available = computed(() => !!path.value && !access.loginExpired);
+const { deniedPath, forbidden, handleAccessFailure } = useCardAccessFailure(
+  identity,
+  path,
+);
+const available = computed(
+  () => !!path.value && !access.loginExpired && !forbidden.value,
+);
 const locked = computed(
   () =>
     !locks.loaded ||
-    denied.value ||
+    !!deniedPath.value ||
     chain.value.some(
       (menu) =>
         (locks.isMenuLocked(String(menu.menuId)) &&
@@ -119,15 +125,7 @@ const request = useActiveRequest<WereadStatsSection>({
     data.value = result;
     lastSuccess.value = Date.now();
   },
-  onError: (error) => {
-    if (
-      (error as { response?: { data?: { code?: number } } })?.response?.data
-        ?.code === 2001
-    ) {
-      denied.value = true;
-      data.value = null;
-    }
-  },
+  onError: handleAccessFailure,
   onSettled: scheduleRefresh,
 });
 const { loading, loaded, failed } = request;
@@ -136,8 +134,7 @@ defineExpose({ refresh: () => request.load() });
 const visible = computed(
   () =>
     available.value &&
-    (denied.value ||
-      locked.value ||
+    (locked.value ||
       failed.value ||
       !loaded.value ||
       data.value?.connected !== false),
@@ -375,6 +372,7 @@ function visibilityChanged() {
 }
 
 function openPage() {
+  if (deniedPath.value) return locks.triggerUnlock(deniedPath.value, false);
   if (path.value) void router.push(path.value);
 }
 function changeGranularity(value: unknown) {
@@ -408,7 +406,6 @@ watch(
     granularity.value =
       props.preview ?? initial?.granularity ?? readGranularity();
     resettingForIdentity = false;
-    denied.value = false;
     data.value = null;
     lastSuccess.value = 0;
     loaded.value = false;

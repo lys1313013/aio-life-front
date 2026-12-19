@@ -70,18 +70,13 @@ export function dateDistance(date: string, expired = false) {
 }
 
 export function sortMemberships(records: MembershipVO[]) {
-  const today = dayjs().format('YYYY-MM-DD');
-  return records
-    .filter(
-      (row) => row.status !== 'expired' && row.expiryDate.slice(0, 10) >= today,
-    )
-    .sort((a, b) => {
-      const dateOrder = a.expiryDate.localeCompare(b.expiryDate);
-      if (dateOrder !== 0) return dateOrder;
-      return a.id.length === b.id.length
-        ? b.id.localeCompare(a.id)
-        : b.id.length - a.id.length;
-    });
+  return requirePinnedRows(records).sort((a, b) => {
+    const dateOrder = a.expiryDate.localeCompare(b.expiryDate);
+    if (dateOrder !== 0) return dateOrder;
+    return a.id.length === b.id.length
+      ? b.id.localeCompare(a.id)
+      : b.id.length - a.id.length;
+  });
 }
 
 export function requirePinnedRows<T extends { isPinned?: number }>(

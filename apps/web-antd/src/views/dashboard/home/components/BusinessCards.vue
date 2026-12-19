@@ -10,6 +10,8 @@ import { useRouter } from 'vue-router';
 
 import { useAccessStore, useUserStore } from '@vben/stores';
 
+import { useEventBus } from '@vueuse/core';
+
 import {
   getGoalList,
   goalDisplayStatus,
@@ -180,7 +182,7 @@ const configurations = [
           title: row.name,
           subtitle: `${row.expiryDate.slice(0, 10)} 到期`,
           badge: dateDistance(row.expiryDate, true),
-          badgeUrgent: row.status === 'expiring',
+          badgeUrgent: row.status === 'expiring' || row.status === 'expired',
           membership: true,
           providerIconKey: row.providerIconKey,
           category: row.category,
@@ -261,14 +263,16 @@ watch(
   { immediate: true },
 );
 void locks.loadLockedMenus();
-function accessDenied(path: string) {
-  const denied = locks.pendingTargetPath || path;
+function accessDenied(denied: string) {
   locks.unlockedPaths.delete(denied);
   deniedPaths.value.add(denied);
 }
 
 function refresh(key: string) {
   void cardRefs.value[key]?.reload();
+}
+if (!props.only || props.only === 'membership') {
+  useEventBus('membership-list-changed').on(() => refresh('membership'));
 }
 function closeEditor() {
   editorOpen.value = false;
@@ -342,7 +346,7 @@ const membershipRecord = computed(
       :drag-order="card.key === 'goal' || card.key === 'anniversary'"
       @navigate="router.push(card.path)"
       @unlock="locks.triggerUnlock(card.unlockPath, false)"
-      @access-denied="accessDenied(card.path)"
+      @access-denied="accessDenied($event || card.path)"
       @add="edit(card.key)"
       @edit="edit(card.key, $event)"
     />
@@ -363,6 +367,7 @@ const membershipRecord = computed(
     v-if="editingKind === 'membership'"
     v-model:open="editorOpen"
     :values="membershipRecord"
+    default-pinned
     @saved="refresh('membership')"
     @deleted="refresh('membership')"
   />

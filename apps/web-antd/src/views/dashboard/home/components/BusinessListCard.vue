@@ -19,6 +19,7 @@ import { useSortable } from '@vben/hooks';
 
 import { Dropdown, Menu, MenuItem } from 'ant-design-vue';
 
+import { getAccessFailure } from '#/api/request-error';
 import RefreshableCardHeader from '#/components/RefreshableCardHeader.vue';
 import MembershipLogo from '#/views/membership/MembershipLogo.vue';
 import AnniversaryIcon from '#/views/my-hub/anniversary/AnniversaryIcon.vue';
@@ -52,7 +53,7 @@ const props = defineProps<{
   unpin?: (id: string) => Promise<unknown>;
 }>();
 const emit = defineEmits<{
-  'access-denied': [];
+  'access-denied': [path: string];
   add: [];
   edit: [item: BusinessCardItem];
   navigate: [];
@@ -137,18 +138,15 @@ async function load(reset = false) {
     initialized.value = true;
   } catch (error_) {
     if (version !== generation) return;
-    const failure = error_ as {
-      response?: { data?: { code?: number }; status?: number };
-    };
-    if (
-      failure.response?.data?.code === 2001 ||
-      failure.response?.status === 403
-    ) {
+    const failure = getAccessFailure(error_);
+    if (failure) {
       items.value = [];
-      if (failure.response?.data?.code === 2001) emit('access-denied');
+      page.value = 0;
+      hasMore.value = false;
+      if (failure.kind === 'locked') emit('access-denied', failure.path);
     }
     error.value = true;
-    errorPage = targetPage;
+    errorPage = failure ? 1 : targetPage;
   } finally {
     if (version === generation) {
       loading.value = false;
@@ -352,7 +350,13 @@ watch(
     if (!locked) void load(true);
   },
 );
-defineExpose({ reload: () => load(true) });
+defineExpose({
+  reload() {
+    // 列表保存时首页可能处于后台，恢复显示后仍需补刷。
+    firstPageLoadedAt = 0;
+    return load(true);
+  },
+});
 </script>
 
 <template>

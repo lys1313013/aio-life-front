@@ -11,6 +11,7 @@ import dayjs from 'dayjs';
 import { isFinancialSection } from '#/api/core/home-sections';
 import BusinessIcon from '#/components/BusinessIcon.vue';
 import FinancialPeriodSelector from '#/components/finance-calendar/FinancialPeriodSelector.vue';
+import ItemPreferenceStatus from '#/components/ItemPreferenceStatus.vue';
 import RefreshableCardHeader from '#/components/RefreshableCardHeader.vue';
 import { useBusinessSection } from '#/composables/useBusinessSection';
 
@@ -39,6 +40,7 @@ const titles = {
   expense: '支出',
   video: '视频续看',
   device: '我的设备',
+  wardrobe: '衣橱',
 };
 const title = titles[props.kind];
 const memo = computed(() =>
@@ -64,6 +66,12 @@ const financialMetrics = computed(() => {
 const video = computed(() =>
   props.kind === 'video' ? (data.value as HomeSections['video'] | null) : null,
 );
+const pinnedOnly = props.kind === 'wardrobe' || props.kind === 'device';
+const wardrobe = computed(() =>
+  props.kind === 'wardrobe'
+    ? (data.value as HomeSections['wardrobe'] | null)
+    : null,
+);
 const device = computed(() =>
   props.kind === 'device'
     ? (data.value as HomeSections['device'] | null)
@@ -85,7 +93,12 @@ async function openFinanceEntry() {
 }
 watch(financeRef, openFinanceEntry);
 
-watch(available, (value) => emit('visibility', value), { immediate: true });
+const visible = computed(
+  () =>
+    available.value &&
+    (!pinnedOnly || !empty.value || failed.value || locked.value),
+);
+watch(visible, (value) => emit('visibility', value), { immediate: true });
 watch(card.identity, () => {
   deviceOpen.value = false;
   deviceId.value = undefined;
@@ -159,7 +172,7 @@ function resumeUrl(url: null | string) {
 
 <template>
   <section
-    v-if="available"
+    v-if="visible"
     class="summary-home-card relative flex min-w-0 flex-col rounded-xl border border-border bg-card text-card-foreground"
     :aria-label="title"
     :aria-busy="loading"
@@ -218,7 +231,7 @@ function resumeUrl(url: null | string) {
         role="status"
         aria-label="加载中"
       >
-        <template v-if="kind === 'video' || kind === 'device'">
+        <template v-if="kind === 'video' || pinnedOnly">
           <div
             v-for="row in 3"
             :key="row"
@@ -264,7 +277,7 @@ function resumeUrl(url: null | string) {
             ? '暂无笔记'
             : kind === 'video'
               ? '暂无进行中的视频'
-              : '暂无在用设备'
+              : ''
         }}</span>
         <button v-else class="min-h-11 px-3" type="button" @click="card.load()">
           加载失败，点击重试
@@ -361,6 +374,30 @@ function resumeUrl(url: null | string) {
             >
           </button>
         </div>
+        <button
+          v-for="item in wardrobe?.items"
+          :key="item.id"
+          type="button"
+          class="summary-row flex w-full min-w-0 items-center gap-2 rounded-lg py-1.5 text-left hover:bg-secondary/50"
+          @click="openRecord(item.id)"
+        >
+          <SummaryMediaThumbnail
+            kind="wardrobe"
+            :record-id="item.id"
+            :file-id="item.fileId"
+            :title="item.name || '未命名衣物'"
+          />
+          <span class="min-w-0 flex-1">
+            <span
+              class="line-clamp-2 break-all text-sm font-medium leading-4"
+              >{{ item.name }}</span
+            >
+            <span class="block truncate text-xs text-muted-foreground">{{
+              [item.brand, item.color, item.size].filter(Boolean).join(' · ')
+            }}</span>
+          </span>
+          <ItemPreferenceStatus :rating="item.rating" />
+        </button>
         <div
           v-for="item in device?.items"
           :key="item.id"
@@ -389,6 +426,7 @@ function resumeUrl(url: null | string) {
                   : `使用 ${item.usageDays} 天`
               }}</span></span
             >
+            <ItemPreferenceStatus :rating="item.rating" />
             <span class="shrink-0 text-xs tabular-nums text-muted-foreground"
               >{{ money(item.dailyCost) }} 元/天</span
             >

@@ -191,7 +191,13 @@ try {
       { id: '1', title: '模拟纪念日', targetDate: '2026-12-01', isPinned: 1 },
     ],
     '/membership/list': [
-      { id: '1', name: '模拟会员', status: 'active', expiryDate: '2099-01-01' },
+      {
+        id: '1',
+        name: '模拟会员',
+        isPinned: 1,
+        status: 'active',
+        expiryDate: '2099-01-01',
+      },
     ],
     '/movie/page': {
       items: [{ id: '1', title: '模拟观影', status: 'not_started' }],

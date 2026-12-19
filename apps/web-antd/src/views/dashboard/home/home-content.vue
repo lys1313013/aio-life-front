@@ -1137,9 +1137,12 @@ watch(
         />
         <SummaryHomeCard
           v-if="
-            ['section.memo', 'section.video', 'section.device'].includes(
-              section.cardKey,
-            )
+            [
+              'section.memo',
+              'section.video',
+              'section.device',
+              'section.wardrobe',
+            ].includes(section.cardKey)
           "
           :kind="sectionKind(section.cardKey)"
           @visibility="sectionVisibility[section.cardKey] = $event"

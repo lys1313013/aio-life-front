@@ -211,6 +211,27 @@ it('按卡片宽度切换单排与两排，并在横向滚动接近末端时分�
   await flushPromises();
   expect(wrapper.findAll('.weread-column')).toHaveLength(4);
 });
+it('续页要求二级锁时清空书架，只在对应菜单解锁后重读首页', async () => {
+  const first = await mocks.recent();
+  mocks.recent.mockClear();
+  mocks.recent
+    .mockResolvedValueOnce({ ...first, nextCursor: 'next' })
+    .mockRejectedValueOnce({ code: 2001, data: { menuPath: '/record' } });
+  const wrapper = mount(WereadRecentCard);
+  await flushPromises();
+  await wrapper.get('[aria-label="最近阅读列表"]').trigger('scroll');
+  await flushPromises();
+  expect(wrapper.text()).not.toContain('模拟书籍');
+  expect(wrapper.text()).toContain('解锁');
+  locks.unlockedPaths.add('/other');
+  await flushPromises();
+  expect(mocks.recent).toHaveBeenCalledTimes(2);
+  locks.unlockedPaths.add('/record');
+  await flushPromises();
+  expect(mocks.recent).toHaveBeenLastCalledWith();
+  expect(wrapper.text()).toContain('模拟书籍');
+  locks.unlockedPaths.clear();
+});
 it('分页失败保留数据和游标，底部重试恢复', async () => {
   const first = await mocks.recent();
   mocks.recent.mockClear();
