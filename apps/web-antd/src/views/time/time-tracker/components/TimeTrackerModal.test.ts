@@ -251,6 +251,28 @@ describe('时迹服务端 ID', () => {
     expect(mocks.error).toHaveBeenCalledWith('时间与已有记录重叠，请重新选择');
     wrapper.unmount();
   });
+  it('解除关联显式清空两个字段，未修改的运动明细不重发', async () => {
+    const record = {
+      ...recommendation(540, 569),
+      id: 'current',
+      relateId: '123',
+      relateType: 1,
+      exercises: [{ id: '456', exerciseTypeId: '789', exerciseCount: 12 }],
+    };
+    mocks.getById.mockResolvedValue(record);
+    const wrapper = mount(TimeTrackerModal);
+    await wrapper.vm.open(record, undefined, [record]);
+    wrapper.findComponent(TimeSlotEditForm).vm.$emit('save', {
+      ...record,
+      relateId: undefined,
+      relateType: undefined,
+    });
+    await flushPromises();
+    const request = mocks.update.mock.calls.at(-1)?.[0];
+    expect(request).toMatchObject({ relateId: null, relateType: null });
+    expect(request).not.toHaveProperty('exercises');
+    wrapper.unmount();
+  });
   it('编辑保留历史 ID，保存失败不发出成功事件', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const record = { ...recommendation(540, 569), id: 'legacy-id' };

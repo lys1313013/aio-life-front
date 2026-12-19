@@ -24,6 +24,7 @@ import {
   Form,
   Input,
   InputNumber,
+  message,
   Spin,
   Textarea,
   theme,
@@ -204,8 +205,9 @@ const loadRelateTypes = async () => {
   }
 };
 
-// 判断是否为运动分类
-const isExerciseCategory = computed(() => {
+// 已有明细即使分类改名也要展示，避免编辑时静默清空。
+const showExercises = computed(() => {
+  if (formState.value.exercises.length > 0) return true;
   const categoryId = formState.value.categoryId;
   if (!categoryId) return false;
   const category = props.categories.find((c) => c.id === categoryId);
@@ -432,12 +434,10 @@ const handleTitleBlur = () => {
 };
 
 const handleCategoryChange = () => {
-  // 切换分类时如果不需要关联了，清除掉
-  if (currentRelateType.value) {
-    formState.value.relateType = currentRelateType.value;
-  } else {
+  // 阅读和观影使用不同的 ID 空间，切换类型时不能沿用上一条关联。
+  if (formState.value.relateType !== currentRelateType.value) {
     formState.value.relateId = undefined;
-    formState.value.relateType = undefined;
+    formState.value.relateType = currentRelateType.value;
   }
 
   formRef.value?.validateFields(['categoryId']).catch(() => {});
@@ -456,6 +456,14 @@ const handleSave = async () => {
     await formRef.value?.validate();
 
     if (startMinute.value === null || endMinute.value === null) return;
+    if (
+      formState.value.exercises.some(
+        (item) => !/^[1-9]\d*$/.test(item.exerciseTypeId),
+      )
+    ) {
+      message.error('请补全运动类型或删除对应明细');
+      return;
+    }
 
     const saveData: TimeSlotFormData = {
       id: formState.value.id,
@@ -464,9 +472,10 @@ const handleSave = async () => {
       categoryId: formState.value.categoryId,
       title: formState.value.title,
       description: formState.value.description,
-      exercises: isExerciseCategory.value
-        ? formState.value.exercises.filter((e) => e.exerciseTypeId)
-        : [],
+      exercises: formState.value.exercises.map((exercise) => ({
+        ...exercise,
+        exerciseCount: exercise.exerciseCount ?? 0,
+      })),
       relateId: formState.value.relateId,
       relateType: formState.value.relateType,
     };
@@ -554,7 +563,7 @@ const getExerciseTypeOption = (
 };
 
 const exerciseName = (typeId: string) =>
-  getExerciseTypeOption(typeId)?.label || '已选运动';
+  typeId ? getExerciseTypeOption(typeId)?.label || '已选运动' : '请选择运动类型';
 
 // 渲染运动类型图标
 const renderExerciseTypeIcon = (option: ExerciseTypeOption | undefined) => {
@@ -686,7 +695,7 @@ const handleDelete = () => {
       </Form.Item>
 
       <section
-        v-if="isExerciseCategory"
+        v-if="showExercises"
         class="exercise-section"
         aria-label="运动明细"
       >

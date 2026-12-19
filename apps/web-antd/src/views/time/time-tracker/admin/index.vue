@@ -39,6 +39,7 @@ import {
 import { AppModal as Modal } from '#/components/app-modal';
 import GlobalFloatBtn from '#/components/global-float-btn/index.vue';
 
+import { categoryChanges } from '../category-changes';
 import { isRootCategory, orderCategoryTree } from '../category-tree';
 import {
   CATEGORY_COLOR_PRESETS,
@@ -236,7 +237,7 @@ const editModalVisible = ref(false);
 const showIconPickerModal = ref(false);
 const formRef = ref();
 const isEdit = ref(false);
-const originalSortOrder = ref<number>();
+const originalCategory = ref<TimeTrackerCategoryEntity>();
 const selectedIconSet = ref('lucide');
 
 const handleIconSelect = (icon: string) => {
@@ -302,7 +303,6 @@ const handleAddCategory = (parentId = '') => {
 const handleEditCategory = (record: any) => {
   if (isCategoryWriting(record.id)) return;
   isEdit.value = true;
-  originalSortOrder.value = record.sortOrder;
   if (record.icon?.includes(':')) {
     const parts = record.icon.split(':');
     selectedIconSet.value = parts[0] || 'lucide';
@@ -310,6 +310,7 @@ const handleEditCategory = (record: any) => {
     selectedIconSet.value = 'lucide';
   }
   formState.value = { ...record, parentId: record.parentId ?? '' };
+  originalCategory.value = { ...formState.value };
   editModalVisible.value = true;
 };
 
@@ -369,13 +370,10 @@ const handleSubmitCategory = async () => {
     submitting.value = true;
 
     if (isEdit.value) {
-      if (!formState.value.id) return;
-      const sortOrder = formState.value.sortOrder;
+      if (!formState.value.id || !originalCategory.value) return;
       await adminUpdateCategory({
-        ...formState.value,
+        ...categoryChanges(formState.value, originalCategory.value),
         id: formState.value.id,
-        sortOrder:
-          sortOrder === originalSortOrder.value ? undefined : sortOrder,
       });
     } else {
       await adminSaveCategory(formState.value);

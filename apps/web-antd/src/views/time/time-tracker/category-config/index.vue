@@ -47,6 +47,7 @@ import {
 import { AppModal as Modal } from '#/components/app-modal';
 import GlobalFloatBtn from '#/components/global-float-btn/index.vue';
 
+import { categoryChanges } from '../category-changes';
 import { isRootCategory, orderCategoryTree } from '../category-tree';
 import {
   CATEGORY_COLOR_PRESETS,
@@ -384,28 +385,13 @@ const handleSaveCategory = async () => {
     await formRef.value.validate();
     submitLoading.value = true;
 
-    if (isOverrideMode.value) {
-      // 覆盖默认分类
-      const data = {
-        ...formState.value,
-        id: editingCategory.value?.templateId || editingCategory.value?.id,
-      };
-      if (
-        data.parentId === editingCategory.value?.parentId &&
-        data.inheritParent === editingCategory.value?.inheritParent
-      ) {
-        delete data.parentId;
-        delete data.inheritParent;
-      }
-      if (!data.id) return;
-      await updateCategory({ ...data, id: data.id });
-      message.success('设置已保存');
-    } else if (editingCategory.value?.id) {
-      // 更新私有分类
+    const previous = editingCategory.value;
+    if (previous?.id) {
       await updateCategory({
-        ...formState.value,
-        id: editingCategory.value.id,
+        ...categoryChanges(formState.value, previous),
+        id: previous.templateId || previous.id,
       });
+      if (isOverrideMode.value) message.success('设置已保存');
     } else {
       // 新增私有分类
       await saveCategory(formState.value);

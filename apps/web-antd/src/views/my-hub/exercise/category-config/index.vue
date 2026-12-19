@@ -35,6 +35,7 @@ import { AppModal as Modal } from '#/components/app-modal';
 import { CATEGORY_COLOR_PRESETS } from '#/constants/dict-category';
 import { getDictIconPresets } from '#/constants/dict-icon-presets';
 import { extractIconSet, getCategoryIcon } from '#/utils/dict-icon';
+import { dictionaryPatch } from '#/utils/dictionary-patch';
 
 withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false });
 
@@ -249,8 +250,13 @@ const handleSaveCategory = async () => {
     };
 
     if (id) {
-      // 更新
-      await update(payload);
+      const changes = dictionaryPatch(editingCategory.value, payload, [
+        'dictLabel',
+        'color',
+        'icon',
+        'isEnabled',
+      ]);
+      if (Object.keys(changes).length > 0) await update({ id, ...changes });
     } else {
       // 新增
       await insert(payload);
@@ -285,7 +291,10 @@ const initSortable = async () => {
         if (from === -1 || to === -1) return false;
         return categories.value
           .slice(Math.min(from, to), Math.max(from, to) + 1)
-          .every(({ id }) => !categoryWrites.value.has(id));
+          .every(
+            ({ id, isReadonly }) =>
+              isReadonly !== 1 && !categoryWrites.value.has(id),
+          );
       },
       onEnd: async ({ from, item, oldIndex, newIndex }) => {
         if (
@@ -307,10 +316,14 @@ const initSortable = async () => {
         const changes = ordered
           .map((record, index) => ({
             id: record.id as string,
+            readonly: record.isReadonly === 1,
             previous: record.sortOrder,
             sortOrder: index * 10,
           }))
-          .filter(({ previous, sortOrder }) => previous !== sortOrder);
+          .filter(
+            ({ previous, readonly, sortOrder }) =>
+              !readonly && previous !== sortOrder,
+          );
         if (changes.some(({ id }) => categoryWrites.value.has(id))) return;
 
         for (const { id } of changes) categoryWrites.value.set(id, 'sort');
@@ -408,7 +421,7 @@ onUnmounted(() => {
           <template #bodyCell="{ column, record }">
             <template v-if="column.key === 'drag'">
               <HolderOutlined
-                v-if="statusFilter === ''"
+                v-if="statusFilter === '' && record.isReadonly !== 1"
                 class="drag-handle cursor-move text-muted-foreground"
               />
             </template>

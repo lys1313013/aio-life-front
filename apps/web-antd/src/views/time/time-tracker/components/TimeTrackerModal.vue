@@ -176,7 +176,13 @@ const open = async (
     promises.push(
       getById(slot.id)
         .then((detail) => {
-          if (detail && editingSlot.value && editingSlot.value.id === slot.id) {
+          if (!detail) {
+            message.error('这条记录已不存在');
+            visible.value = false;
+            editingSlot.value = null;
+            return;
+          }
+          if (editingSlot.value?.id === slot.id) {
             editingSlot.value = {
               ...editingSlot.value,
               ...detail,
@@ -185,6 +191,8 @@ const open = async (
           }
         })
         .catch((error) => {
+          visible.value = false;
+          editingSlot.value = null;
           console.error('获取详情失败', error);
         }),
     );
@@ -246,7 +254,7 @@ const handleSave = async (formData: TimeSlotFormData) => {
     date: targetDate,
     exercises: formData.exercises,
     relateId: formData.relateId,
-    relateType: formData.relateType,
+    relateType: formData.relateId ? formData.relateType : undefined,
   };
 
   const overlaps = () =>
@@ -263,7 +271,25 @@ const handleSave = async (formData: TimeSlotFormData) => {
         return;
       }
       if (isEditMode.value) {
-        await update(newSlot as any);
+        const original = editingSlot.value;
+        if (!original) return;
+        const relationChanged =
+          original.relateId !== newSlot.relateId ||
+          original.relateType !== newSlot.relateType;
+        await update({
+          id: newSlot.id,
+          ...(newSlot.startMinute !== original.startMinute && { startMinute: newSlot.startMinute }),
+          ...(newSlot.endMinute !== original.endMinute && { endMinute: newSlot.endMinute }),
+          ...(newSlot.categoryId !== original.categoryId && { categoryId: newSlot.categoryId }),
+          ...((newSlot.title ?? '') !== (original.title ?? '') && { title: newSlot.title || null }),
+          ...((newSlot.description ?? '') !== (original.description ?? '') && { description: newSlot.description || null }),
+          ...(relationChanged && {
+            relateId: newSlot.relateId ?? null,
+            relateType: newSlot.relateType ?? null,
+          }),
+          ...(JSON.stringify(newSlot.exercises ?? []) !== JSON.stringify(original.exercises ?? []) &&
+            newSlot.exercises && { exercises: newSlot.exercises }),
+        });
         visible.value = false;
         emit('success', { action: 'update', slot: newSlot });
       } else {

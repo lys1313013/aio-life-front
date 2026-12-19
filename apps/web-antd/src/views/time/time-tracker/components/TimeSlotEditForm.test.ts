@@ -2,7 +2,7 @@ import type { TimeSlot } from '../types';
 
 import { flushPromises, shallowMount } from '@vue/test-utils';
 
-import { Button, Form } from 'ant-design-vue';
+import { Button, Form, message } from 'ant-design-vue';
 import { describe, expect, it, vi } from 'vitest';
 
 import TimeSlotEditForm from './TimeSlotEditForm.vue';
@@ -200,6 +200,35 @@ describe('时迹编辑器的闭区间输入', () => {
 });
 
 describe('二级运动分类', () => {
+  it('保留已有明细并拒绝把缺少类型的行当成删除', async () => {
+    const wrapper = mountForm(540, 569);
+    const warning = vi.spyOn(message, 'error').mockImplementation(vi.fn());
+    try {
+      const slot = wrapper.props('slot');
+      const item = { id: '9223372036854775001', exerciseTypeId: '' };
+      await wrapper.setProps({ slot: { ...slot, exercises: [item] } });
+      wrapper.findComponent(Form).vm.$emit('finish');
+      await flushPromises();
+      expect(warning).toHaveBeenCalledWith('请补全运动类型或删除对应明细');
+      expect(wrapper.emitted('save')).toBeUndefined();
+
+      const exercises = [{ ...item, exerciseTypeId: '9223372036854775002' }];
+      await wrapper.setProps({ slot: { ...slot, exercises } });
+      wrapper.findComponent(Form).vm.$emit('finish');
+      await flushPromises();
+      expect(wrapper.emitted('save')).toEqual([
+        [
+          expect.objectContaining({
+            exercises: [{ ...exercises[0], exerciseCount: 0 }],
+          }),
+        ],
+      ]);
+    } finally {
+      warning.mockRestore();
+      wrapper.unmount();
+    }
+  });
+
   it('选择跑步子分类时保留运动明细录入', async () => {
     const wrapper = mountForm(540, 569);
     await wrapper.setProps({

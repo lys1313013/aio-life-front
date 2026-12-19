@@ -130,8 +130,21 @@ const handleSubmit = async () => {
       await formApi.getValues<ApiRequests['ExerciseRecordCreateReq']>();
     let res;
     if (props.values && props.values.id) {
-      // 编辑模式
-      res = await update({ ...formData, id: props.values.id });
+      const previous = props.values;
+      const patch: ApiRequests['ExerciseRecordUpdateReq'] = {};
+      if (formData.exerciseTypeId !== previous.exerciseTypeId) {
+        patch.exerciseTypeId = formData.exerciseTypeId;
+      }
+      if (formData.exerciseDate !== previous.exerciseDate) {
+        patch.exerciseDate = formData.exerciseDate;
+      }
+      if ((formData.exerciseCount ?? 0) !== previous.exerciseCount) {
+        patch.exerciseCount = formData.exerciseCount ?? 0;
+      }
+      if ((formData.description || null) !== (previous.description || null)) {
+        patch.description = formData.description || null;
+      }
+      res = await update({ ...patch, id: previous.id });
     } else {
       // 新增模式
       res = await add(formData);

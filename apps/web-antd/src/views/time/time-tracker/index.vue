@@ -499,7 +499,11 @@ async function saveSlotTimes(slot: TimeSlot, previous: SlotTimes) {
   const times = { startMinute, endMinute };
   savingSlotTimes.value.set(id, times);
   try {
-    await update({ id, ...times });
+    await update({
+      id,
+      ...(startMinute !== previous.startMinute && { startMinute }),
+      ...(endMinute !== previous.endMinute && { endMinute }),
+    });
     if (loading.value) savedTimesDuringLoad.set(id, times);
     trendRefreshKey.value++;
   } catch {
