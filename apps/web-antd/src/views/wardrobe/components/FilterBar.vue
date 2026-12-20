@@ -36,6 +36,11 @@ const sortOptions: { label: string; value: WardrobeSort }[] = [
 
 const localKeyword = ref(props.keyword || '');
 
+function handleSort(value: unknown) {
+  const option = sortOptions.find((item) => item.value === value);
+  emit('update:sort', option?.value);
+}
+
 const handleSearch = () => {
   emit('update:keyword', localKeyword.value || undefined);
 };
@@ -74,7 +79,7 @@ const handleSearch = () => {
         allow-clear
         :value="sort"
         :options="sortOptions"
-        @update:value="emit('update:sort', $event)"
+        @update:value="handleSort"
       />
 
       <Input
