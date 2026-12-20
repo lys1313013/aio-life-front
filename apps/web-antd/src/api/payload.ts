@@ -3404,7 +3404,7 @@ const queryFields: Record<string, string[]> = {
   '/system/wechat-bill-rules/expense-types': [],
   '/bill-import/wechat-rules': [],
   '/notification/channels/wechat-mini': [],
-  '/weread/recent': ['cursor', 'pageSize'],
+  '/weread/recent': ['cursor', 'includeProgress', 'pageSize'],
   '/weread/connection': [],
   '/weread/stats': ['baseTime', 'mode'],
   '/weread/notes': ['bookId'],
