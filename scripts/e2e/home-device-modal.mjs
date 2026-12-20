@@ -285,7 +285,7 @@ try {
       await expect(
         editor.getByRole('switch', { name: '固定到首页' }),
       ).toBeChecked();
-      await editor.getByRole('button', { name: '喜爱度 5 颗红心' }).click();
+      await editor.getByRole('button', { name: '喜欢 5 颗红心' }).click();
       await editor.locator('input').first().fill('修改后的电脑');
       await editor
         .getByRole('button', { name: /保\s*存/, exact: true })
@@ -316,7 +316,7 @@ try {
         .locator('.ant-select-item-option-content')
         .filter({ hasText: /^吃灰中$/ })
         .click();
-      await form.getByRole('button', { name: '喜爱度 4 颗红心' }).click();
+      await form.getByRole('button', { name: '喜欢 4 颗红心' }).click();
       await pin.click();
       await expect(pin).not.toBeChecked();
       await expect(pin).not.toHaveClass(/ant-switch-checked/);

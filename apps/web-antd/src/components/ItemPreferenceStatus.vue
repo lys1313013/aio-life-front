@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { HeartFilled, PushpinFilled } from '@ant-design/icons-vue';
+import { PushpinFilled } from '@ant-design/icons-vue';
+
+import RatingHeart from './RatingHeart.vue';
 
 defineProps<{ isPinned?: number; rating?: null | number }>();
 </script>
@@ -16,10 +18,16 @@ defineProps<{ isPinned?: number; rating?: null | number }>();
     />
     <span
       v-if="(rating ?? 0) > 0"
-      class="inline-flex items-center gap-0.5"
-      :aria-label="`喜爱度 ${rating} 颗红心`"
+      role="img"
+      class="inline-flex items-center gap-[3px]"
+      :aria-label="`喜欢 ${rating} 颗红心`"
     >
-      <HeartFilled v-for="heart in rating" :key="heart" class="text-rose-500" />
+      <RatingHeart
+        v-for="heart in rating"
+        :key="heart"
+        filled
+        class="size-3.5"
+      />
     </span>
   </span>
 </template>
