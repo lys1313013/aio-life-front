@@ -32,7 +32,7 @@ const items = [
     cardKey: 'section.movie',
     group: 'section',
     title: '观影',
-    icon: 'lucide:clapperboard',
+    icon: 'svg:watch-display-play',
     isEnabled: 1,
     sortOrder: 1,
   },

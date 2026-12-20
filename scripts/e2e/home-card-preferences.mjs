@@ -22,10 +22,10 @@ const definitions = [
   ['section.watched', '待办', 'lucide:list-checks'],
   ['section.thoughts', '闪念', 'lucide:lightbulb'],
   ['section.goal', '目标', 'lucide:crosshair'],
-  ['section.anniversary', '纪念日', 'mdi:calendar-heart'],
-  ['section.reading', '阅读', 'lucide:book-open'],
+  ['section.anniversary', '纪念日', 'lucide:calendar-heart'],
+  ['section.reading', '阅读', 'mdi:book-open-page-variant-outline'],
   ['section.membership', '会员', 'lucide:crown'],
-  ['section.movie', '观影', 'lucide:clapperboard'],
+  ['section.movie', '观影', 'svg:watch-display-play'],
   ['section.exercise', '运动', 'mdi:run'],
   ['section.github', 'GitHub 最近提交', 'mdi:github'],
 ];

@@ -86,7 +86,7 @@ const routes: RouteRecordRaw[] = [
       {
         meta: {
           title: '纪念日',
-          icon: 'mdi:calendar-heart',
+          icon: 'lucide:calendar-heart',
         },
         name: 'anniversary',
         path: '/my-hub/anniversary',
@@ -95,7 +95,7 @@ const routes: RouteRecordRaw[] = [
       {
         meta: {
           title: '荣誉中心',
-          icon: 'ph:trophy-duotone',
+          icon: 'ph:trophy-bold',
         },
         name: 'honor',
         path: '/my-hub/honor',
@@ -104,7 +104,7 @@ const routes: RouteRecordRaw[] = [
       {
         meta: {
           title: '阅读记录',
-          icon: 'mdi:book-open-page-variant',
+          icon: 'mdi:book-open-page-variant-outline',
         },
         name: 'readRecord',
         path: '/my-hub/read-record',

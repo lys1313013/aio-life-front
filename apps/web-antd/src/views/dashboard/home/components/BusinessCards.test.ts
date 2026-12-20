@@ -23,10 +23,10 @@ vi.mock('#/store/menu-visuals', () => {
     'section.membership': { menuId: '4', icon: 'ant-design:gift-outlined' },
     'section.reading': {
       menuId: '2',
-      icon: 'lucide:book-open',
+      icon: 'mdi:book-open-page-variant-outline',
       iconColor: '#5c91ab',
     },
-    'section.movie': { menuId: '3', icon: 'lucide:clapperboard' },
+    'section.movie': { menuId: '3', icon: 'svg:watch-display-play' },
   };
   return {
     useMenuVisualsStore: () => ({
@@ -49,10 +49,10 @@ vi.mock('@vben/stores', () => ({
           {
             path: '/record/read',
             menuId: '2',
-            icon: 'lucide:book-open',
+            icon: 'mdi:book-open-page-variant-outline',
             iconColor: '#5c91ab',
           },
-          { path: '/record/movie', menuId: '3', icon: 'lucide:clapperboard' },
+          { path: '/record/movie', menuId: '3', icon: 'svg:watch-display-play' },
         ],
       },
     ],
@@ -306,10 +306,13 @@ describe('首页卡片显示规则', () => {
     const cards = wrapper.findAllComponents(BusinessListCard);
     expect(
       cards.find((card) => card.props('title') === '阅读')?.props(),
-    ).toMatchObject({ icon: 'lucide:book-open', iconColor: '#5c91ab' });
+    ).toMatchObject({
+      icon: 'mdi:book-open-page-variant-outline',
+      iconColor: '#5c91ab',
+    });
     expect(
       cards.find((card) => card.props('title') === '观影')?.props('icon'),
-    ).toBe('lucide:clapperboard');
+    ).toBe('svg:watch-display-play');
     expect(
       cards.find((card) => card.props('title') === '会员')?.props('icon'),
     ).toBe('ant-design:gift-outlined');
