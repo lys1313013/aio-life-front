@@ -68,7 +68,7 @@ const fixtures = {
   '/menu/preferences': { menus: [], hiddenMenuIds: [] },
   '/auth/wechat/web/capabilities': { enabled: false },
   '/wardrobe/categories': [],
-  '/wardrobe/items': [],
+  '/wardrobe/items': { items: [], total: 0, totalValue: 0, seasonCount: { 春: 0, 夏: 0, 秋: 0, 冬: 0 } },
   '/wardrobe/stats': {
     totalCount: 0,
     totalValue: 0,

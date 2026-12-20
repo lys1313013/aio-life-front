@@ -176,7 +176,7 @@ it.each(['device', 'wardrobe'] as const)(
     await flushPromises();
     expect(wrapper.emitted('visibility')?.at(-1)).toEqual([true]);
     expect(wrapper.findAll('.summary-row')).toHaveLength(4);
-    expect(wrapper.find('[aria-label="喜欢 3 颗红心"]').exists()).toBe(true);
+    expect(wrapper.find('[aria-label="喜爱度 3 颗红心"]').exists()).toBe(true);
     if (kind === 'wardrobe') {
       await wrapper.findAll('.summary-row')[3]!.trigger('click');
       expect(mocks.push).toHaveBeenCalledWith({

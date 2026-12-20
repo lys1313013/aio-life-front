@@ -3,9 +3,11 @@ import { computed, ref, watch } from 'vue';
 
 import { Switch } from 'ant-design-vue';
 
+import { itemRating } from '#/constants/item-rating';
+
 import RatingHeart from './RatingHeart.vue';
 
-const rating = defineModel<number>('rating', { default: 0 });
+const rating = defineModel<number>('rating', { default: itemRating.unrated });
 const isPinned = defineModel<number>('isPinned', { default: 0 });
 const change = ref<null | { from: number; to: number }>(null);
 const paperColors = [
@@ -50,9 +52,9 @@ watch(rating, (value) => {
 
 // 仅响应主动评分，详情回填不播放。增加时从左往右，减少时反向收回。
 const hearts = computed(() => {
-  const current = rating.value ?? 0;
+  const current = rating.value ?? itemRating.unrated;
   const from = change.value?.to === current ? change.value.from : current;
-  return [1, 2, 3, 4, 5].map((value) => {
+  return itemRating.levels.map((value) => {
     const added = value > from && value <= current;
     const removed = value > current && value <= from;
     let delay = 0;
@@ -70,8 +72,8 @@ const hearts = computed(() => {
 });
 
 function rate(heart: number) {
-  const from = rating.value ?? 0;
-  const to = from === heart ? 0 : heart;
+  const from = rating.value ?? itemRating.unrated;
+  const to = from === heart ? itemRating.unrated : heart;
   change.value = { from, to };
   rating.value = to;
 }
@@ -85,13 +87,13 @@ function finishMotion(value: number) {
 
 <template>
   <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-    <div role="group" aria-label="喜欢" class="flex items-center">
-      <span class="mr-1">喜欢</span>
+    <div role="group" :aria-label="itemRating.label" class="flex items-center">
+      <span class="mr-1">{{ itemRating.label }}</span>
       <button
         v-for="heart in hearts"
         :key="heart.value"
         type="button"
-        :aria-label="`喜欢 ${heart.value} 颗红心`"
+        :aria-label="`${itemRating.label} ${heart.value} 颗红心`"
         :aria-pressed="rating === heart.value"
         class="relative flex h-11 w-8 items-center justify-center overflow-visible rounded-md hover:bg-muted"
         @click="rate(heart.value)"

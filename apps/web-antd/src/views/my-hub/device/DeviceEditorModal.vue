@@ -27,6 +27,7 @@ import { changedFields } from '#/api/payload';
 import { AppModal, AppModalDelete } from '#/components/app-modal';
 import ImageUpload from '#/components/ImageUpload.vue';
 import ItemPreferences from '#/components/ItemPreferences.vue';
+import { itemRating } from '#/constants/item-rating';
 
 const props = defineProps<{
   deviceId?: string;
@@ -109,7 +110,7 @@ async function load() {
         }
       : {
           name: '',
-          rating: 0,
+          rating: itemRating.unrated,
           isPinned: 0,
           spec: '',
           purchasePrice: null,
