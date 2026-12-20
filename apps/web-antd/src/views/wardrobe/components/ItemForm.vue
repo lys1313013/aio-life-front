@@ -22,6 +22,7 @@ import { uploadWardrobePhoto } from '#/api/wardrobe';
 import { AppModal as Modal } from '#/components/app-modal';
 import ImageUpload from '#/components/ImageUpload.vue';
 import ItemPreferences from '#/components/ItemPreferences.vue';
+import { itemRating } from '#/constants/item-rating';
 
 import CategorySelect from './CategorySelect.vue';
 import { trackItemChanges } from './item-edit';
@@ -45,7 +46,7 @@ let changes: ReturnType<typeof trackItemChanges> | undefined;
 
 const formData = ref<WardrobeItemReq>({
   name: '',
-  rating: 0,
+  rating: itemRating.unrated,
   isPinned: 0,
   status: '1',
   categoryId: undefined,
@@ -91,7 +92,7 @@ watch(
       } else {
         formData.value = {
           name: '',
-          rating: 0,
+          rating: itemRating.unrated,
           isPinned: 0,
           status: '1',
           categoryId: undefined,

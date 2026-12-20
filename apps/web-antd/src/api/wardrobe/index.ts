@@ -1,6 +1,7 @@
 import type { ApiRequests } from '#/api/payload';
 
 import { pickPayload } from '#/api/payload';
+import { getQuery } from '#/api/query';
 import { requestClient } from '#/api/request';
 import { afterHomeSectionWrite } from '#/utils/home-section-change';
 
@@ -85,15 +86,29 @@ export interface WardrobeStatsVO {
 
 // ==================== 衣物接口 ====================
 
-/**
- * 查询衣物列表
- */
+export type WardrobeSort =
+  | 'PRICE_ASC'
+  | 'PRICE_DESC'
+  | 'RATING_ASC'
+  | 'RATING_DESC';
+
+export interface WardrobeItemPage {
+  items: WardrobeItemVO[];
+  seasonCount: Record<string, number>;
+  total: number;
+  totalValue: number;
+}
+
+/** 查询当前页和全部匹配衣物的统计。 */
 export async function getWardrobeItems(params: {
   categoryId?: string;
   keyword?: string;
+  page: number;
+  pageSize: number;
   season?: string;
+  sort?: WardrobeSort;
 }) {
-  return requestClient.get<WardrobeItemVO[]>('/wardrobe/items', { params });
+  return getQuery<WardrobeItemPage>('/wardrobe/items', params);
 }
 
 /**

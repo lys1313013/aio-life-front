@@ -81,6 +81,7 @@ const { blobUrl: coverImage, loading: imageLoading } = useAuthImageUrl(
             :is-pinned="item.isPinned"
             :rating="item.rating"
           />
+          <span v-if="item.purchasePrice != null">¥ {{ item.purchasePrice }}</span>
           <span>{{ wardrobeStatusLabel(item.status) }}</span>
           <span v-if="item.categoryName" class="tag">{{
             item.categoryName

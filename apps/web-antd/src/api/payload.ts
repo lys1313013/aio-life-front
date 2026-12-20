@@ -3471,7 +3471,14 @@ const queryFields: Record<string, string[]> = {
   '/system/regions/{code}/path': [],
   '/menu/preferences': ['client'],
   '/system/wardrobe-categories': [],
-  '/wardrobe/items': ['categoryId', 'keyword', 'season'],
+  '/wardrobe/items': [
+    'categoryId',
+    'keyword',
+    'page',
+    'pageSize',
+    'season',
+    'sort',
+  ],
   '/wardrobe/items/{id}': [],
   '/wardrobe/stats': [],
   '/wardrobe/categories': [],
@@ -6255,6 +6262,13 @@ export interface UsernameChangeVO {
   accountUsername: null | string;
   year: number;
   remainingChanges: number;
+}
+
+export interface WardrobeItemPageVO {
+  items: Array<WardrobeItemVO> | null;
+  total: null | number;
+  totalValue: null | number | string;
+  seasonCount: null | Record<string, unknown>;
 }
 
 export interface WardrobeItemVO {

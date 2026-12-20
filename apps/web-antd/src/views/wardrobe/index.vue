@@ -2,11 +2,12 @@
 import type { WardrobeItemSaveReq } from '#/api/payload';
 import type {
   CategoryVO,
+  WardrobeItemPage,
   WardrobeItemVO,
-  WardrobeStatsVO,
+  WardrobeSort,
 } from '#/api/wardrobe';
 
-import { computed, onMounted, ref, watch } from 'vue';
+import { onMounted, ref, watch } from 'vue';
 
 import {
   Button,
@@ -14,6 +15,7 @@ import {
   Col,
   Empty,
   message,
+  Pagination,
   Row,
   Spin,
   Statistic,
@@ -24,7 +26,6 @@ import {
   getCategories,
   getWardrobeItem,
   getWardrobeItems,
-  getWardrobeStats,
   saveWardrobeItem,
   updateWardrobeItem,
 } from '#/api/wardrobe';
@@ -38,7 +39,12 @@ import ItemForm from './components/ItemForm.vue';
 const loading = ref(false);
 const items = ref<WardrobeItemVO[]>([]);
 const categories = ref<CategoryVO[]>([]);
-const stats = ref<null | WardrobeStatsVO>(null);
+const stats = ref<null | Omit<WardrobeItemPage, 'items'>>(null);
+const sort = ref<WardrobeSort>();
+const pageSize = 30;
+const page = ref(1);
+const pagePending = ref(false);
+const failedPage = ref<null | number>(null);
 
 // 筛选条件
 const selectedCategoryId = ref<string>();
@@ -56,44 +62,46 @@ const updatedItems = new Map<
   string,
   { item: WardrobeItemVO; revision: number }
 >();
-let statsRevision = 0;
+let targetPage = 1;
 let itemsRevision = 0;
 let itemChangeRevision = 0;
 
-const filteredItems = computed(() => {
-  let result = items.value;
-  if (selectedCategoryId.value) {
-    result = result.filter((i) => i.categoryId === selectedCategoryId.value);
-  }
-  if (selectedSeason.value) {
-    result = result.filter((i) => i.season?.includes(selectedSeason.value!));
-  }
-  if (keyword.value) {
-    const k = keyword.value.toLowerCase();
-    result = result.filter(
-      (i) =>
-        i.name.toLowerCase().includes(k) ||
-        i.color?.toLowerCase().includes(k) ||
-        i.brand?.toLowerCase().includes(k),
-    );
-  }
-  return result;
-});
+watch([selectedCategoryId, selectedSeason, keyword, sort], () => loadItems(1));
 
-async function loadItems() {
+async function loadItems(target = targetPage): Promise<void> {
+  targetPage = target;
   const request = ++itemsRevision;
   const startedAfter = itemChangeRevision;
+  pagePending.value = true;
+  failedPage.value = null;
   try {
-    const result = await getWardrobeItems({});
+    const result = await getWardrobeItems({
+      categoryId: selectedCategoryId.value,
+      keyword: keyword.value?.trim() || undefined,
+      page: target,
+      pageSize,
+      season: selectedSeason.value,
+      sort: sort.value,
+    });
     if (request !== itemsRevision) return;
-    items.value = result
+    if (!Number.isSafeInteger(result.total) || result.total < 0) {
+      throw new Error('衣物总数异常');
+    }
+    const last = Math.max(1, Math.ceil(result.total / pageSize));
+    if (target > last) return loadItems(last);
+    const { items: rows, ...summary } = result;
+    items.value = rows
       .filter((item) => !deletedIds.has(item.id))
       .map((item) => {
         const saved = updatedItems.get(item.id);
         return saved && saved.revision > startedAfter ? saved.item : item;
       });
+    stats.value = summary;
+    page.value = target;
   } catch {
-    // 请求客户端已提示。
+    if (request === itemsRevision) failedPage.value = target;
+  } finally {
+    if (request === itemsRevision) pagePending.value = false;
   }
 }
 
@@ -138,16 +146,6 @@ watch(deepLinkResetVersion, () => {
   editingItem.value = null;
 });
 
-async function refreshStats() {
-  const revision = ++statsRevision;
-  try {
-    const result = await getWardrobeStats();
-    if (revision === statsRevision) stats.value = result;
-  } catch {
-    // 请求客户端已提示。
-  }
-}
-
 const handleDelete = async (id: string) => {
   if (
     deletingIds.value.has(id) ||
@@ -161,7 +159,8 @@ const handleDelete = async (id: string) => {
     updatedItems.delete(id);
     items.value = items.value.filter((item) => item.id !== id);
     message.success('删除成功');
-    void refreshStats();
+    // 删除会移动分页边界，补齐当前页并同步总数。
+    void loadItems();
   } catch {
     // 请求客户端已提示。
   } finally {
@@ -183,10 +182,16 @@ const handleSave = async (data: WardrobeItemSaveReq, id?: string) => {
       await saveWardrobeItem(data);
     }
     formVisible.value = false;
-    void refreshStats();
-    // 创建响应没有 ID，单独补读衣物列表；编辑只刷新对应记录。
-    if (id) void reloadItem(id);
-    else void loadItems();
+    // 价格和季节影响汇总，筛选或排序字段变更也可能让衣物移出当前页。
+    const affectsPage =
+      'purchasePrice' in data ||
+      'season' in data ||
+      (sort.value?.startsWith('RATING') && 'rating' in data) ||
+      (selectedCategoryId.value && 'categoryId' in data) ||
+      (keyword.value && ['name', 'color', 'brand'].some((key) => key in data));
+    if (!id) void loadItems(1);
+    else if (affectsPage) void loadItems();
+    else void reloadItem(id);
   } catch {
     // 请求客户端已提示。
   } finally {
@@ -198,7 +203,6 @@ onMounted(async () => {
   loading.value = true;
   await Promise.allSettled([
     loadItems(),
-    refreshStats(),
     getCategories().then((result) => {
       categories.value = result;
     }),
@@ -215,7 +219,7 @@ onMounted(async () => {
       <Row :gutter="[16, 16]" class="stats-row">
         <Col :xs="12" :md="6">
           <Card size="small" class="h-full">
-            <Statistic title="衣物总数" :value="stats?.totalCount || 0" />
+            <Statistic title="衣物总数" :value="stats?.total || 0" />
           </Card>
         </Col>
         <Col :xs="12" :md="8">
@@ -249,15 +253,20 @@ onMounted(async () => {
         v-model:selected-category-id="selectedCategoryId"
         v-model:selected-season="selectedSeason"
         v-model:keyword="keyword"
+        v-model:sort="sort"
         :categories="categories"
       />
 
-      <!-- 设备墙 -->
-      <div class="wardrobe-grid">
-        <Empty v-if="filteredItems.length === 0" description="暂无衣物" />
-        <Row v-else :gutter="[16, 16]">
+      <div class="wardrobe-grid" :aria-busy="pagePending">
+        <Button v-if="failedPage" @click="loadItems()">重试加载</Button>
+        <Spin v-if="pagePending && !loading" class="absolute right-0" size="small" />
+        <Empty
+          v-if="!items.length && !pagePending && !failedPage"
+          description="暂无衣物"
+        />
+        <Row v-if="items.length" :gutter="[16, 16]">
           <Col
-            v-for="item in filteredItems"
+            v-for="item in items"
             :key="item.id"
             :xs="12"
             :sm="8"
@@ -273,6 +282,15 @@ onMounted(async () => {
             />
           </Col>
         </Row>
+        <Pagination
+          v-if="stats && stats.total > pageSize"
+          class="mt-4 text-right"
+          :current="page"
+          :page-size="pageSize"
+          :total="stats.total"
+          :show-size-changer="false"
+          @change="loadItems"
+        />
       </div>
     </Spin>
 
@@ -316,6 +334,7 @@ onMounted(async () => {
 }
 
 .wardrobe-grid {
+  position: relative;
   margin-bottom: 80px;
 }
 </style>

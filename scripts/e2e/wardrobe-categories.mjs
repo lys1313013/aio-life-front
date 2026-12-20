@@ -100,8 +100,8 @@ const fixtures = {
   '/auth/wechat/web/capabilities': { enabled: false },
   '/wardrobe/categories': categories,
   '/wardrobe/items': [
-    { id: '51', name: '通勤背包', categoryId: '1201' },
-    { id: '52', name: '旅行背包', categoryId: bagId },
+    { id: '51', name: '通勤背包', categoryId: '1201', rating: 2, purchasePrice: 80 },
+    { id: '52', name: '旅行背包', categoryId: bagId, rating: 4, purchasePrice: 120 },
   ],
   '/wardrobe/stats': {
     totalCount: 2,
@@ -150,6 +150,15 @@ await page.route(`${origin}/api/**`, async (route) => {
     savedItems.push(req.postDataJSON());
     return ok(null);
   }
+  if (key === '/wardrobe/items') {
+    const params = new URL(req.url()).searchParams;
+    const category = params.get('categoryId');
+    const items = fixtures[key].filter((row) => !category || row.categoryId === category);
+    if (params.get('sort') === 'RATING_DESC') items.sort((a, b) => b.rating - a.rating);
+    if (params.get('sort') === 'PRICE_ASC') items.sort((a, b) => a.purchasePrice - b.purchasePrice);
+    const totalValue = items.reduce((sum, item) => sum + item.purchasePrice, 0);
+    return ok({ items, total: items.length, totalValue, seasonCount: { 春: 0, 夏: 0, 秋: 0, 冬: 0 } });
+  }
   if (Object.hasOwn(fixtures, key)) return ok(fixtures[key]);
   if (key === path || key.startsWith(`${path}/`)) {
     if (req.method() === 'GET') {
@@ -196,9 +205,16 @@ async function setupViewport(width, mode) {
     });
 }
 async function checkCategorySelection(shot) {
-  const filter = page.locator('.filter-tags .ant-select');
+  const filter = page.locator('.wardrobe-category-filter');
   const names = page.locator('.wardrobe-item-card .item-name');
   const tree = page.locator('.ant-select-dropdown:visible');
+  await expect(names).toHaveText(['通勤背包', '旅行背包']);
+  const sort = page.locator('.wardrobe-sort');
+  await sort.click();
+  await tree.getByText('喜爱度从高到低', { exact: true }).click();
+  await expect(names).toHaveText(['旅行背包', '通勤背包']);
+  await sort.click();
+  await tree.getByText('价格从低到高', { exact: true }).click();
   await expect(names).toHaveText(['通勤背包', '旅行背包']);
   await filter.click();
   await expect(tree.getByText('上衣', { exact: true })).toBeVisible();
