@@ -21,6 +21,7 @@ import {
   getAchievements,
   markAchievementsSeen,
   refreshAchievements,
+  setAchievementWear,
 } from '#/api/core/achievement';
 import { useSecondaryLockStore } from '#/store/secondary-lock';
 import { findMenuChain } from '#/utils/menu-chain';
@@ -67,6 +68,8 @@ export function useAchievements() {
     }),
   );
   const loading = ref(false);
+  const savingWear = ref(false);
+  let wearVersion = 0;
   const error = ref('');
   const warning = computed(() => {
     const failed = data.value?.failedSources ?? [];
@@ -97,6 +100,24 @@ export function useAchievements() {
     }
   }
 
+  async function toggleWear(item: Badge) {
+    if (!active || !data.value || !earned(item) || savingWear.value) return;
+    const ownerVersion = version;
+    savingWear.value = true;
+    try {
+      const result = await setAchievementWear(item.code, {
+        worn: data.value.wornCode !== item.code,
+      });
+      if (version !== ownerVersion || !data.value) return;
+      wearVersion++;
+      data.value = { ...data.value, wornCode: result.wornCode };
+    } catch {
+      // 请求客户端已提示错误，保留上一次成功的佩戴状态。
+    } finally {
+      if (version === ownerVersion) savingWear.value = false;
+    }
+  }
+
   function notify() {
     const codes = items.value
       .filter((item) => earned(item) && item.unread && !notified.has(item.code))
@@ -115,9 +136,21 @@ export function useAchievements() {
     version++;
     clearTimeout(timer);
     loading.value = false;
+    savingWear.value = false;
     selected.value = '';
     error.value = '';
     data.value = null;
+  }
+
+  async function readSnapshot(refresh: boolean, requestVersion: number) {
+    const before = wearVersion;
+    const result = await (refresh ? refreshAchievements() : getAchievements());
+    if (requestVersion !== version) return;
+    if (before !== wearVersion && data.value) {
+      result.wornCode = data.value.wornCode;
+    }
+    data.value = result;
+    return result;
   }
 
   async function load(snapshot = false, polls = 0) {
@@ -141,17 +174,16 @@ export function useAchievements() {
           error.value = '验证失败';
         return;
       }
-      if (!data.value || snapshot || data.value.refreshing) {
-        const result = await getAchievements();
-        if (requestVersion !== version) return;
-        data.value = result;
+      let current = data.value;
+      if (!current || snapshot || current.refreshing) {
+        current = (await readSnapshot(false, requestVersion)) ?? null;
+        if (!current || requestVersion !== version) return;
       }
-      if (!snapshot && !data.value.refreshing) {
-        const result = await refreshAchievements();
-        if (requestVersion !== version) return;
-        data.value = result;
+      if (!snapshot && !current.refreshing) {
+        current = (await readSnapshot(true, requestVersion)) ?? null;
+        if (!current || requestVersion !== version) return;
       }
-      if (data.value.refreshing) {
+      if (current.refreshing) {
         if (polls < MAX_POLLS) {
           timer = setTimeout(() => load(true, polls + 1), POLL_DELAY);
         } else {
@@ -221,6 +253,8 @@ export function useAchievements() {
     selected,
     detail,
     toggleFavorite,
+    toggleWear,
+    savingWear,
     favorites,
     show,
     load,

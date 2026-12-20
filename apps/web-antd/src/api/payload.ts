@@ -3,6 +3,10 @@ export interface AchievementSeenReq {
   codes: Array<string>;
 }
 
+export interface AchievementWearReq {
+  worn: boolean;
+}
+
 export interface AnniversaryRecordCreateReq {
   isPinned?: null | number;
   title?: null | string;
@@ -1516,6 +1520,7 @@ export interface WereadConnectionReq {
 
 export interface ApiRequests {
   AchievementSeenReq: AchievementSeenReq;
+  AchievementWearReq: AchievementWearReq;
   AnniversaryRecordCreateReq: AnniversaryRecordCreateReq;
   AnniversaryRecordUpdateReq: AnniversaryRecordUpdateReq;
   ApiKeyGenerateReq: ApiKeyGenerateReq;
@@ -1682,6 +1687,9 @@ export interface ApiRequests {
 const fields: Record<string, Record<string, null | string>> = {
   AchievementSeenReq: {
     codes: null,
+  },
+  AchievementWearReq: {
+    worn: null,
   },
   AnniversaryRecordCreateReq: {
     isPinned: null,
@@ -3604,6 +3612,12 @@ const requestModels: Array<{
     list: false,
   },
   {
+    method: 'PUT',
+    path: '/achievements/{id}/wear',
+    model: 'AchievementWearReq',
+    list: false,
+  },
+  {
     method: 'POST',
     path: '/achievements/seen',
     model: 'AchievementSeenReq',
@@ -4525,6 +4539,11 @@ export interface AchievementOverviewVO {
   refreshing: boolean;
   updatedAt: null | string;
   failedSources: Array<string> | null;
+  wornCode: null | string;
+}
+
+export interface AchievementWearVO {
+  wornCode: null | string;
 }
 
 export interface ActivityLogDetailVO {

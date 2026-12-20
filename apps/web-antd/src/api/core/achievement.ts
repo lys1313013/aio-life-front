@@ -1,4 +1,8 @@
-import type { AchievementOverviewVO, ApiRequests } from '#/api/payload';
+import type {
+  AchievementOverviewVO,
+  AchievementWearVO,
+  ApiRequests,
+} from '#/api/payload';
 
 import { pickPayload } from '#/api/payload';
 import { requestClient } from '#/api/request';
@@ -7,6 +11,16 @@ const path = '/achievements';
 
 export async function getAchievements() {
   return requestClient.get<AchievementOverviewVO>(path);
+}
+
+export async function setAchievementWear(
+  code: string,
+  data: ApiRequests['AchievementWearReq'],
+) {
+  return requestClient.put<AchievementWearVO>(
+    `${path}/${code}/wear`,
+    pickPayload('AchievementWearReq', data),
+  );
 }
 
 export async function refreshAchievements() {

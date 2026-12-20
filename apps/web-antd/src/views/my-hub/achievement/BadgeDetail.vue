@@ -14,8 +14,13 @@ import BadgeArt from './BadgeArt.vue';
 import { earned, label, subtitle } from './model';
 import { useBadgeShare } from './share';
 
-const props = defineProps<{ badge: Badge; favorite: boolean }>();
-defineEmits<{ close: []; favorite: [] }>();
+const props = defineProps<{
+  badge: Badge;
+  favorite: boolean;
+  savingWear: boolean;
+  worn: boolean;
+}>();
+defineEmits<{ close: []; favorite: []; wear: [] }>();
 const { busy, share } = useBadgeShare(() => props.badge);
 </script>
 
@@ -39,6 +44,15 @@ const { busy, share } = useBadgeShare(() => props.badge);
         class="text-muted-foreground"
         >自 {{ badge.trackingSince }} 起统计</small
       >
+      <Button
+        v-if="earned(badge)"
+        :loading="savingWear"
+        :aria-label="worn ? '摘下' : '佩戴'"
+        :aria-pressed="worn"
+        @click="$emit('wear')"
+      >
+        {{ worn ? '摘下' : '佩戴' }}
+      </Button>
     </div>
     <template #footer-leading>
       <template v-if="earned(badge)">

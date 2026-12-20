@@ -32,6 +32,8 @@ const {
   selected,
   detail,
   toggleFavorite,
+  toggleWear,
+  savingWear,
   favorites,
   show,
   load,
@@ -249,6 +251,11 @@ const syncPending = computed(
               {{ label(badge) }}
             </span>
             <span class="sub text-muted-foreground">
+              <span
+                v-if="earned(badge) && data?.wornCode === badge.code"
+                class="text-primary"
+                >佩戴中 · </span
+              >
               {{ history && badge.hidden ? '隐藏成就 · ' : '' }}{{ subtitle(badge) }}
             </span>
             <span v-if="!earned(badge) && progress(badge) !== null" class="bar"
@@ -265,8 +272,11 @@ const syncPending = computed(
       :key="detail.code"
       :badge="detail"
       :favorite="favorites.has(detail.code)"
+      :worn="data?.wornCode === detail.code"
+      :saving-wear="savingWear"
       @close="selected = ''"
       @favorite="toggleFavorite(detail)"
+      @wear="toggleWear(detail)"
     />
   </section>
 </template>

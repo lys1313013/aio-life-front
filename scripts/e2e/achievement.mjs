@@ -97,6 +97,7 @@ try {
   let hold = true;
   let release;
   let polls = 0;
+  let wornCode = null;
   let pending = false;
   await page.route('**/api/**', async (route) => {
     if (!new URL(route.request().url()).pathname.startsWith('/api/'))
@@ -129,10 +130,18 @@ try {
       if (path === '/achievements') polls++;
       data = {
         items: rows,
+        wornCode,
         refreshing,
         updatedAt: '2026-12-20 18:00:00',
         failedSources: [],
       };
+    }
+    if (path === '/achievements/01/wear') {
+      assert.equal(req.method(), 'PUT');
+      const body = req.postDataJSON();
+      assert.deepEqual(body, { worn: wornCode === null });
+      wornCode = body.worn ? '01' : null;
+      data = { wornCode };
     }
     if (path === '/achievements/seen') seen.push(req.postDataJSON());
     return route.fulfill({ json: { code: 0, message: null, data } });
@@ -223,12 +232,17 @@ try {
       assert.ok(await album.evaluate((el) => el.scrollWidth <= el.clientWidth));
       await pin('04').click();
       await expect(page.locator('.detail p')).toHaveText(pins[3].condition);
+      await expect(page.locator('.detail [aria-label="佩戴"]')).toHaveCount(0);
       await expect(page.locator('.app-modal-footer [aria-label="分享"]')).toHaveCount(0);
       await page.locator('.app-modal-footer button').last().click();
       await expect(page.locator('.app-modal')).toHaveCount(0);
       await pin('01').click();
       const detail = page.locator('.detail');
       await expect(detail).toBeVisible();
+      await detail.getByRole('button', { name: '佩戴' }).click();
+      await expect(pin('01')).toContainText('佩戴中');
+      await detail.getByRole('button', { name: '摘下' }).click();
+      await expect(pin('01')).not.toContainText('佩戴中');
       await page.locator('.app-modal-footer [aria-label="收藏到本机"]').click();
       await expect(
         page.locator('.app-modal-footer [aria-label="取消收藏"]'),
