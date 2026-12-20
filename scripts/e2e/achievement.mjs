@@ -198,6 +198,21 @@ try {
   const after = await metrics();
   for (const [i, v] of before.entries())
     assert.ok(Math.abs(v - after[i]) <= 2, JSON.stringify({ before, after }));
+
+  const topArt = album.locator('.highlights img, [data-code="03"] img');
+  const loadedTopArt = () =>
+    topArt.evaluateAll(
+      (elements) => elements.filter((img) => img.naturalWidth > 0).length,
+    );
+  // 两枚最近解锁、三枚即将达成和首组的隐藏成就。
+  await expect.poll(loadedTopArt).toBe(6);
+  await pin('150').scrollIntoViewIfNeeded();
+  await expect(pin('150').locator('img')).toBeInViewport();
+  await expect(album.locator('.overview')).not.toBeInViewport();
+  await album.locator('.head').scrollIntoViewIfNeeded();
+  await expect(album.locator('.overview')).toBeInViewport();
+  await expect.poll(loadedTopArt).toBe(6);
+
   const refresh = album.locator('.head button');
   const settle = () =>
     expect(album).toHaveAttribute('aria-busy', 'false', { timeout: 12_000 });

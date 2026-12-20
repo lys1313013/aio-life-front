@@ -4,7 +4,6 @@ import type { Filter } from './model';
 import { computed, ref, watch } from 'vue';
 
 import {
-  CheckCircleFilled,
   HeartFilled,
   ReloadOutlined,
   SearchOutlined,
@@ -236,19 +235,17 @@ const syncPending = computed(
             :data-code="badge.code"
             @click="show(badge)"
           >
-            <BadgeArt :badge="badge" />
-            <span class="name">
+            <span class="badge-frame">
+              <BadgeArt :badge="badge" />
               <HeartFilled
                 v-if="earned(badge) && favorites.has(badge.code)"
-                class="text-destructive"
+                class="favorite text-destructive"
                 aria-label="已收藏"
               />
-              <CheckCircleFilled
-                v-else-if="earned(badge)"
-                class="text-primary"
-                aria-label="已解锁"
-              />
+            </span>
+            <span class="name">
               {{ label(badge) }}
+              <span v-if="earned(badge)" class="sr-only">已解锁</span>
             </span>
             <span class="sub text-muted-foreground">
               <span
@@ -404,7 +401,8 @@ h2 {
   aspect-ratio: 1;
 }
 
-.mini .badge-art {
+.mini .badge-art,
+.badge-frame .badge-art {
   width: 100%;
 }
 
@@ -482,6 +480,20 @@ h2 {
   transform: translateY(-3px);
 }
 
+.badge-frame {
+  position: relative;
+}
+
+.favorite {
+  position: absolute;
+  top: 0;
+  right: 0;
+  padding: 2px;
+  font-size: 14px;
+  background: hsl(var(--card));
+  border-radius: 50%;
+}
+
 .name,
 .mock-title {
   font-size: 14px;
@@ -512,6 +524,7 @@ h2 {
   border-radius: 50%;
 }
 
+.badge-frame,
 .mock-art {
   width: clamp(74px, 7vw, 94px);
   max-width: 100%;

@@ -4,13 +4,22 @@ import type { Badge } from './model';
 import { computed, ref, watch } from 'vue';
 
 import { LockOutlined, PictureOutlined } from '@ant-design/icons-vue';
-import { useElementVisibility } from '@vueuse/core';
+import { useIntersectionObserver } from '@vueuse/core';
 
 import { imageApiUrl } from '#/utils/file';
 
 const props = defineProps<{ badge: Badge; large?: boolean }>();
 const root = ref<HTMLElement>();
-const visible = useElementVisibility(root, { rootMargin: '120px', once: true });
+const shouldLoad = ref(false);
+const { isSupported, stop } = useIntersectionObserver(
+  root,
+  (entries) => {
+    if (!entries.some((entry) => entry.isIntersecting)) return;
+    shouldLoad.value = true;
+    stop();
+  },
+  { rootMargin: '120px' },
+);
 const failed = ref(false);
 const url = computed(() =>
   imageApiUrl(`/achievement-badges/${props.badge.code}.png`),
@@ -25,7 +34,7 @@ watch(url, () => {
     <LockOutlined v-if="badge.lockedMenuPath" class="symbol" />
     <PictureOutlined v-else-if="failed" class="symbol" />
     <img
-      v-else-if="visible || large"
+      v-else-if="shouldLoad || large || !isSupported"
       :src="url"
       :class="{ dim: !badge.unlocked }"
       alt=""
