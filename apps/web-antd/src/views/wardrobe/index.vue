@@ -184,6 +184,7 @@ const handleSave = async (data: WardrobeItemSaveReq, id?: string) => {
     formVisible.value = false;
     // 价格和季节影响汇总，筛选或排序字段变更也可能让衣物移出当前页。
     const affectsPage =
+      'isPinned' in data ||
       'purchasePrice' in data ||
       'season' in data ||
       (sort.value?.startsWith('RATING') && 'rating' in data) ||

@@ -108,6 +108,8 @@ const handleDelete = async (id: string) => {
 
 const sortedAnniversaries = computed(() => {
   return [...anniversaries.value].sort((a, b) => {
+    const pinned = Number(b.isPinned === 1) - Number(a.isPinned === 1);
+    if (pinned) return pinned;
     const diffA = Math.abs(getDays(a.targetDate));
     const diffB = Math.abs(getDays(b.targetDate));
     return diffA - diffB;

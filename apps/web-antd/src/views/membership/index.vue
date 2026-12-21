@@ -93,6 +93,8 @@ const filteredMembers = computed(() => {
         getCategoryMeta(item.category).value === selectedCategory.value,
     )
     .toSorted((a, b) => {
+      const pinned = Number(b.isPinned === 1) - Number(a.isPinned === 1);
+      if (pinned) return pinned;
       const rankA = a.status === 'expired' ? 1 : 0;
       const rankB = b.status === 'expired' ? 1 : 0;
       if (rankA !== rankB) return rankA - rankB;

@@ -2,7 +2,7 @@
 import type { GoalEntity, GoalQueryParams } from '#/api/core/goal';
 import type { ProgressStatus } from '#/api/core/progress-status';
 
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 
 import { CalendarOutlined, SearchOutlined } from '@ant-design/icons-vue';
 import {
@@ -37,6 +37,11 @@ const pendingPins = ref(new Map<string, 0 | 1>());
 
 // Data
 const goals = ref<GoalEntity[]>([]);
+const isPinned = (item: GoalEntity) =>
+  (pendingPins.value.get(item.id!) ?? item.isPinned) === 1;
+const sortedGoals = computed(() =>
+  goals.value.toSorted((a, b) => Number(isPinned(b)) - Number(isPinned(a))),
+);
 const loading = ref(false);
 const hasLoaded = ref(false);
 let generation = 0;
@@ -278,7 +283,7 @@ const getStatusBadgeColor = (status: ProgressStatus) => {
         class="grid grid-cols-2 gap-4 min-[480px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
       >
         <div
-          v-for="item in goals"
+          v-for="item in sortedGoals"
           :key="item.id"
           class="apple-card home-pin-surface group relative flex cursor-pointer flex-col justify-between rounded-2xl border border-border bg-card p-4 sm:p-6"
           @click="handleEdit(item)"
@@ -296,7 +301,7 @@ const getStatusBadgeColor = (status: ProgressStatus) => {
               <div class="flex items-center gap-1.5">
                 <HomePinButton
                   class="!h-11 !w-11"
-                  :pinned="(pendingPins.get(item.id!) ?? item.isPinned) === 1"
+                  :pinned="isPinned(item)"
                   :disabled="pendingPins.has(item.id!)"
                   reveal-on-hover
                   @toggle="handlePin(item)"
