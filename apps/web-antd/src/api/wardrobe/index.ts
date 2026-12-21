@@ -94,6 +94,7 @@ export type WardrobeSort =
 
 export interface WardrobeItemPage {
   items: WardrobeItemVO[];
+  usedCategoryIds: null | string[];
   seasonCount: Record<string, number>;
   total: number;
   totalValue: number;

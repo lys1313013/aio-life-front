@@ -6267,6 +6267,7 @@ export interface UsernameChangeVO {
 
 export interface WardrobeItemPageVO {
   items: Array<WardrobeItemVO> | null;
+  usedCategoryIds: Array<string> | null;
   total: null | number;
   totalValue: null | number | string;
   seasonCount: null | Record<string, unknown>;

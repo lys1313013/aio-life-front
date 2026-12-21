@@ -139,7 +139,7 @@ try {
           { path: '/wardrobe' },
         ],
         '/wardrobe/categories': [],
-        '/wardrobe/items': { items: [garment], total: 1, totalValue: 0, seasonCount: { 春: 1, 夏: 0, 秋: 0, 冬: 0 } },
+        '/wardrobe/items': { usedCategoryIds: [], items: [garment], total: 1, totalValue: 0, seasonCount: { 春: 1, 夏: 0, 秋: 0, 冬: 0 } },
         '/wardrobe/stats': { totalCount: 1, totalValue: 0, seasonCount: {} },
         '/userDictType/getByDictType': {
           dictDetailList: [deviceType],

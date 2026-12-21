@@ -157,7 +157,8 @@ await page.route(`${origin}/api/**`, async (route) => {
     if (params.get('sort') === 'RATING_DESC') items.sort((a, b) => b.rating - a.rating);
     if (params.get('sort') === 'PRICE_ASC') items.sort((a, b) => a.purchasePrice - b.purchasePrice);
     const totalValue = items.reduce((sum, item) => sum + item.purchasePrice, 0);
-    return ok({ items, total: items.length, totalValue, seasonCount: { 春: 0, 夏: 0, 秋: 0, 冬: 0 } });
+    const usedCategoryIds = params.get('page') === '1' ? fixtures[key].map(row => row.categoryId) : null;
+    return ok({ items, usedCategoryIds, total: items.length, totalValue, seasonCount: { 春: 0, 夏: 0, 秋: 0, 冬: 0 } });
   }
   if (Object.hasOwn(fixtures, key)) return ok(fixtures[key]);
   if (key === path || key.startsWith(`${path}/`)) {
