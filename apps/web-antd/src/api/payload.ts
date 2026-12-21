@@ -3203,6 +3203,7 @@ const queryFields: Record<string, string[]> = {
     'name',
     'page',
     'pageSize',
+    'sort',
     'startDate',
     'type',
   ],
