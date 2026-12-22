@@ -74,6 +74,13 @@ const queryPage = (page = 1, form = {}) =>
     form,
   );
 
+function expectExerciseTotals(days: number, records: number) {
+  expect(wrapper.findAll('.total-amount').map((item) => item.text())).toEqual([
+    `${days}天`,
+    `${records}条`,
+  ]);
+}
+
 beforeEach(() => {
   vi.useFakeTimers();
   vi.clearAllMocks();
@@ -148,7 +155,11 @@ it('桌面表格按分类 ID 显示图标和颜色，保留停用分类并兼容
 it('统计独立于明细分页，跨年数据完整且大整数类型ID不失真', async () => {
   await queryPage();
   await flushPromises();
-  expect(wrapper.get('.total-amount').text()).toBe('2次');
+  expect(wrapper.findAll('.total-label').map((item) => item.text())).toEqual([
+    '运动天数',
+    '记录条数',
+  ]);
+  expectExerciseTotals(2, 1005);
   expect(mocks.query).toHaveBeenCalledTimes(1);
   expect(mocks.summary).toHaveBeenCalledTimes(1);
   await queryPage(2);
@@ -181,7 +192,7 @@ it('日期筛选同时提交给分页和统计，空结果清除旧图表', asyn
     mocks.summary.mock.calls.at(-1)?.[0],
   );
   await vi.advanceTimersByTimeAsync(100);
-  expect(wrapper.get('.total-amount').text()).toBe('0次');
+  expectExerciseTotals(0, 0);
   expect(mocks.render.mock.calls.at(-1)?.[0].series[0].data).toEqual([]);
 });
 
@@ -207,16 +218,16 @@ it('迟到的统计不能覆盖新筛选，失败保留内容并允许重试', a
   ]);
   await older;
   await flushPromises();
-  expect(wrapper.get('.total-amount').text()).toBe('0次');
+  expectExerciseTotals(0, 0);
   mocks.summary.mockRejectedValueOnce(new Error('模拟失败'));
   await queryPage(1, { exerciseTypeId: typeId });
-  expect(wrapper.get('.total-amount').text()).toBe('0次');
+  expectExerciseTotals(0, 0);
   await wrapper.get('button[aria-label="重试运动统计"]').trigger('click');
   await flushPromises();
   expect(wrapper.find('button[aria-label="重试运动统计"]').exists()).toBe(
     false,
   );
-  expect(wrapper.get('.total-amount').text()).toBe('2次');
+  expectExerciseTotals(2, 1005);
 });
 
 it('类型较多时按次数降序分页展示图例，保留停用项名称并隐藏未匹配的 ID', async () => {
@@ -291,5 +302,5 @@ it('类型较多时按次数降序分页展示图例，保留停用项名称并�
     expect.objectContaining({ name: '未知类型', value: 1 }),
   );
   expect(JSON.stringify(pie)).not.toContain(missingId);
-  expect(wrapper.get('.total-amount').text()).toBe('20次');
+  expectExerciseTotals(2, 40);
 });

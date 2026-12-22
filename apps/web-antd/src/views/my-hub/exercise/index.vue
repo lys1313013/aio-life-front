@@ -170,7 +170,13 @@ const exerciseTypeStats = computed(() => {
     (a, b) => b.value - a.value,
   );
 });
-const totalExercise = computed(() => statisticsData.value.length);
+
+const exerciseDays = computed(
+  () => new Set(statisticsData.value.map((point) => point.exerciseDate)).size,
+);
+const recordCount = computed(() =>
+  statisticsData.value.reduce((sum, point) => sum + point.recordCount, 0),
+);
 
 // 计算按天统计数据（支持按运动类型筛选）
 const dailyStats = computed(() => {
@@ -368,7 +374,7 @@ const updateCharts = () => {
   });
 
   // 底部留给分页图例，圆环周围只常驻次数最高的六项。
-  const totalTimes = totalExercise.value;
+  const totalTimes = statisticsData.value.length;
   const legendHeightPercent = totalTimes > 0 ? 16 : 0;
   const pieData = typeData.map(({ name, value }, index) => {
     const show = index < 6;
@@ -1010,25 +1016,33 @@ const tableReload = () => {
     <!-- 图表区域 -->
     <Spin :spinning="statisticsLoading">
       <div class="charts-section">
-        <!-- 总运动次数卡片 -->
+        <!-- 运动汇总 -->
         <div class="total-card">
           <div
             class="total-content flex flex-col items-center justify-between gap-4 sm:flex-row"
           >
-            <div class="total-info w-full flex-1 text-center sm:w-auto">
-              <div class="total-label">
-                总运动次数
-                <Button
-                  v-if="statisticsError"
-                  class="retry-stats"
-                  aria-label="重试运动统计"
-                  type="text"
-                  @click="reloadStatsData(mobileLoadState.formValues)"
-                >
-                  <ReloadOutlined />
-                </Button>
+            <div
+              class="grid w-full grid-cols-2 gap-4 text-center sm:w-auto sm:flex-1"
+            >
+              <div>
+                <div class="total-label">
+                  运动天数
+                  <Button
+                    v-if="statisticsError"
+                    class="retry-stats"
+                    aria-label="重试运动统计"
+                    type="text"
+                    @click="reloadStatsData(mobileLoadState.formValues)"
+                  >
+                    <ReloadOutlined />
+                  </Button>
+                </div>
+                <div class="total-amount">{{ exerciseDays }}天</div>
               </div>
-              <div class="total-amount">{{ totalExercise }}次</div>
+              <div>
+                <div class="total-label">记录条数</div>
+                <div class="total-amount">{{ recordCount }}条</div>
+              </div>
             </div>
             <div
               class="flex w-full flex-col items-center gap-2 sm:w-auto sm:flex-row"
