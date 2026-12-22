@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import type { FormInstance } from 'ant-design-vue';
+import type { Rule } from 'ant-design-vue/es/form';
+
 import { onDeactivated, onUnmounted, ref, watch } from 'vue';
 
 import {
@@ -38,6 +41,12 @@ const emit = defineEmits<{ deleted: [id: string]; saved: [] }>();
 const AFormItem = AForm.Item;
 const ATextarea = AInput.TextArea;
 const open = defineModel<boolean>('open', { default: false });
+const formRef = ref<FormInstance>();
+const nameInput = ref<{ focus: () => void }>();
+const nameRules: Rule[] = [
+  { required: true, whitespace: true, message: '请输入设备名称' },
+  { max: 255, message: '设备名称不能超过 255 个字符' },
+];
 const newDevice = ref<any>({});
 const typeOptions = ref<any[]>([]);
 const statusOptions = ref<any[]>([]);
@@ -131,7 +140,15 @@ async function load() {
 }
 async function save() {
   if (loading.value || failed.value || saving.value || deleting.value) return;
+  if (!formRef.value) return;
   const current = version;
+  try {
+    await formRef.value.validate();
+  } catch {
+    if (current === version) nameInput.value?.focus();
+    return;
+  }
+  if (current !== version || saving.value || deleting.value) return;
   const values = deviceValues(newDevice.value);
   saving.value = true;
   try {
@@ -204,10 +221,20 @@ onUnmounted(() => {
       <ASpin v-if="loading" aria-label="加载中" />
       <AButton v-else @click="load">重新加载详情</AButton>
     </div>
-    <AForm v-else :model="newDevice" layout="vertical" class="device-form">
+    <AForm
+      v-else
+      ref="formRef"
+      :model="newDevice"
+      layout="vertical"
+      class="device-form"
+    >
       <div class="grid grid-cols-2 gap-3">
-        <AFormItem label="名称">
-          <AInput v-model:value="newDevice.name" />
+        <AFormItem label="名称" name="name" :rules="nameRules">
+          <AInput
+            ref="nameInput"
+            v-model:value="newDevice.name"
+            aria-label="设备名称"
+          />
         </AFormItem>
         <AFormItem label="配置">
           <AInput v-model:value="newDevice.spec" placeholder="" />
