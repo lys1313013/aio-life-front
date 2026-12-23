@@ -52,6 +52,10 @@ const iconOptions = computed(() => {
   return options;
 });
 
+function setSortOrder(value: null | number | string) {
+  draft.value.sortOrder = typeof value === 'number' ? value : null;
+}
+
 async function save() {
   if (saving.value || props.original?.preset) return;
   let changes: WardrobeCategorySaveReq;
@@ -143,11 +147,12 @@ async function save() {
         </FormItem>
         <FormItem label="排序" name="sortOrder" class="min-w-0">
           <InputNumber
-            v-model:value="draft.sortOrder"
+            :value="draft.sortOrder ?? undefined"
             class="!w-full"
             :min="-2147483648"
             :max="2147483647"
             :precision="0"
+            @update:value="setSortOrder"
           />
         </FormItem>
       </div>
