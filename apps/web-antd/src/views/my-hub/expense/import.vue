@@ -11,7 +11,7 @@ import { computed, ref } from 'vue';
 import { EchartsUI, useEcharts } from '@vben/plugins/echarts';
 
 import { DeleteOutlined } from '@ant-design/icons-vue';
-import { Button, Card, message, Popconfirm } from 'ant-design-vue';
+import { Button, Card, message, Popconfirm, Select } from 'ant-design-vue';
 import JSZip from 'jszip';
 
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
@@ -614,7 +614,9 @@ const filteredTransactions = computed(() => {
 
 // 支出类型和支付方式
 const dictOptions = ref<Array<any>>([]);
-const payTypeOptions = ref<Array<any>>([]);
+const payTypeOptions = ref<Array<UserDictDataEntity & { label: string }>>([]);
+const paymentsById = computed(() => new Map(payTypeOptions.value.map(item => [item.id, item.label])));
+const paymentOptions = computed(() => payTypeOptions.value.map(item => ({ value: item.id, label: item.label })));
 
 const defaultExpTypeId = computed(() => {
   return dictOptions.value.length > 0 ? dictOptions.value[0].id : '';
@@ -736,6 +738,13 @@ const gridOptions: VxeGridProps<RowType> = {
       },
     },
     {
+      field: 'payTypeId',
+      title: '支付方式',
+      minWidth: 126,
+      editRender: {},
+      slots: { default: 'payment', edit: 'paymentEdit' },
+    },
+    {
       field: 'transactionStatus',
       title: '交易状态',
       sortable: true,
@@ -801,6 +810,10 @@ function submitData() {
   for (const row of transactions.value) {
     if (!row.expenseTypeId) {
       message.warning('请为每笔账单选择支出类型');
+      return;
+    }
+    if (!paymentsById.value.has(row.payTypeId)) {
+      message.warning('请为每笔账单选择可用的支付方式');
       return;
     }
     rows.push({ ...row, expenseTypeId: row.expenseTypeId, refundAmount: row.successfulRefund });
@@ -946,6 +959,14 @@ const [Grid, gridApi] = useVbenVxeGrid({ gridOptions } as any);
               重置过滤
             </Button>
           </div>
+        </template>
+        <template #payment="{ row }">
+          <span v-if="paymentsById.has(row.payTypeId)">{{ paymentsById.get(row.payTypeId) }}</span>
+          <span v-else class="text-destructive">请选择支付方式</span>
+        </template>
+        <template #paymentEdit="{ row }">
+          <Select v-model:value="row.payTypeId" class="w-full" aria-label="支付方式"
+            show-search option-filter-prop="label" :options="paymentOptions" />
         </template>
         <template #action="{ row }">
           <Popconfirm

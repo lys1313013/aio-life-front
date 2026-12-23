@@ -18,6 +18,7 @@ import { getFinanceCalendarDetails } from '#/api/core/finance-calendar';
 import { getByDictType } from '#/api/core/userDictType';
 import { AppModal } from '#/components/app-modal';
 import { formatFinanceAmount as money } from '#/components/finance-calendar/finance-calendar';
+import { onTagChange, updateRowLabels } from '#/components/finance-entry/expense-tag-events';
 import ExpenseFormModal from '#/components/finance-entry/ExpenseFormModal.vue';
 import IncomeFormModal from '#/components/finance-entry/IncomeFormModal.vue';
 
@@ -61,6 +62,7 @@ function changeKind(kind: FinanceRecordKind) {
   void load(1);
 }
 const rows = ref<FinanceCalendarDetail[]>([]);
+onTagChange((tag, removed) => updateRowLabels(rows.value, tag, removed));
 function rowAmount(row: FinanceCalendarDetail) {
   return displayedKind.value === 'income'
     ? row.grossAmount

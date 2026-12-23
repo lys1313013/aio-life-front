@@ -1,3 +1,4 @@
+import type { ExpenseTag } from './expense-tag';
 import type { HomeSections } from './home-sections';
 
 import { getQuery } from '#/api/query';
@@ -45,6 +46,7 @@ export async function getFinanceCalendar(
 }
 
 export interface FinanceCalendarDetail {
+  tags?: ExpenseTag[];
   id: string;
   bookkeepingAmount?: null | number;
   transactionAmount?: null | number;

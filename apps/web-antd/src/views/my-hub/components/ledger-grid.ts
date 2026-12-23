@@ -39,3 +39,25 @@ export function latestLedgerQuery<T>() {
     return request;
   };
 }
+
+/** VXE 越界时只修正页码，筛选内最后几笔被移除后还需取得有效页的内容。 */
+export async function loadLedgerPage<
+  T extends { items: unknown[]; total: null | number },
+>(
+  page: number,
+  pageSize: number,
+  load: (current: number) => Promise<T>,
+): Promise<T> {
+  let result = await load(page);
+  while (
+    result.items.length === 0 &&
+    result.total != null &&
+    result.total > 0
+  ) {
+    const last = Math.ceil(result.total / pageSize);
+    if (last >= page) break;
+    page = last;
+    result = await load(page);
+  }
+  return result;
+}

@@ -3,6 +3,8 @@ import type {
   ExpenseDeviceChange,
   ExpenseDeviceSelection,
 } from '#/api/core/expense-device';
+import type { ExpenseTag } from '#/api/core/expense-tag';
+import type { ExpenseUpdateReq } from '#/api/payload';
 
 import { h, nextTick, onMounted, ref, toRaw } from 'vue';
 
@@ -17,6 +19,7 @@ import { getByDictType } from '#/api/core/userDictType';
 import { AppModalDelete } from '#/components/app-modal';
 import { getCategoryIcon } from '#/utils/dict-icon';
 
+import ExpenseTagField from './ExpenseTagField.vue';
 import ExpenseDeviceModal from './ExpenseDeviceModal.vue';
 
 defineOptions({
@@ -52,6 +55,14 @@ const tableReload = () => {
   emit('tableReload');
 };
 
+const tagManager = ref(false);
+const selectedTags = ref<string[]>([]);
+const initialTags = ref<ExpenseTag[]>([]);
+function tagPatch(): Pick<ExpenseUpdateReq, 'tagIds'> {
+  const initial = initialTags.value.map(tag=>tag.id);
+  const ids = selectedTags.value;
+  return ids.length === initial.length && ids.every(id=>initial.includes(id)) ? {} : {tagIds:[...ids]};
+}
 const deviceOpen = ref(false);
 const saving = ref(false);
 const deleting = ref(false);
@@ -74,7 +85,7 @@ function updateDevice(change: ExpenseDeviceChange) {
 }
 async function remove() {
   const id = originalValues.value.id;
-  if (!id || saving.value || deleting.value || deviceOpen.value) return;
+  if (!id || saving.value || deleting.value || deviceOpen.value || tagManager.value) return;
   deleting.value = true;
   try {
     const result = await deleteData({ id });
@@ -225,6 +236,11 @@ const [Form, formApi] = useAppForm({
     },
     {
       component: 'Input',
+      fieldName: 'expenseTags',
+      label: '标签',
+    },
+    {
+      component: 'Input',
       componentProps: {
         placeholder: '请输入',
       },
@@ -243,6 +259,8 @@ const [Form, formApi] = useAppForm({
 
 // 重置表单数据
 const resetForm = () => {
+  selectedTags.value = [];
+  initialTags.value = [];
   formApi.setValues({
     bookkeepingAmount: '',
     transactionAmount: '',
@@ -255,10 +273,10 @@ const resetForm = () => {
 
 const [Modal, modalApi] = useVbenModal({
   onCancel() {
-    if (!deleting.value && !deviceOpen.value) modalApi.close();
+    if (!deleting.value && !deviceOpen.value && !tagManager.value) modalApi.close();
   },
   onConfirm: async () => {
-    if (saving.value || deleting.value || deviceOpen.value) return;
+    if (saving.value || deleting.value || deviceOpen.value || tagManager.value) return;
     saving.value = true;
     modalApi.lock();
     try {
@@ -295,8 +313,11 @@ const [Modal, modalApi] = useVbenModal({
         processedData.expenseTime = `${processedData.expenseTime} 00:00:00`;
       }
 
+      let tagsOnly = false;
       if (processedData.id) {
-        await updateData({
+        const changes = tagPatch();
+        const update: ExpenseUpdateReq = {
+          ...changes,
           id: processedData.id,
           transactionAmount: processedData.transactionAmount,
           refundAmount: processedData.refundAmount,
@@ -305,13 +326,28 @@ const [Modal, modalApi] = useVbenModal({
           payTypeId: processedData.payTypeId,
           expenseTime: processedData.expenseTime,
           remark: processedData.remark === '' ? null : processedData.remark,
-        });
+        };
+        if (update.payTypeId === originalValues.value.payTypeId) delete update.payTypeId;
+        if (changes.tagIds) {
+          // 只改标签时不回写打开表单时的金额、退款和导入字段。
+          for (const key of ['transactionAmount', 'refundAmount', 'bookkeepingAmount',
+            'expenseTypeId', 'payTypeId', 'expenseTime', 'remark'] as const) {
+            const previous = originalValues.value[key];
+            if (String(update[key] ?? '') === String(previous ?? '')) delete update[key];
+          }
+          tagsOnly = Object.entries(update).every(
+            ([key, value]) => key === 'id' || key === 'tagIds' || value === undefined,
+          );
+        }
+        await updateData(update);
       } else {
         await insertData({
           ...processedData,
+          ...tagPatch(),
           bookkeepingAmount: processedData.bookkeepingAmount,
           expenseTime: processedData.expenseTime,
           expenseTypeId: processedData.expenseTypeId,
+          payTypeId: processedData.payTypeId,
           deviceId: deviceSelection.value?.deviceId,
           newDevice: deviceSelection.value?.newDevice,
         });
@@ -328,7 +364,7 @@ const [Modal, modalApi] = useVbenModal({
         // 普通模式：关闭弹窗
         modalApi.close();
         if (processedData.id) {
-          emit('updateSuccess', processedData);
+          emit('updateSuccess', processedData, tagsOnly);
         } else {
           tableReload();
         }
@@ -346,6 +382,8 @@ const [Modal, modalApi] = useVbenModal({
         moreOpen.value = false;
         const { values = {} } = modalApi.getData<Record<string, any>>() ?? {};
         originalValues.value = { ...values };
+        initialTags.value = [...(values.tags ?? [])];
+        selectedTags.value = initialTags.value.map(tag=>tag.id);
         deviceSelection.value = null;
         // 处理日期字段显示
         const processedValues = { ...values };
@@ -370,6 +408,7 @@ const [Modal, modalApi] = useVbenModal({
       });
     } else {
       // 弹窗关闭时重置连续录入模式
+      tagManager.value = false;
       continuousMode.value = false;
       deviceOpen.value = false;
     }
@@ -379,10 +418,10 @@ const [Modal, modalApi] = useVbenModal({
 </script>
 <template>
   <Modal
-    :confirm-disabled="deleting || deviceOpen"
-    :close-on-click-modal="!deleting && !deviceOpen"
-    :close-on-press-escape="!deleting && !deviceOpen"
-    :submit-on-enter="!deviceOpen"
+    :confirm-disabled="deleting || deviceOpen || tagManager"
+    :close-on-click-modal="!deleting && !deviceOpen && !tagManager"
+    :close-on-press-escape="!deleting && !deviceOpen && !tagManager"
+    :submit-on-enter="!deviceOpen && !tagManager"
   >
     <Radio.Group
       v-if="showKindSwitch"
@@ -396,6 +435,9 @@ const [Modal, modalApi] = useVbenModal({
       <Radio.Button value="income">收入</Radio.Button>
     </Radio.Group>
     <Form>
+      <template #expenseTags>
+        <ExpenseTagField v-model="selectedTags" v-model:opened="tagManager" :original="initialTags" />
+      </template>
       <template #refundAmount="{ componentField, handleChange }">
         <div class="w-full">
           <Button
@@ -439,7 +481,7 @@ const [Modal, modalApi] = useVbenModal({
         type="link"
         size="small"
         aria-label="关联设备"
-        :disabled="saving || deleting || deviceOpen"
+        :disabled="saving || deleting || deviceOpen || tagManager"
         @click="openDevice"
       >
         <template #icon><LinkOutlined /></template>
@@ -449,7 +491,7 @@ const [Modal, modalApi] = useVbenModal({
         type="text"
         size="small"
         aria-label="取消设备关联"
-        :disabled="saving || deleting || deviceOpen"
+        :disabled="saving || deleting || deviceOpen || tagManager"
         @click="deviceSelection = null"
       >
         <template #icon><CloseOutlined /></template>

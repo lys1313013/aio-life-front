@@ -3,16 +3,32 @@ import type { VbenFormProps } from '#/adapter/form';
 import type { VxeGridProps } from '#/adapter/vxe-table';
 import type { ExpenseDeviceChange } from '#/api/core/expense-device';
 
-import { onMounted, ref } from 'vue';
+import type { ExpenseTag } from '#/api/core/expense-tag';
+import type { ExpenseTagSummaryVO } from '#/api/payload';
+import { batchTags, tagSummary } from '#/api/core/expense-tag';
+import { AppModal } from '#/components/app-modal';
+import { updateRowLabels } from '#/components/finance-entry/expense-tag-events';
+import ExpenseTagPills from '#/components/finance-entry/ExpenseTagPills.vue';
+import { useExpenseTags } from '#/components/finance-entry/use-expense-tags';
+import { computed, onMounted, ref } from 'vue';
 
 import { usePreferences } from '@vben/preferences';
 
 import {
   ColumnWidthOutlined,
   DeleteOutlined,
+  TagsOutlined,
   EditOutlined,
 } from '@ant-design/icons-vue';
-import { Button, Popconfirm } from 'ant-design-vue';
+import {
+  Button,
+  Empty,
+  message,
+  Popconfirm,
+  Radio,
+  Select,
+  Spin,
+} from 'ant-design-vue';
 
 import { useVbenModal } from '#/adapter/modal';
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
@@ -21,11 +37,16 @@ import { getByDictType } from '#/api/core/userDictType';
 import FormModalDemo from '#/components/finance-entry/ExpenseFormModal.vue';
 import GlobalFloatBtn from '#/components/global-float-btn/index.vue';
 
-import { latestLedgerQuery, ledgerOrder } from '../components/ledger-grid';
+import {
+  latestLedgerQuery,
+  ledgerOrder,
+  loadLedgerPage,
+} from '../components/ledger-grid';
 import TransactionDashboard from '../components/TransactionDashboard.vue';
 
 interface RowType {
   id: string;
+  tags: ExpenseTag[];
   category: string;
   color: string;
   price: string;
@@ -122,6 +143,111 @@ const [FormModal, formModalApi] = useVbenModal({
   connectedComponent: FormModalDemo,
 });
 
+const year = ref<number | 'all'>(new Date().getFullYear());
+const batchOpen = ref(false),
+  summaryOpen = ref(false),
+  tagging = ref(false);
+const action = ref('ADD'),
+  batchIds = ref<string[]>([]),
+  chosen = ref<string[]>([]);
+const tagChanges = new Map<string, { tags: ExpenseTag[]; revision: number }>();
+let tagRevision = 0;
+const {
+  catalog,
+  options,
+  load: loadTags,
+  loading: tagsLoading,
+  failed: tagsFailed,
+} = useExpenseTags((tag, removed) => {
+  if (!gridApi.grid?.getTableData) return;
+  updateRowLabels(gridApi.grid.getTableData().fullData, tag, removed);
+  tagRevision++;
+  if (removed) void removeDeletedFilter(tag.id);
+});
+async function removeDeletedFilter(id: string) {
+  const filters = await gridApi.formApi.getValues();
+  if (filters.tagIds?.includes(id)) {
+    await gridApi.formApi.setFieldValue(
+      'tagIds',
+      filters.tagIds.filter((value: string) => value !== id),
+    );
+  }
+}
+const batchOptions = computed(() =>
+  options.value.filter(
+    (_, index) =>
+      action.value === 'REMOVE' || catalog.value[index]?.isEnabled === 1,
+  ),
+);
+const summary = ref<ExpenseTagSummaryVO[]>([]);
+const summaryError = ref(false),
+  summaryBusy = ref(false);
+let summaryRequest = 0;
+async function openSummary() {
+  summary.value = [];
+  summaryOpen.value = true;
+  const current = ++summaryRequest;
+  summaryBusy.value = true;
+  summaryError.value = false;
+  try {
+    const rows = await tagSummary(
+      year.value === 'all' ? undefined : year.value,
+    );
+    if (current === summaryRequest) summary.value = rows;
+  } catch {
+    if (current === summaryRequest) summaryError.value = true;
+  } finally {
+    if (current === summaryRequest) summaryBusy.value = false;
+  }
+}
+function openBatch() {
+  batchIds.value = gridApi.grid
+    .getCheckboxRecords()
+    .map((item: RowType) => item.id);
+  if (!batchIds.value.length) {
+    message.info('请先选择支出');
+    return;
+  }
+  chosen.value = [];
+  action.value = 'ADD';
+  batchOpen.value = true;
+  void loadTags();
+}
+async function submitBatch() {
+  if (
+    tagging.value ||
+    !chosen.value.length ||
+    tagsFailed.value ||
+    tagsLoading.value
+  )
+    return;
+  tagging.value = true;
+  try {
+    const changes = await batchTags({
+      action: action.value,
+      expenseIds: [...batchIds.value],
+      tagIds: [...chosen.value],
+    }).catch(() => null);
+    if (!changes) return;
+    const { fullData } = gridApi.grid.getTableData();
+    for (const change of changes) {
+      const row = fullData.find((item) => item.id === change.id);
+      const tags = change.tags as ExpenseTag[];
+      if (row) row.tags = tags;
+      tagChanges.set(change.id!, { tags, revision: ++tagRevision });
+    }
+    batchOpen.value = false;
+    gridApi.grid.clearCheckboxRow();
+    const filters = await gridApi.formApi.getValues();
+    if (
+      filters.tagIds?.length ||
+      ['TAGGED', 'UNTAGGED'].includes(filters.tagMatchMode)
+    )
+      await gridApi.query();
+  } finally {
+    tagging.value = false;
+  }
+}
 const formOptions: VbenFormProps = {
   // 默认展开
   collapsed: isMobile.value,
@@ -152,6 +278,43 @@ const formOptions: VbenFormProps = {
       },
       fieldName: 'payTypeId',
       label: '支付方式',
+    },
+    {
+      component: 'Select',
+      fieldName: 'tagIds',
+      label: '标签',
+      dependencies: {
+        triggerFields: ['tagMatchMode'],
+        disabled: (values) =>
+          ['TAGGED', 'UNTAGGED'].includes(values.tagMatchMode),
+      },
+      componentProps: {
+        allowClear: true,
+        showSearch: true,
+        mode: 'multiple',
+        optionFilterProp: 'label',
+        placeholder: '选择标签',
+        options,
+        loading: tagsLoading,
+        onDropdownVisibleChange: (opened: boolean) => {
+          if (opened) void loadTags();
+        },
+      },
+    },
+    {
+      component: 'Select',
+      fieldName: 'tagMatchMode',
+      label: '标签匹配',
+      defaultValue: 'ANY',
+      componentProps: {
+        options: [
+          { value: 'ANY', label: '包含任意' },
+          { value: 'ALL', label: '全部包含' },
+          { value: 'EXCLUDE', label: '排除所选' },
+          { value: 'TAGGED', label: '有标签' },
+          { value: 'UNTAGGED', label: '无标签' },
+        ],
+      },
     },
     {
       component: 'RangePicker',
@@ -253,6 +416,12 @@ const gridOptions: VxeGridProps<RowType> = {
       },
     },
     {
+      field: 'tags',
+      title: '标签',
+      width: 180,
+      slots: { default: 'tags' },
+    },
+    {
       field: 'deviceName',
       title: '关联设备',
       width: 160,
@@ -307,16 +476,30 @@ const gridOptions: VxeGridProps<RowType> = {
       query: async ({ page, sort }, formValues) => {
         const response = await loadLatest(async () => {
           const startedRevision = deviceRevision;
+          const startedTagRevision = tagRevision;
           // 处理查询条件
           const processedCondition = processQueryCondition(formValues);
-          const result = await query({
-            page: page.currentPage,
-            pageSize: page.pageSize,
-            condition: { ...processedCondition, sort: ledgerOrder(sort) },
-          });
+          const result = await loadLedgerPage(
+            page.currentPage,
+            page.pageSize,
+            (current) =>
+              query({
+                page: current,
+                pageSize: page.pageSize,
+                condition: { ...processedCondition, sort: ledgerOrder(sort) },
+              }),
+          );
 
           // 绑定期间返回的旧列表不能覆盖刚保存的关联。
           for (const row of result.items) {
+            const labels = tagChanges.get(row.id);
+            if (labels && labels.revision > startedTagRevision)
+              row.tags = labels.tags;
+            else if (startedTagRevision !== tagRevision && row.tags?.length)
+              row.tags = row.tags.map(
+                (t: ExpenseTag) =>
+                  catalog.value.find((label) => label.id === t.id) ?? t,
+              );
             const change = deviceChanges.get(row.id);
             if (change && change.revision > startedRevision) {
               Object.assign(row, {
@@ -386,6 +569,12 @@ const deleteRow = async (row: RowType) => {
 // 处理查询条件，将日期区间转换为开始时间和结束时间
 const processQueryCondition = (formValues: any) => {
   const condition = { ...formValues };
+  if (['TAGGED', 'UNTAGGED'].includes(condition.tagMatchMode))
+    delete condition.tagIds;
+  else if (!condition.tagIds?.length) {
+    delete condition.tagIds;
+    delete condition.tagMatchMode;
+  }
   // 处理日期区间
   if (condition.expenseTimeRange && Array.isArray(condition.expenseTimeRange)) {
     const [startTime, endTime] = condition.expenseTimeRange;
@@ -411,8 +600,9 @@ const tableReload = () => {
   gridApi.reload();
 };
 
-const handleUpdateSuccess = async () => {
+const handleUpdateSuccess = async (_record: unknown, tagsOnly = false) => {
   await gridApi.query();
+  if (tagsOnly) return;
 
   // 刷新看板数据
   if (dashboardRef.value) {
@@ -420,8 +610,8 @@ const handleUpdateSuccess = async () => {
   }
 };
 
-const handleYearChange = (_year: 'all' | number) => {
-  // dashboard内部已处理
+const handleYearChange = (value: 'all' | number) => {
+  year.value = value;
 };
 </script>
 
@@ -433,6 +623,67 @@ const handleYearChange = (_year: 'all' | number) => {
       @device-updated="updateDevice"
     />
 
+    <AppModal
+      v-model:open="batchOpen"
+      :title="'已选 ' + batchIds.length + ' 笔'"
+      :width="440"
+      :confirm-loading="tagging"
+      :ok-button-props="{
+        disabled: !chosen.length || tagsFailed || tagsLoading,
+      }"
+      @ok="submitBatch"
+    >
+      <Radio.Group
+        :disabled="tagging"
+        v-model:value="action"
+        class="mb-3"
+        @change="chosen = []"
+        ><Radio value="ADD">追加标签</Radio
+        ><Radio value="REMOVE">移除标签</Radio></Radio.Group
+      >
+      <Select
+        v-model:value="chosen"
+        :disabled="tagging || tagsLoading"
+        class="w-full"
+        aria-label="批量选择标签"
+        mode="multiple"
+        :options="batchOptions"
+        :loading="tagsLoading"
+        option-filter-prop="label"
+        placeholder="选择已有标签"
+      />
+      <Button v-if="tagsFailed" @click="loadTags">重试</Button>
+    </AppModal>
+    <AppModal
+      v-model:open="summaryOpen"
+      :title="(year === 'all' ? '全部年份' : year + ' 年') + ' · 标签统计'"
+      :width="480"
+      :footer="null"
+    >
+      <div class="mb-3 text-xs text-muted-foreground">
+        同一笔记账金额可计入多个标签
+      </div>
+      <Button v-if="summaryError" @click="openSummary">重试</Button>
+      <Spin v-else :spinning="summaryBusy">
+        <div class="min-h-28">
+          <Empty
+            v-if="!summaryBusy && !summary.length"
+            description="暂无标签支出"
+          />
+          <div
+            v-for="item in summary"
+            :key="item.tagId!"
+            class="flex items-center gap-3 py-2"
+          >
+            <span class="min-w-0 flex-1 truncate">{{ item.name }}</span>
+            <span class="text-muted-foreground"
+              >{{ item.expenseCount }} 笔</span
+            >
+            <span class="tabular-nums">¥{{ item.totalAmount }}</span>
+          </div>
+        </div>
+      </Spin>
+    </AppModal>
     <!-- 支出看板 -->
     <TransactionDashboard
       ref="dashboardRef"
@@ -448,10 +699,15 @@ const handleYearChange = (_year: 'all' | number) => {
         <Button class="mr-2" type="primary" @click="submitDeleteData">
           删除
         </Button>
+        <Button type="text" aria-label="批量设置标签" @click="openBatch"
+          ><TagsOutlined
+        /></Button>
+        <Button type="text" @click="openSummary">标签统计</Button>
         <Button class="ml-auto" type="text" @click="openColumnConfig">
           <ColumnWidthOutlined />
         </Button>
       </template>
+      <template #tags="{ row }"><ExpenseTagPills :tags="row.tags" /></template>
       <template #device="{ row }">
         <span>{{ row.deviceName }}</span>
       </template>

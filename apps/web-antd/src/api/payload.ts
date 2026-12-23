@@ -429,7 +429,8 @@ export interface ExpenseCreateReq {
   refundAmount?: null | number | string;
   bookkeepingAmount: number | string;
   expenseTypeId: string;
-  payTypeId?: null | string;
+  tagIds?: Array<string>;
+  payTypeId: string;
   counterparty?: null | string;
   counterpartyAcct?: null | string;
   remark?: null | string;
@@ -444,13 +445,20 @@ export interface ExpenseDeviceBindReq {
   deviceId: string;
 }
 
+export interface ExpenseTagBatchReq {
+  expenseIds: Array<string>;
+  tagIds: Array<string>;
+  action: string;
+}
+
 export interface ExpenseUpdateReq {
   id: string;
   transactionAmount?: null | number | string;
   refundAmount?: null | number | string;
   bookkeepingAmount?: number | string;
   expenseTypeId?: string;
-  payTypeId?: null | string;
+  tagIds?: Array<string>;
+  payTypeId?: string;
   counterparty?: null | string;
   counterpartyAcct?: null | string;
   remark?: null | string;
@@ -1397,6 +1405,30 @@ export interface UserMenuHiddenSaveReq {
   menuIds: Array<string>;
 }
 
+export interface UserTagCreateReq {
+  name: string;
+  color?: null | string;
+  icon?: null | string;
+  scope: string;
+  bizTypes: Array<string>;
+  remark?: null | string;
+  isEnabled?: number;
+}
+
+export interface UserTagOrderReq {
+  tagIds: Array<string>;
+}
+
+export interface UserTagUpdateReq {
+  name?: string;
+  color?: null | string;
+  icon?: null | string;
+  scope?: string;
+  bizTypes?: Array<string>;
+  remark?: null | string;
+  isEnabled?: number;
+}
+
 export interface UserThirdPartyAccountCreateReq {
   platform?: null | string;
   platformUsername?: null | string;
@@ -1562,6 +1594,7 @@ export interface ApiRequests {
   ExerciseRecordUpdateReq: ExerciseRecordUpdateReq;
   ExpenseCreateReq: ExpenseCreateReq;
   ExpenseDeviceBindReq: ExpenseDeviceBindReq;
+  ExpenseTagBatchReq: ExpenseTagBatchReq;
   ExpenseUpdateReq: ExpenseUpdateReq;
   ExportAuthorizeReq: ExportAuthorizeReq;
   ExportCreateReq: ExportCreateReq;
@@ -1664,6 +1697,9 @@ export interface ApiRequests {
   UserDictDataReSortReq: UserDictDataReSortReq;
   UserDictDataUpdateReq: UserDictDataUpdateReq;
   UserMenuHiddenSaveReq: UserMenuHiddenSaveReq;
+  UserTagCreateReq: UserTagCreateReq;
+  UserTagOrderReq: UserTagOrderReq;
+  UserTagUpdateReq: UserTagUpdateReq;
   UserThirdPartyAccountCreateReq: UserThirdPartyAccountCreateReq;
   UserThirdPartyAccountUpdateReq: UserThirdPartyAccountUpdateReq;
   UserThirdPartyAccountVerifyReq: UserThirdPartyAccountVerifyReq;
@@ -2074,6 +2110,7 @@ const fields: Record<string, Record<string, null | string>> = {
     refundAmount: null,
     bookkeepingAmount: null,
     expenseTypeId: null,
+    tagIds: null,
     payTypeId: null,
     counterparty: null,
     counterpartyAcct: null,
@@ -2087,12 +2124,18 @@ const fields: Record<string, Record<string, null | string>> = {
   ExpenseDeviceBindReq: {
     deviceId: null,
   },
+  ExpenseTagBatchReq: {
+    expenseIds: null,
+    tagIds: null,
+    action: null,
+  },
   ExpenseUpdateReq: {
     id: null,
     transactionAmount: null,
     refundAmount: null,
     bookkeepingAmount: null,
     expenseTypeId: null,
+    tagIds: null,
     payTypeId: null,
     counterparty: null,
     counterpartyAcct: null,
@@ -2938,6 +2981,27 @@ const fields: Record<string, Record<string, null | string>> = {
   UserMenuHiddenSaveReq: {
     menuIds: null,
   },
+  UserTagCreateReq: {
+    name: null,
+    color: null,
+    icon: null,
+    scope: null,
+    bizTypes: null,
+    remark: null,
+    isEnabled: null,
+  },
+  UserTagOrderReq: {
+    tagIds: null,
+  },
+  UserTagUpdateReq: {
+    name: null,
+    color: null,
+    icon: null,
+    scope: null,
+    bizTypes: null,
+    remark: null,
+    isEnabled: null,
+  },
   UserThirdPartyAccountCreateReq: {
     platform: null,
     platformUsername: null,
@@ -3256,11 +3320,15 @@ const queryFields: Record<string, string[]> = {
     'remark',
     'sort',
     'startTime',
+    'tagIds',
+    'tagMatchMode',
     'year',
   ],
   '/expense/statisticsByYear': [],
   '/expense/statisticsByMonth': [],
   '/expense/{expenseId}/device': [],
+  '/expense/tags': [],
+  '/expense/tags/summary': ['year'],
   '/home/sections/expense/calendar': ['date', 'granularity'],
   '/home/sections/income/calendar': ['date', 'granularity'],
   '/home/sections/finance/calendar': ['date', 'granularity'],
@@ -3772,6 +3840,30 @@ const requestModels: Array<{
     method: 'POST',
     path: '/expense/{expenseId}/device',
     model: 'DeviceCreateReq',
+    list: false,
+  },
+  {
+    method: 'POST',
+    path: '/expense/tags',
+    model: 'UserTagCreateReq',
+    list: false,
+  },
+  {
+    method: 'PUT',
+    path: '/expense/tags/{id}',
+    model: 'UserTagUpdateReq',
+    list: false,
+  },
+  {
+    method: 'PUT',
+    path: '/expense/tags/order',
+    model: 'UserTagOrderReq',
+    list: false,
+  },
+  {
+    method: 'PUT',
+    path: '/expense/tags/batch',
+    model: 'ExpenseTagBatchReq',
     list: false,
   },
   { method: 'POST', path: '/goals', model: 'GoalCreateReq', list: false },
@@ -5042,7 +5134,30 @@ export interface ExpensePageVO {
   items: Array<ExpenseVO> | null;
 }
 
+export interface ExpenseTagChangeVO {
+  id: null | string;
+  tags: Array<ExpenseTagVO> | null;
+}
+
+export interface ExpenseTagSummaryVO {
+  tagId: null | string;
+  name: null | string;
+  color: null | string;
+  icon: null | string;
+  expenseCount: null | number;
+  totalAmount: null | string;
+}
+
+export interface ExpenseTagVO {
+  id: null | string;
+  name: null | string;
+  color: null | string;
+  icon: null | string;
+  isEnabled: null | number;
+}
+
 export interface ExpenseVO {
+  tags?: Array<ExpenseTagVO>;
   id?: string;
   deviceId?: string;
   deviceName?: string;
@@ -6234,6 +6349,18 @@ export interface UserMenuPreferenceVO_Menu {
   id: null | string;
   title: null | string;
   children: Array<UserMenuPreferenceVO_Menu> | null;
+}
+
+export interface UserTagVO {
+  id: null | string;
+  name: null | string;
+  color: null | string;
+  icon: null | string;
+  isEnabled: null | number;
+  scope: null | string;
+  bizTypes: Array<string> | null;
+  sortOrder: null | number;
+  remark: null | string;
 }
 
 export interface UserThirdPartyAccountVO {

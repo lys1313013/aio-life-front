@@ -17,6 +17,14 @@ const mocks = vi.hoisted(() => ({
   incomeDelete: vi.fn(),
   error: vi.fn(),
 }));
+vi.mock('#/components/finance-entry/ExpenseTagField.vue', () => ({
+  default: {
+    name: 'ExpenseTagField',
+    props: ['modelValue', 'original', 'opened'],
+    emits: ['update:modelValue'],
+    template: '<div />',
+  },
+}));
 vi.mock('#/components/finance-entry/ExpenseDeviceModal.vue', () => ({
   default: {
     name: 'ExpenseDeviceModal',
@@ -26,7 +34,7 @@ vi.mock('#/components/finance-entry/ExpenseDeviceModal.vue', () => ({
 }));
 vi.mock('#/adapter/form', () => ({
   useAppForm: () => [
-    { template: '<div />' },
+    { template: '<div><slot name="expenseTags" /></div>' },
     {
       setValues: vi.fn(),
       resetForm: vi.fn(),
@@ -86,9 +94,7 @@ it.each(['income', 'expense'] as const)(
     const original = {
       id: '9223372036854775807',
       [amountField]: 26,
-      ...(kind === 'income'
-        ? { taxAmount: 120 }
-        : { transactionAmount: 99 }),
+      ...(kind === 'income' ? { taxAmount: 120 } : { transactionAmount: 99 }),
       transactionId: 'original-order',
       counterpartyAcct: 'original-account',
       expenseTime: '2026-09-28 18:32:49',
@@ -131,6 +137,7 @@ it.each([
     mocks.values = {
       bookkeepingAmount: '100',
       transactionAmount: '100',
+      payTypeId: '9223372036854775805',
       remark: '买耳机',
     };
     const wrapper = mount(ExpenseForm);
@@ -244,3 +251,37 @@ it.each(['expense', 'income'] as const)(
     expect(wrapper.find('[data-delete]').exists()).toBe(false);
   },
 );
+
+it('保留未改动的标签，显式移除最后一项才提交空数组', async () => {
+  const tag = { id: '9007199254741093', name: '出差', isEnabled: 0 };
+  mocks.data = { values: { id: '9', tags: [tag], bookkeepingAmount: 26 } };
+  mocks.values = { id: '9', bookkeepingAmount: '26' };
+  const wrapper = mount(ExpenseForm);
+  mocks.options.onOpenChange(true);
+  await flushPromises();
+  const picker = wrapper.findComponent({ name: 'ExpenseTagField' });
+  expect(picker.props('modelValue')).toEqual([tag.id]);
+  await mocks.options.onConfirm();
+  expect(mocks.expenseUpdate.mock.calls[0]![0]).not.toHaveProperty('tagIds');
+  picker.vm.$emit('update:modelValue', []);
+  await flushPromises();
+  await mocks.options.onConfirm();
+  expect(mocks.expenseUpdate.mock.calls[1]![0]).toMatchObject({ id: '9', tagIds: [] });
+  expect(mocks.expenseUpdate.mock.calls[1]![0]).not.toHaveProperty('bookkeepingAmount');
+});
+
+it('支出支付方式未变时省略，改选后保留字符串 ID', async () => {
+  const previous = { id: '9', bookkeepingAmount: '26', payTypeId: '9007199254741001' };
+  mocks.data = { values: previous };
+  mocks.values = { ...previous, remark: '只改备注' };
+  mount(ExpenseForm);
+  mocks.options.onOpenChange(true);
+  await flushPromises();
+  await mocks.options.onConfirm();
+  expect(mocks.expenseUpdate.mock.calls[0]![0]).not.toHaveProperty('payTypeId');
+  mocks.options.onOpenChange(true);
+  await flushPromises();
+  mocks.values.payTypeId = '9007199254741002';
+  await mocks.options.onConfirm();
+  expect(mocks.expenseUpdate.mock.calls[1]![0].payTypeId).toBe('9007199254741002');
+});
