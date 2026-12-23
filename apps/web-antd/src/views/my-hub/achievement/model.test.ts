@@ -7,6 +7,7 @@ import {
   groupBadges,
   nearing,
   normalize,
+  profileBadges,
   progress,
   recent,
   subtitle,
@@ -108,6 +109,19 @@ describe('成就图鉴', () => {
       { title: '阅读', rows: [ordinary], earnedCount: 0 },
     ]);
     expect(groupBadges(items, true, '', 'all', new Set(), '')[0]?.rows).toEqual([found]);
+  });
+  it('个人中心仅统计公开解锁，允许单独展示已佩戴的隐藏成就', () => {
+    const ordinary = badge({ unlocked: true });
+    const hidden = badge({ code: '03', unlocked: true, hidden: true });
+    const items = [ordinary, hidden, badge({ code: '04' })];
+    expect(profileBadges(items, '03')).toEqual({ count: 1, worn: hidden });
+    expect(profileBadges(items, '01').worn).toBe(ordinary);
+    expect(profileBadges(items, '04').worn).toBeUndefined();
+    expect(profileBadges([hidden], null)).toEqual({ count: 0, worn: undefined });
+    expect(profileBadges(normalize(items, () => '/record'), '03')).toEqual({
+      count: 0,
+      worn: undefined,
+    });
   });
   it('仅按有进度未获徽章的比例推荐前三枚', () => {
     const items = [

@@ -4,9 +4,9 @@ import type { Filter } from './model';
 import { computed, ref, watch } from 'vue';
 
 import {
-  HeartFilled,
   ReloadOutlined,
   SearchOutlined,
+  StarFilled,
 } from '@ant-design/icons-vue';
 import { Button, Empty, Input, Select } from 'ant-design-vue';
 
@@ -24,6 +24,8 @@ import {
 import { useAchievements } from './useAchievements';
 
 const {
+  albumLock,
+  unlockAlbum,
   data,
   items,
   loading,
@@ -102,6 +104,7 @@ const syncPending = computed(
         <span v-else-if="data?.updatedAt">{{ data.updatedAt }}</span>
       </div>
       <Button
+        v-if="!albumLock"
         type="text"
         :title="warning ? '重试' : '刷新'"
         :aria-label="warning ? '重试' : '刷新'"
@@ -112,7 +115,10 @@ const syncPending = computed(
       </Button>
     </div>
 
-    <div v-if="!data && warning" class="blank bg-card">
+    <div v-if="albumLock" class="blank bg-card">
+      <Button @click="unlockAlbum">解锁图鉴</Button>
+    </div>
+    <div v-else-if="!data && warning" class="blank bg-card">
       <Empty description="暂时无法获取成就">
         <Button @click="load()">重试</Button>
       </Empty>
@@ -121,7 +127,7 @@ const syncPending = computed(
       <Empty description="暂无可展示的成就" />
     </div>
     <template v-else>
-      <div v-if="!data || regular.length" class="overview bg-card">
+      <div v-if="!data || regular.length > 0" class="overview bg-card">
         <div class="summary">
           <div class="numbers">
             <strong>{{ data ? unlocked.length : '—' }}</strong
@@ -152,6 +158,11 @@ const syncPending = computed(
               @click="show(badge)"
             >
               <BadgeArt :badge="badge" />
+              <StarFilled
+                v-if="earned(badge) && favorites.has(badge.code)"
+                class="favorite"
+                aria-label="已收藏"
+              />
             </button>
           </div>
           <div v-else class="strip text-muted-foreground">{{ row.empty }}</div>
@@ -237,9 +248,9 @@ const syncPending = computed(
           >
             <span class="badge-frame">
               <BadgeArt :badge="badge" />
-              <HeartFilled
+              <StarFilled
                 v-if="earned(badge) && favorites.has(badge.code)"
-                class="favorite text-destructive"
+                class="favorite"
                 aria-label="已收藏"
               />
             </span>
@@ -397,6 +408,7 @@ h2 {
 
 .mini,
 .mock-mini {
+  position: relative;
   width: min(28%, 74px);
   aspect-ratio: 1;
 }
@@ -424,8 +436,14 @@ h2 {
 }
 
 .tabs button[aria-pressed='true'] {
-  background: hsl(var(--card));
-  box-shadow: 0 1px 4px rgb(0 0 0 / 10%);
+  font-weight: 600;
+  color: #875511;
+  background: #faeacd;
+}
+
+.dark .tabs button[aria-pressed='true'] {
+  color: #f7c77d;
+  background: #503716;
 }
 
 .search {
@@ -475,9 +493,11 @@ h2 {
   background: hsl(var(--muted) / 68%);
 }
 
-.mini:hover .badge-art,
-.pin:hover .badge-art {
-  transform: translateY(-3px);
+@media (prefers-reduced-motion: no-preference) {
+  .mini:hover .badge-art,
+  .pin:hover .badge-art {
+    transform: translateY(-3px);
+  }
 }
 
 .badge-frame {
@@ -490,6 +510,7 @@ h2 {
   right: 0;
   padding: 2px;
   font-size: 14px;
+  color: #bf7b18;
   background: hsl(var(--card));
   border-radius: 50%;
 }

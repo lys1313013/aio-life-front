@@ -45,6 +45,14 @@ export function earned(item: Badge) {
   return item.unlocked && !item.lockedMenuPath;
 }
 
+export function profileBadges(items: Badge[], wornCode: null | string) {
+  const unlocked = items.filter(earned);
+  return {
+    count: unlocked.filter((item) => !item.hidden).length,
+    worn: unlocked.find((item) => item.code === wornCode),
+  };
+}
+
 export function progress(item: Badge) {
   if (
     item.lockedMenuPath ||

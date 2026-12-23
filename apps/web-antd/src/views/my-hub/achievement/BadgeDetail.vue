@@ -2,9 +2,9 @@
 import type { Badge } from './model';
 
 import {
-  HeartFilled,
-  HeartOutlined,
   ShareAltOutlined,
+  StarFilled,
+  StarOutlined,
 } from '@ant-design/icons-vue';
 import { Button } from 'ant-design-vue';
 
@@ -46,6 +46,7 @@ const { busy, share } = useBadgeShare(() => props.badge);
       >
       <Button
         v-if="earned(badge)"
+        shape="round"
         :loading="savingWear"
         :aria-label="worn ? '摘下' : '佩戴'"
         :aria-pressed="worn"
@@ -62,9 +63,8 @@ const { busy, share } = useBadgeShare(() => props.badge);
           :aria-pressed="favorite"
           @click="$emit('favorite')"
         >
-          <HeartFilled v-if="favorite" class="text-destructive" /><HeartOutlined
-            v-else
-          />
+          <StarFilled v-if="favorite" class="text-amber-600 dark:text-amber-400" />
+          <StarOutlined v-else />
         </Button>
         <Button
           :loading="busy"
@@ -95,5 +95,50 @@ const { busy, share } = useBadgeShare(() => props.badge);
 
 .detail p {
   margin: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .detail .badge-art {
+    animation: badge-pop 460ms ease-out;
+  }
+
+  .detail strong,
+  .detail p,
+  .detail p ~ span,
+  .detail small {
+    animation: reveal 240ms ease-out 180ms backwards;
+  }
+
+  .detail p {
+    animation-delay: 230ms;
+  }
+
+  .detail p ~ span,
+  .detail small {
+    animation-delay: 280ms;
+  }
+}
+
+@keyframes badge-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.72);
+  }
+
+  60% {
+    transform: scale(1.06);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes reveal {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
 }
 </style>

@@ -13,8 +13,6 @@ import {
   watch,
 } from 'vue';
 
-import { useAccessStore, useUserStore } from '@vben/stores';
-
 import { message } from 'ant-design-vue';
 
 import {
@@ -22,11 +20,11 @@ import {
   markAchievementsSeen,
   refreshAchievements,
   setAchievementWear,
+  waitForWear,
 } from '#/api/core/achievement';
-import { useSecondaryLockStore } from '#/store/secondary-lock';
-import { findMenuChain } from '#/utils/menu-chain';
 
-import { earned, failedLabel, normalize } from './model';
+import { earned, failedLabel, normalize, profileBadges } from './model';
+import { useAchievementAccess } from './useAchievementAccess';
 
 const MAX_POLLS = 12;
 const POLL_DELAY = 3000;
@@ -45,28 +43,16 @@ function readFavorites(key: string) {
 }
 
 export function useAchievements() {
-  const user = useUserStore();
-  const access = useAccessStore();
-  const locks = useSecondaryLockStore();
-  const identity = computed(
-    () => user.userInfo?.userId || user.userInfo?.id || '',
-  );
+  const { access, albumLock, blocked, identity, locks } = useAchievementAccess();
   const storageKey = computed(
     () => `aio-life:achievement:favorites:${identity.value}`,
   );
   const favorites = ref(new Set<string>());
   const data = shallowRef<AchievementOverviewVO | null>(null);
   const items = computed(() =>
-    normalize(data.value?.items, (path) => {
-      if (locks.lockedMenuIds.size === 0) return;
-      return findMenuChain(access.accessMenus, [path]).find(
-        (menu) =>
-          menu.menuId &&
-          locks.isMenuLocked(menu.menuId) &&
-          !locks.isUnlocked(menu.path),
-      )?.path;
-    }),
+    normalize(data.value?.items, (path) => blocked.value.get(path)),
   );
+  let openWorn = false;
   const loading = ref(false);
   const savingWear = ref(false);
   let wearVersion = 0;
@@ -105,7 +91,7 @@ export function useAchievements() {
     const ownerVersion = version;
     savingWear.value = true;
     try {
-      const result = await setAchievementWear(item.code, {
+      const result = await setAchievementWear(identity.value, item.code, {
         worn: data.value.wornCode !== item.code,
       });
       if (version !== ownerVersion || !data.value) return;
@@ -150,6 +136,11 @@ export function useAchievements() {
       result.wornCode = data.value.wornCode;
     }
     data.value = result;
+    if (openWorn) {
+      openWorn = false;
+      const { worn } = profileBadges(items.value, result.wornCode);
+      if (worn) selected.value = worn.code;
+    }
     return result;
   }
 
@@ -159,6 +150,7 @@ export function useAchievements() {
       !identity.value ||
       !access.accessToken ||
       access.loginExpired ||
+      albumLock.value ||
       loading.value
     )
       return;
@@ -173,6 +165,10 @@ export function useAchievements() {
         if (requestVersion === version && !locks.loaded)
           error.value = '验证失败';
         return;
+      }
+      if (!data.value) {
+        await waitForWear(identity.value);
+        if (requestVersion !== version) return;
       }
       let current = data.value;
       if (!current || snapshot || current.refreshing) {
@@ -198,6 +194,10 @@ export function useAchievements() {
     }
   }
 
+  function unlockAlbum() {
+    if (albumLock.value) locks.triggerUnlock(albumLock.value, false);
+  }
+
   function show(item: Badge) {
     if (item.lockedMenuPath) locks.triggerUnlock(item.lockedMenuPath, false);
     else selected.value = item.code;
@@ -209,6 +209,14 @@ export function useAchievements() {
   function enter() {
     if (active) return;
     active = true;
+    // 一次性打开当前佩戴详情，普通图鉴和挂件共用同一个 Web 标签页。
+    openWorn = window.history.state?.openWorn === true;
+    if (openWorn) {
+      window.history.replaceState(
+        { ...window.history.state, openWorn: false },
+        '',
+      );
+    }
     document.addEventListener('visibilitychange', onVisibility);
     favorites.value = readFavorites(storageKey.value);
     void load();
@@ -223,6 +231,7 @@ export function useAchievements() {
     [identity, () => access.accessToken, () => access.loginExpired],
     () => {
       reset();
+      openWorn = false;
       notified.clear();
       favorites.value = readFavorites(storageKey.value);
       void load();
@@ -232,7 +241,7 @@ export function useAchievements() {
 
   // 来源授权过期时立即清掉旧快照，关闭详情并移除分享入口。
   watch(
-    () => [locks.loaded, ...locks.lockedMenuIds, ...locks.unlockedPaths],
+    [() => locks.loaded, blocked, () => [...locks.unlockedPaths]],
     () => {
       reset();
       void load();
@@ -246,6 +255,8 @@ export function useAchievements() {
   onBeforeUnmount(leave);
 
   return {
+    albumLock,
+    unlockAlbum,
     data,
     items,
     loading,
