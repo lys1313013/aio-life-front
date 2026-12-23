@@ -1,21 +1,21 @@
 <script lang="ts" setup>
-import type { McpToolInfo } from '#/api/core/mcp';
+import type { PresentedTool } from './presentation';
 
 import { computed, h, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 
+import { VbenIcon } from '@vben/common-ui';
+
 import {
-  AppstoreOutlined,
-  BookOutlined,
   CheckOutlined,
-  ClockCircleOutlined,
-  CodeOutlined,
+  CloseOutlined,
   CopyOutlined,
   KeyOutlined,
-  PlayCircleOutlined,
+  LinkOutlined,
+  RightOutlined,
   SearchOutlined,
-  SettingOutlined,
 } from '@ant-design/icons-vue';
+import { useTimeoutFn } from '@vueuse/core';
 import {
   Button,
   Empty,
@@ -23,7 +23,9 @@ import {
   Input,
   InputNumber,
   message,
+  Segmented,
   Select,
+  Skeleton,
   Switch,
   Tag,
   Tooltip,
@@ -32,68 +34,76 @@ import {
 import { generateApiKeyApi } from '#/api/core/api-key';
 import { callMcpToolApi, getMcpToolsApi } from '#/api/core/mcp';
 import { AppModal as Modal } from '#/components/app-modal';
-import ContentLoading from '#/components/ContentLoading.vue';
+import BusinessIcon from '#/components/BusinessIcon.vue';
+import { apiKeysPath } from '#/router/profile-entries';
+import { copyToClipboard } from '#/utils/clipboard';
 
 import { initialToolArguments } from './arguments';
-import { toolGroups, toolPresentation } from './presentation';
+import {
+  connectionDetails,
+  presentTools,
+  toolGroups,
+  toolPrompt,
+} from './presentation';
 
-const tools = ref<McpToolInfo[]>([]);
+const tools = ref<PresentedTool[]>([]);
 const loading = ref(true);
 const loadError = ref(false);
 const searchText = ref('');
 const activeGroup = ref('all');
 const showGuide = ref(false);
+const guideIndex = ref(0);
 const groups = computed(() =>
   toolGroups.filter(
     (group) =>
       group.value === 'all' ||
-      tools.value.some((tool) => toolPresentation(tool).group === group.value),
+      tools.value.some((tool) => tool.group === group.value),
   ),
 );
-const filteredTools = computed(() => {
+const matches = computed(() => {
   const keyword = searchText.value.trim().toLowerCase();
-  return tools.value.filter((tool) => {
-    const info = toolPresentation(tool);
-    return (
-      (activeGroup.value === 'all' || info.group === activeGroup.value) &&
-      `${info.title} ${tool.name} ${tool.description}`
-        .toLowerCase()
-        .includes(keyword)
-    );
-  });
+  if (!keyword) return tools.value;
+  return tools.value.filter((tool) =>
+    [tool.title, tool.example, tool.name, tool.description].some((text) =>
+      text?.toLowerCase().includes(keyword),
+    ),
+  );
 });
-const groupIcons = {
-  time: ClockCircleOutlined,
-  plan: CheckOutlined,
-  learn: BookOutlined,
-  life: AppstoreOutlined,
-  other: CodeOutlined,
-};
-const toolIcon = (tool: McpToolInfo) =>
-  groupIcons[toolPresentation(tool).group as keyof typeof groupIcons];
+const filteredTools = computed(() =>
+  activeGroup.value === 'all'
+    ? matches.value
+    : matches.value.filter((tool) => tool.group === activeGroup.value),
+);
 const router = useRouter();
 const mcpUrl = `${window.location.origin}/api/mcp`;
-const clientConfig = JSON.stringify(
-  {
-    mcpServers: {
-      'aio-life': {
-        type: 'streamable-http',
-        url: mcpUrl,
-        headers: { Authorization: 'Bearer <your-api-key>' },
-      },
-    },
-  },
-  null,
-  2,
+const { connectionPrompt, snippets } = connectionDetails(mcpUrl);
+const guideTabs = snippets.map(({ label }, value) => ({ label, value }));
+const selectedSnippet = computed(
+  () => snippets[guideIndex.value] ?? snippets[0],
 );
-const copyText = async (value: string) => {
+function openGuide() {
+  guideIndex.value = 0;
+  showGuide.value = true;
+}
+const copiedId = ref('');
+const { start: resetCopyLater } = useTimeoutFn(
+  () => {
+    copiedId.value = '';
+  },
+  1500,
+  { immediate: false },
+);
+const copyIcon = (id: string) =>
+  h(copiedId.value === id ? CheckOutlined : CopyOutlined);
+async function copyText(id: string, value: string) {
   try {
-    await navigator.clipboard.writeText(value);
-    message.success('已复制到剪贴板');
+    await copyToClipboard(value);
+    copiedId.value = id;
+    resetCopyLater();
   } catch {
     message.error('复制失败，请手动复制');
   }
-};
+}
 
 const apiKeyModalVisible = ref(false);
 const apiKeyGenerating = ref(false);
@@ -117,13 +127,13 @@ const handleGenerateApiKey = async () => {
     apiKeyGenerating.value = false;
   }
 };
-const copyApiKey = () => copyText(generatedApiKey.value);
+const copyApiKey = () => copyText('api-key', generatedApiKey.value);
 const loadTools = async () => {
   if (loading.value && tools.value.length > 0) return;
   loading.value = true;
   loadError.value = false;
   try {
-    tools.value = await getMcpToolsApi();
+    tools.value = presentTools(await getMcpToolsApi());
   } catch {
     loadError.value = true;
   } finally {
@@ -132,20 +142,26 @@ const loadTools = async () => {
 };
 
 const modalVisible = ref(false);
-const modalTool = ref<McpToolInfo | null>(null);
+const modalTool = ref<null | PresentedTool>(null);
 const modalFormValues = ref<Record<string, any>>({});
 const modalResult = ref('');
 const modalCalling = ref(false);
 const modalIsError = ref(false);
-const getProperties = (tool: McpToolInfo) =>
-  Object.entries(tool.inputSchema?.properties || {}).map(([name, value]) => ({
+const modalPrompt = computed(() =>
+  modalTool.value ? toolPrompt(modalTool.value) : '',
+);
+const modalFields = computed(() => {
+  const schema = modalTool.value?.inputSchema;
+  return Object.entries(schema?.properties || {}).map(([name, value]) => ({
     name,
     type: value.type || 'unknown',
     description: value.description || '',
-    required: tool.inputSchema?.required?.includes(name) || false,
+    required: schema?.required?.includes(name) || false,
     enum: value.enum,
   }));
-const openCallModal = (tool: McpToolInfo) => {
+});
+const openCallModal = (tool: PresentedTool) => {
+  copiedId.value = '';
   modalTool.value = tool;
   modalFormValues.value = initialToolArguments(
     tool.inputSchema?.properties || {},
@@ -158,7 +174,7 @@ const callTool = async () => {
   const tool = modalTool.value;
   if (!tool || modalCalling.value) return;
   const args: Record<string, any> = {};
-  for (const prop of getProperties(tool)) {
+  for (const prop of modalFields.value) {
     const value = modalFormValues.value[prop.name];
     if (value === undefined || value === null || value === '') {
       if (prop.required) {
@@ -207,71 +223,92 @@ onMounted(loadTools);
 <template>
   <div class="mcp-tools-page">
     <header class="page-header">
-      <div class="header-info">
-        <h2>MCP 工具</h2>
-        <span class="tool-count text-muted-foreground">{{ tools.length }}</span>
-      </div>
+      <h2>MCP 工具</h2>
+      <Input
+        v-model:value="searchText"
+        class="tool-search"
+        aria-label="搜索工具"
+        placeholder="搜索工具或提示词"
+        allow-clear
+      >
+        <template #prefix>
+          <SearchOutlined class="text-muted-foreground" />
+        </template>
+      </Input>
     </header>
 
     <section class="connection-bar bg-card">
-      <div class="connection-icon text-primary"><CodeOutlined /></div>
-      <div class="connection-info">
-        <span class="connection-name"
-          >AIO Life
-          <span class="connection-protocol text-muted-foreground"
-            >Streamable HTTP</span
-          ></span
-        ><code class="connection-url text-muted-foreground">{{ mcpUrl }}</code>
-      </div>
+      <button
+        class="connection-entry"
+        type="button"
+        aria-label="连接配置"
+        @click="openGuide"
+      >
+        <span class="tool-icon bg-secondary"><LinkOutlined /></span>
+        <span class="entry-text">
+          <span class="entry-title">
+            连接 AI 助手
+            <RightOutlined class="text-xs text-muted-foreground" />
+          </span>
+          <span class="text-muted-foreground">查询和记录生活数据</span>
+        </span>
+      </button>
       <Button
         type="text"
-        class="icon-button"
-        aria-label="复制服务地址"
-        :icon="h(CopyOutlined)"
-        @click="copyText(mcpUrl)"
-      />
-      <Button
-        class="icon-button"
-        aria-label="连接配置"
-        :icon="h(SettingOutlined)"
-        @click="showGuide = true"
-      />
+        class="connect-copy"
+        :aria-label="
+          copiedId === 'connect' ? '接入提示词已复制' : '复制接入提示词'
+        "
+        aria-live="polite"
+        @click="copyText('connect', connectionPrompt)"
+      >
+        {{ copiedId === 'connect' ? '提示词已复制' : '复制接入提示词' }}
+      </Button>
     </section>
 
-    <section class="tools-section">
-      <div class="tools-toolbar">
-        <div class="group-tabs" role="group" aria-label="工具分类">
-          <button
-            v-for="group in groups"
-            :key="group.value"
-            type="button"
-            class="group-tab"
-            :class="{ 'group-tab-active': activeGroup === group.value }"
-            :aria-pressed="activeGroup === group.value"
-            @click="activeGroup = group.value"
-          >
-            {{ group.label }}
-          </button>
-        </div>
-        <Input
-          v-model:value="searchText"
-          class="tool-search"
-          aria-label="搜索工具"
-          placeholder="搜索名称或描述"
-          allow-clear
+    <section>
+      <div class="group-tabs" role="group" aria-label="工具分类">
+        <button
+          v-for="group in groups"
+          :key="group.value"
+          type="button"
+          class="group-tab"
+          :class="{ 'group-tab-active': activeGroup === group.value }"
+          :aria-label="group.label"
+          :aria-pressed="activeGroup === group.value"
+          @click="activeGroup = group.value"
         >
-          <template #prefix>
-            <SearchOutlined class="text-muted-foreground" />
-          </template>
-        </Input>
+          {{ group.label }}
+          <span v-if="group.value === 'all' && !loading && !loadError">{{
+            matches.length
+          }}</span>
+        </button>
       </div>
-      <div class="list-caption text-muted-foreground">
-        <span>工具目录</span><span>{{ filteredTools.length }} 个工具</span>
+      <div
+        v-if="loading"
+        class="tool-list"
+        role="status"
+        aria-label="正在加载工具"
+      >
+        <div
+          v-for="index in 9"
+          :key="index"
+          class="tool-item bg-card"
+          aria-hidden="true"
+        >
+          <div class="tool-row">
+            <span class="tool-icon bg-secondary"></span>
+            <Skeleton
+              active
+              :title="{ width: '32%' }"
+              :paragraph="{ rows: 1, width: '80%' }"
+            />
+          </div>
+        </div>
       </div>
-      <ContentLoading v-if="loading && tools.length === 0" min-height="280px" />
-      <div v-else-if="loadError" class="load-error">
-        <span>工具加载失败</span
-        ><Button :loading="loading" @click="loadTools">重试</Button>
+      <div v-else-if="loadError" class="load-error" role="alert">
+        <span>工具加载失败</span>
+        <Button :loading="loading" @click="loadTools">重试</Button>
       </div>
       <Empty
         v-else-if="filteredTools.length === 0"
@@ -288,85 +325,120 @@ onMounted(loadTools);
           清除筛选
         </Button>
       </Empty>
-      <div v-else class="tool-list bg-card">
-        <button
+      <div v-else class="tool-list">
+        <div
           v-for="tool in filteredTools"
           :key="tool.name"
-          type="button"
-          class="tool-row"
-          :aria-label="`输入参数并调用 ${tool.name}`"
-          @click="openCallModal(tool)"
+          class="tool-item bg-card"
         >
-          <span class="tool-identity"
-            ><span class="tool-icon text-muted-foreground"
-              ><component :is="toolIcon(tool)" /></span
-            ><span class="tool-labels"
-              ><span class="tool-title">{{ toolPresentation(tool).title }}</span
-              ><code class="tool-name text-muted-foreground">{{
-                tool.name
-              }}</code></span
-            ></span
+          <button
+            type="button"
+            class="tool-row"
+            :aria-label="`输入参数并调用 ${tool.name}`"
+            @click="openCallModal(tool)"
           >
-          <span class="tool-summary text-muted-foreground">{{
-            toolPresentation(tool).summary
-          }}</span>
-          <span class="tool-meta text-muted-foreground">{{
-            getProperties(tool).length > 0
-              ? `${getProperties(tool).length} 参数`
-              : '无参数'
-          }}</span>
-          <span class="tool-open text-primary"><PlayCircleOutlined /></span>
-        </button>
+            <span class="tool-icon bg-secondary" aria-hidden="true">
+              <BusinessIcon
+                v-if="tool.cardKey"
+                :card-key="tool.cardKey"
+                class="size-5"
+              />
+              <VbenIcon v-else :icon="tool.icon" class="size-5" />
+            </span>
+            <span class="entry-text">
+              <span class="entry-title">
+                {{ tool.title }}
+                <span
+                  v-if="tool.write"
+                  class="write-label bg-secondary text-muted-foreground"
+                  >写入</span
+                >
+              </span>
+              <span class="text-muted-foreground">{{ tool.example }}</span>
+            </span>
+          </button>
+          <Button
+            type="text"
+            class="icon-button tool-copy text-muted-foreground"
+            :aria-label="
+              (copiedId === 'prompt-' + tool.name
+                ? '提示词已复制：'
+                : '复制提示词：') + tool.title
+            "
+            :icon="copyIcon('prompt-' + tool.name)"
+            @click="copyText('prompt-' + tool.name, toolPrompt(tool))"
+          />
+        </div>
       </div>
     </section>
 
     <Modal
       v-model:open="showGuide"
       title="连接配置"
-      :footer="null"
-      width="620px"
+      width="520px"
+      :body-style="{ paddingBlock: '12px' }"
+      :submit-on-enter="false"
     >
       <div class="config-panel">
-        <div class="panel-heading">
-          <CodeOutlined class="text-primary" />
+        <div class="config-section-heading">
           <h3 class="panel-title">连接 AIO Life</h3>
-        </div>
-        <div class="config-address bg-secondary">
-          <div class="config-address-info">
-            <span class="text-muted-foreground">服务地址</span
-            ><code>{{ mcpUrl }}</code>
-          </div>
           <Button
             type="text"
             class="icon-button"
-            aria-label="复制服务地址"
-            :icon="h(CopyOutlined)"
-            @click="copyText(mcpUrl)"
+            aria-label="关闭配置"
+            :icon="h(CloseOutlined)"
+            @click="showGuide = false"
           />
         </div>
-        <div class="config-facts text-muted-foreground">
-          <span>Streamable HTTP</span><span>Bearer API Key</span>
-        </div>
-        <div class="config-section-heading">
-          <span>客户端配置</span
-          ><Button
-            type="text"
-            class="icon-button"
-            aria-label="复制客户端配置"
-            :icon="h(CopyOutlined)"
-            @click="copyText(clientConfig)"
-          />
-        </div>
-        <pre class="guide-config-json bg-secondary">{{ clientConfig }}</pre>
-        <div class="key-actions">
-          <Button :icon="h(KeyOutlined)" @click="openApiKeyModal">
-            生成密钥
-          </Button>
-          <Button type="link" @click="router.push('/mcp/api-keys')">
-            管理 API Key
-          </Button>
-        </div>
+        <Segmented
+          v-model:value="guideIndex"
+          block
+          size="large"
+          class="guide-tabs"
+          aria-label="连接内容"
+          :options="guideTabs"
+        />
+        <pre
+          class="bg-secondary"
+          :class="
+            selectedSnippet.id === 'connect'
+              ? 'prompt-text'
+              : 'guide-config-json'
+          "
+          :aria-label="selectedSnippet.label"
+          >{{ selectedSnippet.content }}</pre
+        >
+        <p v-if="selectedSnippet.hint" class="m-0 text-muted-foreground">
+          {{ selectedSnippet.hint }}
+        </p>
       </div>
+      <template #footer>
+        <div class="key-actions">
+          <Button
+            type="text"
+            class="key-action"
+            aria-label="管理 API Key"
+            :icon="h(KeyOutlined)"
+            @click="router.push(apiKeysPath)"
+            >管理 API Key</Button
+          >
+          <Button type="text" class="key-action" @click="openApiKeyModal"
+            >生成密钥</Button
+          >
+          <Button
+            class="copy-selection"
+            aria-live="polite"
+            @click="
+              copyText('guide-' + selectedSnippet.id, selectedSnippet.content)
+            "
+            >{{
+              copiedId === 'guide-' + selectedSnippet.id
+                ? '已复制'
+                : selectedSnippet.action
+            }}</Button
+          >
+        </div>
+      </template>
     </Modal>
 
     <Modal
@@ -381,29 +453,43 @@ onMounted(loadTools);
       @ok="callTool"
     >
       <div v-if="modalTool" class="modal-call">
-        <div class="panel-heading">
-          <component :is="toolIcon(modalTool)" class="text-primary" />
-          <h3 class="panel-title">{{ toolPresentation(modalTool).title }}</h3>
-        </div>
-        <code class="modal-tool-name text-muted-foreground">{{
-          modalTool.name
-        }}</code>
-        <p class="modal-tool-desc text-muted-foreground">
+        <h3 class="panel-title">{{ modalTool.title }}</h3>
+        <code
+          v-if="modalTool.title !== modalTool.name"
+          class="modal-tool-name text-muted-foreground"
+          >{{ modalTool.name }}</code
+        >
+        <p
+          v-if="modalTool.description"
+          class="modal-tool-desc text-muted-foreground"
+        >
           {{ modalTool.description }}
         </p>
-        <div class="config-section-heading">
-          <span>输入参数</span
-          ><span class="text-muted-foreground">{{
-            getProperties(modalTool).length
-          }}</span>
+        <div>
+          <div class="config-section-heading">
+            <span>提示词</span>
+            <Button
+              type="text"
+              class="icon-button"
+              :aria-label="
+                copiedId === 'modal-prompt' ? '提示词已复制' : '复制提示词'
+              "
+              :icon="copyIcon('modal-prompt')"
+              @click="copyText('modal-prompt', modalPrompt)"
+            />
+          </div>
+          <pre class="prompt-text bg-secondary">{{ modalPrompt }}</pre>
+        </div>
+        <div v-if="modalFields.length > 0" class="config-section-heading">
+          <span>输入参数 · {{ modalFields.length }}</span>
         </div>
         <Form
-          v-if="getProperties(modalTool).length > 0"
+          v-if="modalFields.length > 0"
           layout="vertical"
           class="modal-form"
         >
           <Form.Item
-            v-for="param in getProperties(modalTool)"
+            v-for="param in modalFields"
             :key="param.name"
             :required="param.required"
             :extra="param.description"
@@ -456,18 +542,18 @@ onMounted(loadTools);
             />
           </Form.Item>
         </Form>
-        <p v-else class="no-params text-muted-foreground">
-          无需填写参数，可直接调用。
-        </p>
+        <p v-else class="no-params text-muted-foreground">此工具无需参数。</p>
         <div v-if="modalResult" class="modal-result" aria-live="polite">
           <div class="config-section-heading">
             <span>{{ modalIsError ? '调用失败' : '返回结果' }}</span
             ><Button
               type="text"
               class="icon-button"
-              aria-label="复制返回结果"
-              :icon="h(CopyOutlined)"
-              @click="copyText(modalResult)"
+              :aria-label="
+                copiedId === 'result' ? '结果已复制' : '复制返回结果'
+              "
+              :icon="copyIcon('result')"
+              @click="copyText('result', modalResult)"
             />
           </div>
           <pre
@@ -524,8 +610,10 @@ onMounted(loadTools);
             <Button
               type="link"
               size="small"
-              :icon="h(CopyOutlined)"
-              aria-label="复制 API Key"
+              :icon="copyIcon('api-key')"
+              :aria-label="
+                copiedId === 'api-key' ? 'API Key 已复制' : '复制 API Key'
+              "
               @click="copyApiKey"
             />
           </Tooltip>
@@ -569,223 +657,170 @@ onMounted(loadTools);
 }
 
 .page-header,
-.header-info,
 .connection-bar,
-.tools-toolbar,
-.list-caption,
-.panel-heading,
+.group-tabs,
+.tool-item,
+.entry-title,
 .config-section-heading,
-.key-actions,
-.config-facts {
+.key-actions {
   display: flex;
   align-items: center;
 }
 
 .page-header {
   justify-content: space-between;
+  gap: 12px;
   margin-bottom: 16px;
 }
 
-.header-info {
-  gap: 10px;
-}
-
-.header-info h2 {
+.page-header h2 {
+  flex-shrink: 0;
   margin: 0;
   font-size: 20px;
   font-weight: 600;
 }
 
-.tool-count {
-  font-size: 13px;
-}
-
-.icon-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 44px;
-  height: 44px;
-  padding: 0;
-  flex-shrink: 0;
-}
-
-.connection-bar {
-  gap: 12px;
-  padding: 14px 16px;
-  border-radius: 12px;
-}
-
-.connection-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  background: hsl(var(--primary) / 0.08);
-  border-radius: 10px;
-  font-size: 21px;
-  flex-shrink: 0;
-}
-
-.connection-info {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.connection-name {
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.connection-protocol {
-  margin-left: 12px;
-  font-size: 12px;
-  font-weight: 400;
-}
-
-.connection-url {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 12px;
-}
-
-.tools-section {
-  margin-top: 24px;
-}
-
-.tools-toolbar {
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-
-.group-tabs {
-  display: flex;
-  gap: 4px;
-  flex-wrap: wrap;
-}
-
-.group-tab {
-  padding: 0 12px;
-  height: 40px;
-  border: none;
-  border-radius: 8px;
-  color: hsl(var(--muted-foreground));
-  background: transparent;
-  cursor: pointer;
-  font-size: 13px;
-}
-
-.group-tab:hover {
-  color: hsl(var(--foreground));
-  background: hsl(var(--accent));
-}
-
-.group-tab-active {
-  color: hsl(var(--primary));
-  background: hsl(var(--primary) / 0.09);
-  font-weight: 500;
-}
-
 .tool-search {
-  width: 240px;
+  width: min(260px, 55%);
   min-height: 36px;
 }
 
-.list-caption {
-  justify-content: space-between;
-  padding: 18px 2px 10px;
-  font-size: 12px;
-}
-
-.tool-list {
+.connection-bar,
+.tool-item {
+  min-width: 0;
+  padding-right: 8px;
   border-radius: 12px;
-  overflow: hidden;
 }
 
-.tool-row {
-  display: grid;
-  width: 100%;
-  grid-template-columns: minmax(255px, 0.9fr) minmax(160px, 1.4fr) 64px 36px;
+.connection-bar {
+  padding-right: 16px;
+}
+
+.connection-entry,
+.tool-row,
+.group-tab {
+  display: flex;
+  min-height: 44px;
   align-items: center;
-  column-gap: 20px;
-  padding: 16px;
+  padding: 0;
   border: none;
-  border-bottom: 1px solid hsl(var(--border) / 0.55);
   background: transparent;
   color: inherit;
-  text-align: left;
   cursor: pointer;
+  text-align: left;
 }
 
-.tool-row:last-child {
-  border-bottom: none;
+.connection-entry,
+.tool-row {
+  min-width: 0;
+  flex: 1;
+  align-self: stretch;
+  gap: 12px;
+  padding: 16px 8px 16px 16px;
+  border-radius: 12px;
 }
 
-.tool-row:hover {
-  background: hsl(var(--accent) / 0.6);
+.connection-entry:hover .entry-title,
+.tool-row:hover .entry-title,
+.group-tab:hover,
+.group-tab-active {
+  color: hsl(var(--primary));
 }
 
+.connection-entry:focus-visible,
 .tool-row:focus-visible,
 .group-tab:focus-visible {
   outline: 2px solid hsl(var(--primary));
   outline-offset: -2px;
 }
 
-.tool-identity {
-  display: flex;
+.tool-icon,
+.icon-button {
+  display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
-  gap: 12px;
-  min-width: 0;
+  justify-content: center;
 }
 
 .tool-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  flex-shrink: 0;
-  font-size: 19px;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  font-size: 20px;
 }
 
-.tool-labels {
+.entry-text {
   display: flex;
-  flex-direction: column;
   min-width: 0;
-  gap: 4px;
-}
-
-.tool-title {
-  font-size: 14px;
-  font-weight: 500;
-  overflow-wrap: anywhere;
-}
-
-.tool-name {
-  font-size: 11px;
-  overflow-wrap: anywhere;
-}
-
-.tool-summary {
+  flex-direction: column;
+  gap: 3px;
   font-size: 13px;
-  line-height: 1.6;
+  line-height: 20px;
+  overflow-wrap: anywhere;
 }
 
-.tool-meta {
-  font-size: 12px;
-  text-align: right;
-  white-space: nowrap;
+.entry-title {
+  gap: 6px;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 22px;
 }
 
-.tool-open {
-  display: flex;
-  justify-content: center;
-  font-size: 19px;
+.write-label {
+  flex-shrink: 0;
+  padding: 0 5px;
+  border-radius: 5px;
+  font-size: 11px;
+  line-height: 18px;
+}
+
+.connect-copy {
+  min-width: 132px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  background: hsl(var(--secondary));
+  color: hsl(var(--foreground));
+}
+
+.icon-button {
+  min-width: 44px;
+  height: 44px;
+  padding: 0;
+  font-size: 16px;
+}
+
+.group-tabs {
+  gap: 18px;
+  margin: 8px 0 12px;
+  overflow-x: auto;
+  color: hsl(var(--muted-foreground));
+}
+
+.group-tab {
+  flex-shrink: 0;
+  gap: 4px;
+  padding: 0 4px;
+  border-bottom: 2px solid transparent;
+}
+
+.group-tab-active {
+  border-bottom-color: currentColor;
+  font-weight: 500;
+}
+
+.tool-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: 12px;
+}
+
+.tool-row :deep(.ant-skeleton-title) {
+  margin: 0;
+}
+
+.tool-row :deep(.ant-skeleton-paragraph) {
+  margin: 10px 0 0;
 }
 
 .empty-state,
@@ -807,50 +842,34 @@ onMounted(loadTools);
   gap: 12px;
 }
 
-.panel-heading {
-  gap: 10px;
-  font-size: 20px;
-}
-
 .panel-title {
   margin: 0;
   font-size: 18px;
   font-weight: 600;
-}
-
-.config-address {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  border-radius: 8px;
-  padding: 8px 12px;
-}
-
-.config-address-info {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 12px;
-}
-
-.config-address-info code {
   overflow-wrap: anywhere;
 }
 
-.config-facts {
-  gap: 20px;
-  font-size: 12px;
+.config-panel {
+  font-size: 13px;
 }
 
 .config-section-heading {
   justify-content: space-between;
-  min-height: 36px;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
 }
 
+.guide-tabs :deep(.ant-segmented-item-label) {
+  padding-inline: 3px;
+  font-size: 14px;
+}
+
+.guide-tabs :deep(.ant-segmented-item:has(input:focus-visible)) {
+  outline: 2px solid hsl(var(--foreground) / 0.45);
+  outline-offset: -2px;
+}
+
+.prompt-text,
 .guide-config-json,
 .result-content {
   font-family: 'SF Mono', Monaco, Consolas, monospace;
@@ -865,9 +884,68 @@ onMounted(loadTools);
   line-height: 1.7;
 }
 
+.prompt-text {
+  font-family: inherit;
+  font-size: 13px;
+}
+
 .key-actions {
-  gap: 8px;
-  padding-top: 4px;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.key-action {
+  padding-inline: 6px;
+  font-size: 13px;
+}
+
+.copy-selection {
+  min-width: 100px;
+  margin-left: auto;
+}
+
+.copy-selection,
+.copy-selection:hover,
+.copy-selection:focus-visible {
+  border: none;
+  border-radius: 24px;
+  background: hsl(var(--foreground));
+  color: hsl(var(--background));
+}
+
+@media (max-width: 374px) {
+  .guide-tabs :deep(.ant-segmented-item-label) {
+    font-size: 13px;
+  }
+
+  .key-actions {
+    gap: 4px;
+  }
+
+  .key-action {
+    padding-inline: 2px;
+  }
+
+  .key-action :deep(.anticon) {
+    display: none;
+  }
+
+  .copy-selection {
+    min-width: 84px;
+    padding-inline: 8px;
+    font-size: 13px;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tool-copy {
+    opacity: 0;
+  }
+
+  .tool-item:hover .tool-copy,
+  .tool-item:focus-within .tool-copy {
+    opacity: 1;
+  }
 }
 
 .modal-tool-name {
@@ -929,24 +1007,7 @@ onMounted(loadTools);
   overflow-wrap: anywhere;
 }
 
-@media (max-width: 1050px) {
-  .tools-toolbar {
-    align-items: stretch;
-    flex-direction: column-reverse;
-    gap: 10px;
-  }
-
-  .tool-search {
-    width: 100%;
-  }
-
-  .tool-row {
-    grid-template-columns: minmax(220px, 1fr) minmax(150px, 1fr) 52px 24px;
-    gap: 12px;
-  }
-}
-
-@media (max-width: 640px) {
+@media (max-width: 700px) {
   .mcp-tools-page {
     padding: 12px;
   }
@@ -955,65 +1016,51 @@ onMounted(loadTools);
     margin-bottom: 12px;
   }
 
-  .header-info h2 {
+  .page-header h2 {
     font-size: 18px;
   }
 
-  .connection-bar {
-    padding: 12px;
-    gap: 8px;
-  }
-
-  .connection-protocol {
-    display: none;
-  }
-
-  .tools-section {
-    margin-top: 16px;
-  }
-
   .group-tabs {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-  }
-
-  .group-tab {
-    padding: 0 10px;
-    white-space: nowrap;
-    min-height: 44px;
-    flex-shrink: 0;
-  }
-
-  .tool-row {
-    grid-template-columns: minmax(0, 1fr) 56px 24px;
-    row-gap: 8px;
-    padding: 14px 12px;
-  }
-
-  .tool-identity {
-    grid-column: 1 / 3;
-    grid-row: 1;
     gap: 8px;
+    margin: 4px 0 8px;
+    font-size: 13px;
   }
 
-  .tool-summary {
-    grid-column: 1 / 3;
-    grid-row: 2;
-    padding-left: 40px;
+  .tool-list {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    overflow: hidden;
+    border-radius: 12px;
+  }
+
+  .tool-item {
+    padding-right: 4px;
+    border-radius: 0;
+  }
+
+  .tool-item + .tool-item {
+    border-top: 1px solid hsl(var(--border) / 0.6);
+  }
+
+  .connection-bar {
+    padding-right: 10px;
+  }
+
+  .connect-copy {
+    min-width: 110px;
+    height: 32px;
+    padding: 0 8px;
+    font-size: 13px;
+  }
+
+  .connection-entry,
+  .tool-row {
+    gap: 10px;
+    padding: 12px 4px 12px 12px;
+  }
+
+  .connection-entry .entry-text {
     font-size: 12px;
-  }
-
-  .tool-meta {
-    grid-column: 1 / 3;
-    grid-row: 3;
-    padding-left: 40px;
-    text-align: left;
-    font-size: 11px;
-  }
-
-  .tool-open {
-    grid-column: 3;
-    grid-row: 1 / 4;
   }
 }
 </style>
