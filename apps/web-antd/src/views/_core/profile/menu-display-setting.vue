@@ -25,6 +25,11 @@ import {
   saveMenuPreferencesApi,
 } from '#/api/core/menu';
 import { $t } from '#/locales';
+import {
+  apiKeysPath,
+  mcpToolsPath,
+  queryGroupPath,
+} from '#/router/profile-entries';
 import { useSecondaryLockStore } from '#/store/secondary-lock';
 import { visibleNavigationMenus } from '#/utils/navigation-menus';
 
@@ -90,8 +95,29 @@ function menuOptions(
   });
 }
 const checkedIds = computed(() => new Set(checkedKeys.value));
+// 个人入口不参与侧栏勾选。用完整菜单计算保存值，避免改写其他已保存的偏好。
+const sidebarOptions = computed(() => {
+  const entries = new Map(
+    router
+      .getRoutes()
+      .filter(({ path }) =>
+        [mcpToolsPath, apiKeysPath, queryGroupPath].includes(path),
+      )
+      .map(({ meta }) => [meta.menuId, meta]),
+  );
+  function options(items: UserMenuOption[]): UserMenuOption[] {
+    return items.flatMap((item) => {
+      const meta = entries.get(item.id);
+      if (meta?.hideInMenu) return [];
+      const children = options(item.children);
+      if (item.children.length && !children.length) return [];
+      return [{ ...item, title: meta?.title ?? item.title, children }];
+    });
+  }
+  return options(menus.value);
+});
 const groups = computed(() =>
-  menus.value.map((menu) => {
+  sidebarOptions.value.map((menu) => {
     const ids = leafIds([menu]);
     const selected = ids.filter((id) => checkedIds.value.has(id)).length;
     return {
@@ -206,7 +232,7 @@ onMounted(load);
             </div>
           </div>
           <div
-            v-if="menus.length > 0"
+            v-if="groups.length > 0"
             class="menu-display-scroll min-h-0 overflow-y-auto overscroll-contain"
           >
             <section

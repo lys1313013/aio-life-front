@@ -97,6 +97,7 @@ try {
   let hold = true;
   let release;
   let polls = 0;
+  let profileReads = 0;
   let wornCode = null;
   let pending = false;
   await page.route('**/api/**', async (route) => {
@@ -119,7 +120,22 @@ try {
       });
     }
     let data = fixtures[path] ?? null;
-    if (path === '/achievements' || path === '/achievements/refresh') {
+    if (
+      path.startsWith('/achievements') &&
+      req.headers()['x-page-path'] === '/profile'
+    ) {
+      assert.equal(path, '/achievements');
+      assert.equal(req.method(), 'GET');
+      if (++profileReads === 1)
+        return route.fulfill({ json: { code: 1, message: '模拟快照失败' } });
+      data = {
+        items: rows,
+        wornCode,
+        refreshing: false,
+        updatedAt: '2026-12-20 18:00:00',
+        failedSources: [],
+      };
+    } else if (path === '/achievements' || path === '/achievements/refresh') {
       if (hold)
         await new Promise((resolve) => {
           release = resolve;
@@ -156,7 +172,16 @@ try {
     .locator('button')
     .filter({ hasText: /^登录$/ })
     .click();
-  await page.getByRole('link', { name: '成就图鉴' }).click({ timeout: 60_000 });
+  const entry = page.locator('.achievement-count');
+  const accessory = page.getByRole('link', { name: '查看佩戴的徽章' });
+  await page
+    .getByRole('button', { name: '重试加载成就数量' })
+    .click({ timeout: 60_000 });
+  await expect(entry).toHaveAccessibleName('成就图鉴');
+  await expect(entry).toHaveText('2');
+  await expect(accessory).toHaveCount(0);
+  assert.equal(seen.length, 0);
+  await entry.click();
   await expect(page).toHaveURL(origin + pagePath);
   const album = page.locator('.album');
   const pin = (code) => album.locator(`[data-code="${code}"]`);
@@ -304,6 +329,18 @@ try {
   await settle();
   assert.equal(polls, 2);
   assert.equal(seen.length, 1);
+  pending = false;
+  await pin('01').click();
+  await page.locator('.detail [aria-label="佩戴"]').click();
+  await expect(pin('01')).toContainText('佩戴中');
+  await page.locator('.app-modal-footer button').last().click();
+  await page.goBack();
+  await expect(entry).toHaveText('2');
+  await expect(accessory.locator('img')).toHaveAttribute('src', /01\.png$/);
+  await accessory.click();
+  await expect(page).toHaveURL(origin + pagePath);
+  await expect(page.locator('.detail strong')).toHaveText('初次翻阅');
+  await expect(page.locator('.detail [aria-label="摘下"]')).toBeVisible();
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

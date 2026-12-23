@@ -1,15 +1,22 @@
 import type { RouteRecordRaw } from 'vue-router';
 
+import {
+  apiKeysPath,
+  mcpToolsPath,
+  queryGroupPath,
+} from '../../profile-entries';
+
 const routes: RouteRecordRaw[] = [
   {
     meta: {
       icon: 'carbon:tools',
       keepAlive: true,
       order: 5,
-      title: 'AI 接入',
+      title: '数据查询',
+      hideInBreadcrumb: true,
     },
     name: 'MCP',
-    path: '/ai',
+    path: queryGroupPath,
     children: [
       {
         meta: {
@@ -47,19 +54,21 @@ const routes: RouteRecordRaw[] = [
       {
         meta: {
           icon: 'carbon:cube',
-          title: '连接器（MCP）',
+          title: 'AI 接入',
+          hideInMenu: true,
         },
         name: 'mcpTools',
-        path: '/mcp/tools',
+        path: mcpToolsPath,
         component: () => import('#/views/mcp/tools/index.vue'),
       },
       {
         meta: {
           icon: 'ant-design:key-outlined',
           title: 'API Key 管理',
+          hideInMenu: true,
         },
         name: 'mcpApiKeys',
-        path: '/mcp/api-keys',
+        path: apiKeysPath,
         component: () => import('#/views/mcp/api-keys/index.vue'),
       },
     ],

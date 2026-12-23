@@ -7,6 +7,7 @@ import MenuDisplaySetting from './menu-display-setting.vue';
 
 const mocks = vi.hoisted(() => ({
   get: vi.fn(),
+  getRoutes: vi.fn(),
   reset: vi.fn(),
   save: vi.fn(),
   setMenus: vi.fn(),
@@ -21,7 +22,9 @@ vi.mock('#/locales', () => ({ $t: (text: string) => text }));
 vi.mock('@vben/common-ui', () => ({
   VbenIcon: { props: ['icon'], template: '<i :data-icon="icon" />' },
 }));
-vi.mock('vue-router', () => ({ useRouter: () => ({}) }));
+vi.mock('vue-router', () => ({
+  useRouter: () => ({ getRoutes: mocks.getRoutes }),
+}));
 vi.mock('@vben/stores', () => ({
   useAccessStore: () => ({ accessRoutes: [], setAccessMenus: mocks.setMenus }),
 }));
@@ -76,6 +79,7 @@ const menus = [
 enableAutoUnmount(afterEach);
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.getRoutes.mockReturnValue([]);
   mocks.get.mockResolvedValue({ hiddenMenuIds: ['12'], menus });
   mocks.save.mockImplementation(async (ids: string[]) => ({
     hiddenMenuIds: ids,
@@ -97,6 +101,39 @@ function checkbox(wrapper: ReturnType<typeof mount>, title: string) {
 }
 
 describe('菜单显示设置', () => {
+  it('移除个人入口，只勾选查询页，保存时保留已隐藏的个人菜单 ID', async () => {
+    mocks.getRoutes.mockReturnValue([
+      { path: '/ai', meta: { menuId: '2300', title: '数据查询' } },
+      { path: '/mcp/tools', meta: { menuId: '2301', hideInMenu: true } },
+      { path: '/mcp/api-keys', meta: { menuId: '2304', hideInMenu: true } },
+    ]);
+    mocks.get.mockResolvedValueOnce({
+      hiddenMenuIds: ['2304'],
+      menus: [
+        {
+          title: 'AI 接入',
+          id: '2300',
+          children: [
+            { title: '连接器（MCP）', id: '2301', children: [] },
+            { title: '查询工作台', id: '2302', children: [] },
+            { title: 'API Key 管理', id: '2304', children: [] },
+          ],
+        },
+      ],
+    });
+    const wrapper = mount(MenuDisplaySetting);
+    await flushPromises();
+    expect(wrapper.findAllComponents(Checkbox).map((c) => c.text())).toEqual([
+      '数据查询',
+      '查询工作台',
+    ]);
+    expect(checkbox(wrapper, '数据查询').props('checked')).toBe(true);
+    await checkbox(wrapper, '数据查询').get('input').setValue(false);
+    await saveButton(wrapper).trigger('click');
+    await flushPromises();
+    expect(mocks.save).toHaveBeenCalledWith(['2302', '2304']);
+  });
+
   it('深层菜单保留分组路径，勾选只保存末级ID', async () => {
     mocks.get.mockResolvedValueOnce({
       hiddenMenuIds: [],

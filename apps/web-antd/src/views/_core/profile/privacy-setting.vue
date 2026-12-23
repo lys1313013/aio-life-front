@@ -102,6 +102,7 @@ async function submit() {
 </script>
 <template>
   <section class="w-full max-w-2xl space-y-6">
+    <slot name="account-settings" />
     <div class="flex flex-wrap gap-3">
       <Button @click="openPolicy('privacy')">隐私政策</Button>
       <Button @click="openPolicy('terms')">服务条款</Button>

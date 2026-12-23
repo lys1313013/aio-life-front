@@ -31,18 +31,25 @@ const { isMobile } = useIsMobile();
   <Page auto-content-height>
     <div class="flex h-full w-full flex-col gap-4 lg:flex-row">
       <Card class="flex-none lg:w-1/4">
-        <div
-          class="flex flex-col items-center justify-center gap-4 py-6 lg:h-40 lg:py-0"
-        >
-          <VbenAvatar
-            :src="userInfo?.avatar ?? preferences.app.defaultAvatar"
-            class="size-20"
-          />
-          <div class="flex flex-col items-center gap-1">
-            <span class="text-lg font-semibold">
-              {{ userInfo?.realName ?? '' }}
-            </span>
-            <span class="text-foreground/80 text-sm">
+        <div class="flex flex-col items-center gap-3 px-4 py-5">
+          <div class="relative shrink-0">
+            <VbenAvatar
+              :src="userInfo?.avatar ?? preferences.app.defaultAvatar"
+              class="size-20"
+            />
+            <slot name="avatar-accessory"></slot>
+          </div>
+          <div class="flex w-full flex-col items-center gap-1">
+            <div class="flex max-w-full items-center gap-2">
+              <span
+                class="truncate text-lg font-semibold"
+                :title="userInfo?.realName"
+              >
+                {{ userInfo?.realName ?? '' }}
+              </span>
+              <slot name="after-name"></slot>
+            </div>
+            <span class="text-foreground/80 max-w-full break-words text-center text-sm">
               {{ userInfo?.introduction || userInfo?.username || '' }}
             </span>
           </div>

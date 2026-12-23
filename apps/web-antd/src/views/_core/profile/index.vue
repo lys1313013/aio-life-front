@@ -1,13 +1,19 @@
 <script setup lang="ts">
-import type { ExRouteRecordRaw } from '@vben/types';
+import { computed, watch } from 'vue';
+import { RouterLink, useRoute, useRouter } from 'vue-router';
 
-import { computed, ref, watch } from 'vue';
-import { RouterLink, useRoute } from 'vue-router';
+import { Profile } from '@vben/common-ui';
+import { useUserStore } from '@vben/stores';
 
-import { Profile, VbenIcon } from '@vben/common-ui';
-import { useAccessStore, useUserStore } from '@vben/stores';
+import {
+  LeftOutlined,
+  LockOutlined,
+  ReloadOutlined,
+  RightOutlined,
+} from '@ant-design/icons-vue';
 
-import { normalizeMenuVisual } from '#/store/menu-visuals';
+import { apiKeysPath, mcpToolsPath } from '#/router/profile-entries';
+import BadgeArt from '#/views/my-hub/achievement/BadgeArt.vue';
 
 import ProfileBase from './base-setting.vue';
 import CategoryManagementSetting from './category-management-setting.vue';
@@ -21,27 +27,17 @@ import ProfileNotificationSetting from './notification-setting.vue';
 import ProfilePasswordSetting from './password-setting.vue';
 import PrivacySetting from './privacy-setting.vue';
 import SecondaryPasswordSetting from './secondary-password-setting.vue';
+import { useProfileBadges } from './useProfileBadges';
 import UserBindSetting from './user-bind.vue';
 
 const route = useRoute();
+const router = useRouter();
 const userStore = useUserStore();
-const accessStore = useAccessStore();
-
-// 图鉴是隐藏路由，从授权路由取菜单配置，点击时沿用路由的二级锁检查。
-const achievement = computed(() => {
-  const menu: ExRouteRecordRaw | undefined = accessStore.accessRoutes.find(
-    (entry) => entry.path === '/profile/achievement',
-  );
-  if (!menu) return;
-  const icon = menu.meta?.icon;
-  return {
-    path: menu.path,
-    title: menu.meta?.title || '成就图鉴',
-    ...normalizeMenuVisual({
-      icon: typeof icon === 'string' ? icon : undefined,
-      iconColor: menu.iconColor,
-    }),
-  };
+const { achievement, badges, failed, locked, retry } = useProfileBadges();
+const badgeDescription = computed(() => {
+  if (locked.value) return '需要解锁';
+  if (failed.value) return '数量加载失败';
+  return badges.value ? `已解锁 ${badges.value.count} 枚` : '加载中';
 });
 
 const firstPassword = computed(
@@ -49,67 +45,41 @@ const firstPassword = computed(
     userStore.userInfo?.wechatBound === true &&
     userStore.userInfo.hasPassword === false,
 );
-const tabs = computed(() => [
-  { label: '隐私与账号', value: 'privacy' },
+const tabs = [
   { label: '数据导出', value: 'data-export' },
   { label: '分类管理', value: 'categories' },
-  {
-    label: '基本设置',
-    value: 'basic',
-  },
-  {
-    label: '账号绑定',
-    value: 'bind',
-  },
-  {
-    label: firstPassword.value ? '设置密码' : '修改密码',
-    value: 'password',
-  },
-  {
-    label: '菜单显示',
-    value: 'menu-display',
-  },
-  {
-    label: '首页卡片',
-    value: 'home-cards',
-  },
-  {
-    label: '菜单锁',
-    value: 'secondary-password',
-  },
-  {
-    label: 'MBTI测试',
-    value: 'mbti',
-  },
-  {
-    label: 'CBTI测试',
-    value: 'cbti',
-  },
-  {
-    label: '通知设置',
-    value: 'notice',
-  },
+  { label: '基本设置', value: 'basic' },
+  { label: '菜单显示', value: 'menu-display' },
+  { label: '首页卡片', value: 'home-cards' },
+  { label: 'MBTI测试', value: 'mbti' },
+  { label: 'CBTI测试', value: 'cbti' },
+  { label: '通知设置', value: 'notice' },
+];
+const accountSettings = computed(() => [
+  { label: '账号绑定', value: 'bind' },
+  { label: firstPassword.value ? '设置密码' : '修改密码', value: 'password' },
+  { label: '菜单锁', value: 'secondary-password' },
 ]);
-const requestedTab = route.query.tab;
-const tabsValue = ref(
-  tabs.value.find((tab) => tab.value === requestedTab)?.value || 'basic',
+const activeSetting = computed(() =>
+  accountSettings.value.find((entry) => entry.value === route.query.tab),
 );
-
+const tabsValue = computed({
+  get: () => {
+    const tab = route.query.tab;
+    if (tab === 'privacy') return tab;
+    if (activeSetting.value) return activeSetting.value.value;
+    return tabs.find((entry) => entry.value === tab)?.value ?? 'basic';
+  },
+  set: (tab: string) => {
+    void router.replace({ query: { ...route.query, tab } });
+  },
+});
+// 通过路由保留返回位置，未指定分区或分区无效时打开基本设置。
 watch(
   () => route.query.tab,
-  (requested) => {
-    const tab = tabs.value.find((entry) => entry.value === requested);
-    if (tab) tabsValue.value = tab.value;
-  },
-);
-
-watch(
-  tabsValue,
-  (val) => {
-    if (route.query.tab !== val) {
-      const url = new URL(window.location.href);
-      url.searchParams.set('tab', val);
-      window.history.replaceState({}, '', url.toString());
+  (tab) => {
+    if (route.path === '/profile' && tab !== tabsValue.value) {
+      tabsValue.value = 'basic';
     }
   },
   { immediate: true },
@@ -122,25 +92,122 @@ watch(
     :user-info="userStore.userInfo"
     :tabs="tabs"
   >
-    <template #actions>
+    <template #avatar-accessory>
       <RouterLink
-        v-if="achievement"
-        :to="achievement.path"
-        class="hover:bg-accent mx-4 mb-4 flex min-h-12 items-center gap-2 rounded-md px-4"
+        v-if="achievement && badges?.worn"
+        :to="{ path: achievement.path, state: { openWorn: true } }"
+        class="worn-badge absolute -bottom-2 -right-2 grid size-11 place-items-center rounded-full"
+        aria-label="查看佩戴的徽章"
+        :title="badges.worn.name || '查看佩戴的徽章'"
       >
-        <VbenIcon
-          :icon="achievement.icon"
-          class="size-5"
-          :style="{ color: achievement.iconColor }"
-        />
-        {{ achievement.title }}
+        <BadgeArt :badge="badges.worn" />
       </RouterLink>
+    </template>
+    <template v-if="achievement" #after-name>
+      <RouterLink
+        :to="achievement.path"
+        :aria-label="achievement.title"
+        :aria-description="badgeDescription"
+        :title="`${achievement.title} · ${badgeDescription}`"
+        class="achievement-count -my-2 inline-flex h-11 min-w-11 shrink-0 items-center gap-1 rounded-md text-sm font-semibold tabular-nums"
+      >
+        <!-- 与移动端一致的公开解锁数标识，独立于用户佩戴的徽章。 -->
+        <svg width="21" height="21" viewBox="0 0 30 30" aria-hidden="true">
+          <path
+            d="M6.9 18.6 4.7 28l5.2-2.1 3.1 3.3 1.35-7.6a11.2 11.2 0 0 1-7.45-3Z"
+            fill="var(--ribbon)"
+          />
+          <path
+            d="M23.1 18.6 25.3 28l-5.2-2.1-3.1 3.3-1.35-7.6a11.2 11.2 0 0 0 7.45-3Z"
+            fill="var(--rim)"
+          />
+          <circle
+            cx="15"
+            cy="11.7"
+            r="10.1"
+            stroke="var(--rim)"
+            stroke-width="2.15"
+            fill="none"
+          />
+          <path
+            d="m15 5.45 1.9 4.05 4.4.5-3.23 3.1.83 4.4-3.9-2.17-3.9 2.17.83-4.4L8.7 10l4.4-.5Z"
+            fill="var(--star)"
+            stroke="var(--star)"
+            stroke-linejoin="round"
+            stroke-width=".6"
+          />
+        </svg>
+        <LockOutlined v-if="locked" />
+        <span v-else>{{ badges?.count ?? '–' }}</span>
+      </RouterLink>
+      <button
+        v-if="failed"
+        type="button"
+        class="-my-2 grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground hover:text-foreground"
+        aria-label="重试加载成就数量"
+        title="重试加载成就数量"
+        @click="retry++"
+      >
+        <ReloadOutlined />
+      </button>
+    </template>
+    <template #actions>
+      <nav
+        aria-label="个人账号"
+        class="mx-4 mb-3 grid grid-cols-2 gap-1 px-1 lg:grid-cols-1"
+      >
+        <button
+          type="button"
+          class="profile-entry"
+          :aria-pressed="tabsValue === 'privacy' || !!activeSetting"
+          @click="tabsValue = 'privacy'"
+        >
+          账号与安全
+        </button>
+        <RouterLink :to="mcpToolsPath" class="profile-entry">
+          AI 接入
+          <RightOutlined
+            class="text-xs text-muted-foreground"
+            aria-hidden="true"
+          />
+        </RouterLink>
+      </nav>
     </template>
     <template #content>
       <PrivacySetting
         v-if="tabsValue === 'privacy'"
         @export-data="tabsValue = 'data-export'"
-      />
+      >
+        <template #account-settings>
+          <nav aria-label="账号与安全" class="divide-y divide-border">
+            <button
+              v-for="setting in accountSettings"
+              :key="setting.value"
+              type="button"
+              class="account-entry"
+              @click="tabsValue = setting.value"
+            >
+              {{ setting.label }} <RightOutlined aria-hidden="true" />
+            </button>
+            <RouterLink :to="apiKeysPath" class="account-entry">
+              API Key 管理 <RightOutlined aria-hidden="true" />
+            </RouterLink>
+          </nav>
+        </template>
+      </PrivacySetting>
+      <div v-if="activeSetting" class="mb-4 flex items-center gap-3">
+        <button
+          type="button"
+          aria-label="返回账号与安全"
+          class="inline-flex min-h-11 items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+          @click="tabsValue = 'privacy'"
+        >
+          <LeftOutlined aria-hidden="true" /> 账号与安全
+        </button>
+        <h2 v-if="tabsValue !== 'secondary-password'" class="font-semibold">
+          {{ activeSetting.label }}
+        </h2>
+      </div>
       <DataExportSetting v-if="tabsValue === 'data-export'" />
       <CategoryManagementSetting v-if="tabsValue === 'categories'" />
       <ProfileBase v-if="tabsValue === 'basic'" />
@@ -161,3 +228,76 @@ watch(
     </template>
   </Profile>
 </template>
+
+<style scoped>
+.profile-entry {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0 16px;
+  border-radius: 6px;
+  color: hsl(var(--foreground));
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.profile-entry:hover,
+.profile-entry[aria-pressed='true'] {
+  background: hsl(var(--secondary));
+}
+
+.account-entry {
+  display: flex;
+  width: 100%;
+  min-height: 48px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: hsl(var(--foreground));
+  font-size: 14px;
+}
+
+.account-entry :deep(.anticon) {
+  color: hsl(var(--muted-foreground));
+  font-size: 12px;
+}
+
+.account-entry:hover,
+.account-entry:hover :deep(.anticon) {
+  color: hsl(var(--primary));
+}
+
+.worn-badge .badge-art {
+  width: 36px;
+}
+
+.achievement-count {
+  --ribbon: #b69361;
+  --rim: #a47433;
+  --star: #c49453;
+
+  color: #6d522f;
+}
+
+.dark .achievement-count {
+  --ribbon: #ba9a6e;
+  --rim: #eac58c;
+  --star: #f1d9b4;
+
+  color: #ecd7b8;
+}
+
+.achievement-count:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .worn-badge:hover .badge-art,
+  .worn-badge:focus-visible .badge-art {
+    transform: scale(1.1);
+  }
+}
+</style>
