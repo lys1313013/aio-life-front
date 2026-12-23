@@ -39,7 +39,7 @@ const titles = {
   income: '收入',
   expense: '支出',
   video: '视频续看',
-  device: '我的设备',
+  device: '设备',
   wardrobe: '衣橱',
 };
 const title = titles[props.kind];

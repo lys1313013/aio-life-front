@@ -152,7 +152,7 @@ it('设备条目在首页打开弹窗，标题仍导航，锁定后销毁编辑�
   expect(wrapper.find('[data-device-editor]').exists()).toBe(false);
   await wrapper
     .findAll('button')
-    .find((button) => button.text() === '我的设备')!
+    .find((button) => button.text() === '设备')!
     .trigger('click');
   expect(mocks.push).toHaveBeenCalledWith('/device');
 });

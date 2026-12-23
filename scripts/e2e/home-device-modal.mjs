@@ -121,7 +121,7 @@ try {
         '/home/cards': [
           {
             cardKey: 'section.device',
-            title: '我的设备',
+            title: '设备',
             group: 'section',
             isEnabled: 1,
             sortOrder: 0,
@@ -236,7 +236,7 @@ try {
         .locator('button')
         .filter({ hasText: /^登录$/ })
         .click();
-      const card = page.locator('section[aria-label="我的设备"]');
+      const card = page.locator('section[aria-label="设备"]');
       await expect(card)
         .toBeVisible({ timeout: 20_000 })
         .catch(async (error) => {
@@ -292,14 +292,14 @@ try {
         .click();
       await expect(editor).toBeHidden();
       await expect(card).toContainText('修改后的电脑');
-      assert.equal(saved.isPinned, 1);
-      assert.equal(saved.rating, 5);
-      assert.equal(saved.remark, '完整备注需要保留');
-      assert.equal(saved.purchaseDate, null);
-      assert.equal(saved.purchasePrice, null);
+      assert.deepEqual(saved, { name: '修改后的电脑', rating: 5 });
+      assert.equal(detail.isPinned, 1);
+      assert.equal(detail.remark, '完整备注需要保留');
+      assert.equal(detail.purchaseDate, null);
+      assert.equal(detail.purchasePrice, null);
       assert.equal(page.url(), homeUrl);
       assert.ok(!calls.includes('/device/query'));
-      await card.getByRole('button', { name: '我的设备', exact: true }).click();
+      await card.getByRole('button', { name: '设备', exact: true }).click();
       await expect(page).toHaveURL(/my-hub\/device/);
       await expect(page.locator('.device-page')).toBeVisible();
       await page.goBack();
