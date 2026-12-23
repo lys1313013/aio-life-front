@@ -104,6 +104,7 @@ await page.route(`${origin}/api/**`, async (route) => {
     });
   if (key === '/userDictType/dictTypeEnum')
     return ok([
+      { label: '运动类型', value: 'exercise_type', maxLevel: 1 },
       { label: '设备类型', value: 'device_type', maxLevel: 1 },
       { label: '生活用品类型', value: 'household_type', maxLevel: 2 },
     ]);
@@ -286,7 +287,14 @@ try {
       (item) => item.meta.title === label,
     );
     await page.goto(`${origin}${route.path}`);
-    await page.getByText('生活用品类型', { exact: true }).first().click();
+    if (label === '通用分类') {
+      const nav = page.getByRole('navigation', { name: '分类管理' });
+      await nav.getByRole('button', { name: '衣橱分类', exact: true }).click();
+      await expect(page.getByRole('textbox', { name: '搜索衣橱分类' })).toBeVisible();
+      await nav.getByRole('button', { name: '生活用品分类', exact: true }).click();
+    } else {
+      await page.getByText('生活用品类型', { exact: true }).first().click();
+    }
     await page.getByLabel('管理口腔护理子分类').first().click();
     await expect(page.getByText('牙膏', { exact: true }).first()).toBeVisible();
     await page.screenshot({

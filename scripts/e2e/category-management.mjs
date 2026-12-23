@@ -7,6 +7,11 @@ const origin = process.env.CATEGORY_WEB_ORIGIN || 'http://127.0.0.1:5673';
 const output = 'node_modules/.cache/category-management';
 await mkdir(output, { recursive: true });
 const preferencesModule = `/@fs${new URL('../../packages/@core/preferences/src/index.ts', import.meta.url).pathname}`;
+const dictionaries = [
+  ['exercise_type', '运动分类', '运动类型'], ['exp_type', '支出分类', '支出类型'],
+  ['income_type', '收入分类', '收入类型'], ['pay_type', '支付方式', '支付类型'],
+  ['device_type', '设备分类', '设备类型'], ['household_type', '生活用品分类', '生活用品类型'],
+];
 const generalPath = '/my-hub/exercise/category-config';
 const personalPath = '/time/my-categories';
 const adminPath = '/time/category-admin';
@@ -47,8 +52,7 @@ try {
         { name: 'TimeTrackerCategoryAdmin', path: adminPath, component: 'time/time-tracker/admin/index', meta: { title: '时迹分类', authority: ['admin'], menuId: '1304' } },
       ] },
     ],
-    '/userDictType/dictTypeEnum': [{ value: 'exercise_type', label: '运动分类' }],
-    '/userDictData/query': { items: [{ id: '9223372036854775807', dictType: 'exercise_type', dictLabel: '模拟通用分类', color: '#1890ff', isEnabled: 1, sortOrder: 0 }], total: 1 },
+    '/userDictType/dictTypeEnum': dictionaries.map(([value, , label]) => ({ value, label, maxLevel: value === 'household_type' ? 2 : 1 })),
     '/timeTrackerCategory/list': [{ id: '9223372036854775806', parentId: null, userId: '7', name: '模拟个人时迹分类', color: '#52c41a', isEnabled: 1, isTrackTime: 1, sortOrder: 10 }],
     '/timeTrackerCategory/hidden': [],
     '/timeTrackerCategory/admin/list': [{ id: '9223372036854775805', parentId: null, userId: '0', name: '模拟公共时迹分类', color: '#1890ff', isEnabled: 1, isTrackTime: 1, sortOrder: 10 }],
@@ -57,6 +61,11 @@ try {
     const pathname = new URL(route.request().url()).pathname;
     if (!pathname.startsWith('/api/')) return route.fallback();
     const path = pathname.replace(/^\/api/, '');
+    if (path === '/userDictData/query' && route.request().method() === 'GET') {
+      const dictType = new URL(route.request().url()).searchParams.get('dictType');
+      const items = [{ id: '9223372036854775807', dictType, dictLabel: '模拟' + dictType, color: '#1890ff', isEnabled: 1, sortOrder: 0 }];
+      return route.fulfill({ json: { code: 0, message: null, data: { items, total: 1 } } });
+    }
     if (!Object.hasOwn(fixtures, path)) {
       unhandled.add(`${route.request().method()} ${path}`);
       return route.fulfill({ status: 400, json: { code: 1, message: '未声明模拟接口' } });
@@ -75,17 +84,27 @@ try {
     await page.evaluate(async ({ url, theme }) => { const { updatePreferences } = await import(url); updatePreferences({ theme: { mode: theme } }); }, { url: preferencesModule, theme });
     if (theme === 'dark') await expect(page.locator('html')).toHaveClass(/dark/);
     else await expect(page.locator('html')).not.toHaveClass(/dark/);
-    await page.getByRole('tab', { name: '通用分类', exact: true }).click();
-    await expect(page.getByText('模拟通用分类', { exact: true })).toBeVisible();
+    const nav = page.getByRole('navigation', { name: '分类管理', exact: true });
+    await expect(nav.getByRole('heading')).toHaveText(['日常记录', '财务', '物品']);
+    await expect(nav.getByRole('button')).toHaveText(['时迹分类', ...dictionaries.map(([, name]) => name)]);
+    for (const [type, name] of [...dictionaries].reverse()) {
+      const entry = nav.getByRole('button', { name, exact: true });
+      await entry.click();
+      await expect(entry).toHaveAttribute('aria-pressed', 'true');
+      const content = page.getByRole('region', { name, exact: true });
+      await expect(content.getByText('模拟' + type, { exact: true })).toBeVisible();
+      await expect(content.getByRole('tab')).toHaveCount(0);
+    }
+    await page.screenshot({ path: `${output}/${width}-${theme}-directory.png` });
     await page.getByRole('button', { name: /添加/ }).filter({ visible: true }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
     await settleMotion();
     await page.screenshot({ path: `${output}/${width}-${theme}-general-editor.png` });
     await page.getByRole('dialog').getByRole('button', { name: /^取\s*消$/ }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    const timeTab = page.getByRole('tab', { name: '时迹分类', exact: true });
+    const timeTab = nav.getByRole('button', { name: '时迹分类', exact: true });
     await timeTab.click();
-    await expect(timeTab).toHaveAttribute('aria-selected', 'true');
+    await expect(timeTab).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByText('模拟个人时迹分类', { exact: true })).toBeVisible();
     await settleMotion();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);

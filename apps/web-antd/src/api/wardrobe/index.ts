@@ -50,27 +50,16 @@ export interface WardrobeItemVO {
 }
 
 /**
- * 分类请求 DTO
- */
-export interface CategoryReq {
-  id?: string;
-  name: string;
-  icon?: string;
-  parentId?: string;
-  sortOrder?: number;
-}
-
-/**
  * 分类 VO
  */
 export interface CategoryVO {
   id: string;
   name: string;
-  icon?: string;
-  parentId?: string;
-  sortOrder?: number;
-  preset?: boolean;
-  children?: CategoryVO[];
+  icon: null | string;
+  parentId: null | string;
+  sortOrder: number;
+  preset: boolean;
+  children: CategoryVO[];
 }
 
 /**
