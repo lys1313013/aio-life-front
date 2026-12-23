@@ -154,6 +154,7 @@ const DICT_ICON_PRESETS: Record<string, DictIconPreset[]> = {
     { icon: 'mdi:bank-transfer', label: '银行转账' },
     { icon: 'ant-design:alipay-outlined', label: '支付宝' },
     { icon: 'ant-design:wechat-outlined', label: '微信支付' },
+    { icon: 'svg:cloud-quickpass', label: '云闪付' },
   ],
 };
 
