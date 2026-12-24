@@ -58,7 +58,6 @@ export const modes: { label: string; value: Mode }[] = [
 ];
 export const seasonNames = ['春', '夏', '秋', '冬'];
 export const suggestions = ['休闲', '通勤', '旅行', '运动', '正式'];
-export const groups = ['全部', '上衣', '下装', '鞋', '首饰', '配饰', '包袋'];
 export const fields: Field[] = ['flatLayout', 'wearLayout'];
 export function active(look: Look): Field {
   return look.displayMode === 'FLAT' ? 'flatLayout' : 'wearLayout';
@@ -154,13 +153,46 @@ export function toggle(values: string[], value: string) {
     : [...values, value];
 }
 
-// 服务端预设编号在各端相同，个人分类继承根分类。未识别的物品也可自由移动。
 export interface Category {
   id: string;
   name: string;
   parentId?: null | string;
   children?: Category[] | null;
 }
+// Web 传分类树，移动端衣橱目录展开后仍保留 children。按目录顺序每个 ID 只收一次。
+export function categoryPaths(categories: Category[]) {
+  const paths = new Map<string, { name: string; path: string }>();
+  function visit(rows: Category[], prefix = '') {
+    for (const row of rows) {
+      if (paths.has(row.id)) continue;
+      const path = prefix ? `${prefix} / ${row.name}` : row.name;
+      paths.set(row.id, { name: row.name, path });
+      if (row.children?.length) visit(row.children, path);
+    }
+  }
+  visit(categories);
+  return paths;
+}
+
+export function stockTabs(
+  paths: ReturnType<typeof categoryPaths>,
+  usedIds: string[],
+) {
+  const used = new Set(usedIds);
+  const types = [...paths].filter(([id]) => used.has(id));
+  const counts = new Map<string, number>();
+  for (const [, { name }] of types)
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  return [
+    { id: '', label: '全部' },
+    ...types.map(([id, { name, path }]) => ({
+      id,
+      label: counts.get(name) === 1 ? name : path,
+    })),
+  ];
+}
+
+// 以下分组仅用于画布排版、占位快捷筛选和同类替换。
 const groupByRoot: Record<string, string> = {
   '1': '上衣',
   '2': '下装',

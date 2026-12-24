@@ -163,7 +163,7 @@ defineExpose({ reload: load });
             </button>
           </div>
           <button
-            v-if="editor.manual"
+            v-if="editor.canRestore"
             type="button"
             class="tool"
             aria-label="恢复排版"

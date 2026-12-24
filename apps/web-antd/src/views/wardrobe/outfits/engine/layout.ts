@@ -70,7 +70,134 @@ export function vacant(pieces: Piece[], classify: Classify) {
     }));
 }
 
+// 中心坐标和边长均为画布百分比。按选入顺序构图，同类、多件或无分类共用。
+type Tile = [x: number, y: number, size: number, angle: number];
+const flatLays: Partial<Record<number, Tile[]>> = {
+  1: [[50, 50, 78, 0]],
+  2: [
+    [26, 40, 43, -4],
+    [74, 60, 43, 4],
+  ],
+  3: [
+    [26, 28, 40, -5],
+    [74, 50, 41, 4],
+    [30, 74, 38, 3],
+  ],
+  4: [
+    [28, 28, 44, -4],
+    [76, 33, 34, 5],
+    [72, 75, 39, -3],
+    [28, 74, 34, 4],
+  ],
+  5: [
+    [28, 28, 44, -4],
+    [76, 29, 37, 4],
+    [75, 74, 39, -3],
+    [17.5, 77, 26, 4],
+    [43, 68, 18, -5],
+  ],
+  6: [
+    [29, 33, 46, -4],
+    [73, 19, 28, 4],
+    [79, 51, 26, -3],
+    [19, 79, 28, 3],
+    [51, 80, 26, -4],
+    [83, 83, 22, 5],
+  ],
+  7: [
+    [29, 33, 46, -4],
+    [73, 20, 30, 4],
+    [76, 55, 28, -3],
+    [17, 78, 24, 4],
+    [43, 82, 21, -3],
+    [66, 84, 19, 5],
+    [87, 82, 17, -4],
+  ],
+  8: [
+    [28, 32, 44, -4],
+    [19, 78, 28, 3],
+    [51, 76, 26, -4],
+    [65, 19, 20, 3],
+    [86, 24, 17, -4],
+    [64, 44, 17, -4],
+    [82, 79, 25, 3],
+    [86, 48, 19, 4],
+  ],
+};
+
+// 多件时将较少的单品放在前排，按每排的件数分配高度，末排不留孤立单品。
+function flatTiles(count: number): Tile[] {
+  if (count === 0) return [];
+  const preset = flatLays[count];
+  if (preset) return preset;
+  const rows = Math.round(Math.sqrt(count));
+  const lengths = Array.from({ length: rows }, (_, i) =>
+    Math.floor((count + i) / rows),
+  );
+  if (count % rows === 0) {
+    lengths[0] = count / rows - 1;
+    lengths[rows - 1] = count / rows + 1;
+  }
+  const unit = 96 / lengths.reduce((sum, n) => sum + 1 / n, 0);
+  const tiles: Tile[] = [];
+  let top = 2;
+  for (const [row, length] of lengths.entries()) {
+    const height = unit / length;
+    const pitch = Math.min(96 / length, height * 1.12);
+    const side = Math.min(height, pitch);
+    for (let col = 0; col < length; col++) {
+      const sign = (row + col) % 2 === 0 ? -1 : 1;
+      const x = 50 + (col - (length - 1) / 2) * pitch;
+      const y = top + height / 2 + sign * side * 0.025;
+      tiles.push([
+        x,
+        y,
+        side * (sign > 0 ? 0.82 : 0.86),
+        sign * (2 + (col % 3)),
+      ]);
+    }
+    top += height;
+  }
+  return tiles;
+}
+
+// 打开已保存的搭配时保留原图，用户可主动应用当前构图。
+export function canRestoreLayout(pieces: Piece[], key: Field) {
+  if (pieces.some((p) => p[key].manual)) return true;
+  if (key !== 'flatLayout') return false;
+  const tiles = flatTiles(pieces.length);
+  return pieces.some(({ flatLayout: p }, i) => {
+    const [x, y, size, angle] = tiles[i]!;
+    return (
+      Math.max(
+        Math.abs(p.x - x),
+        Math.abs(p.y - y),
+        Math.abs(p.w - size),
+        Math.abs(p.h - size),
+        Math.abs(p.r - angle),
+      ) > 0.001 || p.z !== i + 1
+    );
+  });
+}
+
 export function arrange(pieces: Piece[], key: Field, classify: Classify) {
+  if (key === 'flatLayout') {
+    const tiles = flatTiles(pieces.length);
+    pieces.forEach((piece, index) => {
+      const [x, y, size, r] = tiles[index]!;
+      piece.flatLayout = {
+        x,
+        y,
+        w: size,
+        h: size,
+        r,
+        z: index + 1,
+        manual: false,
+        frame: piece.flatLayout.frame ?? null,
+      };
+    });
+    return;
+  }
   const { main, side } = separate(pieces, classify);
   let z = 0;
   function put(p: Piece, x: number, y: number, w: number, h = w, r = 0) {
@@ -85,129 +212,89 @@ export function arrange(pieces: Piece[], key: Field, classify: Classify) {
       frame: p[key].frame ?? null,
     });
   }
-  function matrix(
-    rows: Piece[],
-    left = 2.5,
-    top = 2.5,
-    width = 95,
-    height = 95,
-    columns = Math.ceil(Math.sqrt(rows.length)),
-    limit = 78,
-  ) {
-    if (rows.length === 0) return;
-    const n = Math.ceil(rows.length / columns);
-    const gap = Math.min(2.4, width / columns / 6, height / n / 6);
-    const size = Math.min(
-      limit,
-      (width - gap * (columns - 1)) / columns,
-      (height - gap * (n - 1)) / n,
-    );
+  if (main.size === 0 && side.length > 1) {
+    const columns = Math.ceil(Math.sqrt(side.length));
+    const rows = Math.ceil(side.length / columns);
+    const gap = Math.min(2.4, 95 / columns / 6);
+    const size = (95 - gap * (columns - 1)) / columns;
     const pitch = size + gap;
-    rows.forEach((p, i) => {
-      const j = Math.floor(i / columns);
-      const count = Math.min(columns, rows.length - j * columns);
+    side.forEach((p, i) => {
+      const row = Math.floor(i / columns);
+      const count = Math.min(columns, side.length - row * columns);
       put(
         p,
-        left + width / 2 + ((i % columns) - (count - 1) / 2) * pitch,
-        top + height / 2 + (j - (n - 1) / 2) * pitch,
+        50 + ((i % columns) - (count - 1) / 2) * pitch,
+        50 + (row - (rows - 1) / 2) * pitch,
         size,
       );
     });
-  }
-  const bottom = main.get('下装');
-  const shoes = main.get('鞋');
-  const top = main.get('上衣');
-  if (key === 'wearLayout') {
-    if (main.size === 0 && side.length > 1) return matrix(side);
-    for (const slot of mainSlots) {
-      const p = main.get(slot.group);
-      if (p) put(p, side.length > 0 ? 33 : 50, slot.y, slot.w, slot.h);
-    }
-    if (side.length === 0) return;
-    if (side.length > 4) {
-      const last = side[side.length - 1]!;
-      const bag =
-        side.length % 2 === 1 &&
-        side.length <= 9 &&
-        classify(last.item).group === '包袋';
-      const small = bag ? side.slice(0, -1) : side;
-      const columns =
-        small.length <= 10
-          ? 2
-          : Math.max(3, Math.ceil(Math.sqrt(small.length * 0.4)));
-      const height = bag ? 60 : 94;
-      const rows = Math.ceil(small.length / columns);
-      const gap = Math.min(2.4, 38 / columns / 6, height / rows / 6);
-      const size = Math.min(
-        (38 - (columns - 1) * gap) / columns,
-        (height - (rows - 1) * gap) / rows,
-      );
-      const pitch = Math.min(
-        (height - size) / Math.max(1, rows - 1),
-        size * 1.48,
-      );
-      small.forEach((p, i) => {
-        const j = Math.floor(i / columns);
-        const count = Math.min(columns, small.length - j * columns);
-        put(
-          p,
-          78 + ((i % columns) - (count - 1) / 2) * (size + gap),
-          3 + height / 2 + (j - (rows - 1) / 2) * pitch,
-          size,
-        );
-      });
-      if (bag) put(last, 78, 81, 30);
-      return;
-    }
-    // 按佩戴部位从上到下放置，先向下避让，再从底部向上收紧。
-    const gap = 2.4;
-    const sizes = side.map((p) => {
-      const role = classify(p.item);
-      if (role.group === '首饰') return 24;
-      return role.group === '配饰' ? 26 : 30;
-    });
-    const k = Math.min(
-      1,
-      (94 - gap * (side.length - 1)) / sizes.reduce<number>((a, b) => a + b, 0),
-    );
-    let high = 97;
-    let low = 3;
-    const centers = side.map((p, i) => {
-      const half = (sizes[i]! * k) / 2;
-      const y = Math.max(low + half, classify(p.item).level);
-      low = y + half + gap;
-      return y;
-    });
-    for (let i = side.length - 1; i >= 0; i--) {
-      const size = sizes[i]! * k;
-      const y = Math.min(centers[i]!, high - size / 2);
-      put(side[i]!, 79, y, size);
-      high = y - size / 2 - gap;
-    }
     return;
   }
-  if (top && bottom && shoes && side.length <= 2) {
-    put(top, 28, 28, 47, 47, -3);
-    put(bottom, 76.5, 34, 36.5, 59, 2);
-    if (side.length > 0) {
-      put(shoes, 74, 81.5, 39, 24, -2);
-      const bag = side.findIndex((p) => classify(p.item).group === '包袋');
-      if (bag > 0) side.reverse();
-      const size = side.length === 1 ? 34 : 27;
-      put(side[0]!, side.length === 1 ? 25 : 17, 76, size, size, 3);
-      if (side[1]) put(side[1], 43, 66, 19, 19, -3);
-    } else put(shoes, 30, 75, 44, 27, 1);
-  } else if (top && bottom && shoes && side.length <= 5) {
-    const k = side.length === 3 ? 0.93 : 1;
-    put(top, 27, 2.75 + k * 20, 40 * k, 40 * k, -2);
-    put(bottom, 73, 2.75 + k * 33, 41 * k, 66 * k, 1.5);
-    put(shoes, 27, 2.75 + k * 54.8, 39 * k, 23.7 * k, -2);
-    const start = 5 + k * 66;
-    matrix(side, 3, start, 94, 97 - start, side.length, 30);
-  } else if (pieces.length === 2) {
-    put(pieces[0]!, 26, 40, 43, 43, -4);
-    put(pieces[1]!, 74, 60, 43, 43, 4);
-  } else matrix([...main.values(), ...side]);
+  for (const slot of mainSlots) {
+    const p = main.get(slot.group);
+    if (p) put(p, side.length > 0 ? 33 : 50, slot.y, slot.w, slot.h);
+  }
+  if (side.length === 0) return;
+  if (side.length > 4) {
+    const last = side[side.length - 1]!;
+    const bag =
+      side.length % 2 === 1 &&
+      side.length <= 9 &&
+      classify(last.item).group === '包袋';
+    const small = bag ? side.slice(0, -1) : side;
+    const columns =
+      small.length <= 10
+        ? 2
+        : Math.max(3, Math.ceil(Math.sqrt(small.length * 0.4)));
+    const height = bag ? 60 : 94;
+    const rows = Math.ceil(small.length / columns);
+    const gap = Math.min(2.4, 38 / columns / 6, height / rows / 6);
+    const size = Math.min(
+      (38 - (columns - 1) * gap) / columns,
+      (height - (rows - 1) * gap) / rows,
+    );
+    const pitch = Math.min(
+      (height - size) / Math.max(1, rows - 1),
+      size * 1.48,
+    );
+    small.forEach((p, i) => {
+      const j = Math.floor(i / columns);
+      const count = Math.min(columns, small.length - j * columns);
+      put(
+        p,
+        78 + ((i % columns) - (count - 1) / 2) * (size + gap),
+        3 + height / 2 + (j - (rows - 1) / 2) * pitch,
+        size,
+      );
+    });
+    if (bag) put(last, 78, 81, 30);
+    return;
+  }
+  // 按佩戴部位从上到下放置，先向下避让，再从底部向上收紧。
+  const gap = 2.4;
+  const sizes = side.map((p) => {
+    const role = classify(p.item);
+    if (role.group === '首饰') return 24;
+    return role.group === '配饰' ? 26 : 30;
+  });
+  const k = Math.min(
+    1,
+    (94 - gap * (side.length - 1)) / sizes.reduce<number>((a, b) => a + b, 0),
+  );
+  let high = 97;
+  let low = 3;
+  const centers = side.map((p, i) => {
+    const half = (sizes[i]! * k) / 2;
+    const y = Math.max(low + half, classify(p.item).level);
+    low = y + half + gap;
+    return y;
+  });
+  for (let i = side.length - 1; i >= 0; i--) {
+    const size = sizes[i]! * k;
+    const y = Math.min(centers[i]!, high - size / 2);
+    put(side[i]!, 79, y, size);
+    high = y - size / 2 - gap;
+  }
 }
 
 export function nextLayer(pieces: Piece[], key: Field) {

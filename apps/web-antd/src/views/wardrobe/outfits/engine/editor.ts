@@ -13,16 +13,26 @@ import type { OutfitCreateReq, WardrobeOutfitVO } from '#/api/payload';
 
 import { computed, reactive, ref, shallowRef } from 'vue';
 
-import { arrange, fit, nextLayer, placeAdded, scale, vacant } from './layout';
+import {
+  arrange,
+  canRestoreLayout,
+  fit,
+  nextLayer,
+  placeAdded,
+  scale,
+  vacant,
+} from './layout';
 import {
   active,
   blank,
+  categoryPaths,
   changes,
   checkedId,
   classifier,
   fields,
   payload,
   readLook,
+  stockTabs,
   suggestions,
 } from './model';
 
@@ -38,7 +48,11 @@ export interface Library {
   page: (
     page: number,
     size: number,
-  ) => Promise<{ items: Garment[]; total: null | number }>;
+  ) => Promise<{
+    items: Garment[];
+    total: null | number;
+    usedCategoryIds: null | string[];
+  }>;
 }
 export interface Point {
   x: number;
@@ -65,44 +79,45 @@ export function useEditor(api: OutfitApi, library: Library) {
   const classify = computed(() => classifier(categories.value));
   const inventory = shallowRef<Garment[]>([]);
   const group = ref('全部');
-  const kind = ref('');
+  const categoryId = ref('');
+  const usedCategoryIds = shallowRef<string[]>([]);
+  const paths = computed(() => categoryPaths(categories.value));
+  const tabs = computed(() => stockTabs(paths.value, usedCategoryIds.value));
+  // 画布快捷筛选可跨多个分类，不能把它标成某个实际分类或「全部」。
+  const activeTab = computed(() =>
+    group.value === '全部'
+      ? tabs.value.findIndex((tab) => tab.id === categoryId.value)
+      : -1,
+  );
   const search = ref('');
   const selected = ref('');
   const picked = computed(() =>
     pieces.value.find((p) => p.item.id === selected.value),
   );
   const pickedLayout = computed(() => picked.value?.[key.value]);
-  const manual = computed(() => pieces.value.some((p) => p[key.value].manual));
+  const canRestore = computed(() => canRestoreLayout(pieces.value, key.value));
   const slots = computed(() =>
     key.value === 'wearLayout' ? vacant(pieces.value, classify.value) : [],
   );
-  const filtered = computed(() => {
+  const choices = computed(() => {
     const text = search.value.trim().toLowerCase();
     return inventory.value.filter((item) => {
-      const role = classify.value(item);
-      return (
-        (group.value === '全部' || role.group === group.value) &&
-        (!text ||
-          [item.name, role.label, item.color, item.brand].some((s) =>
-            s?.toLowerCase().includes(text),
-          ))
+      if (categoryId.value) {
+        if (item.categoryId !== categoryId.value) return false;
+      } else if (
+        group.value !== '全部' &&
+        classify.value(item).group !== group.value
+      ) {
+        return false;
+      }
+      if (!text) return true;
+      const path =
+        paths.value.get(item.categoryId ?? '')?.path ?? item.categoryName;
+      return [item.name, path, item.color, item.brand].some((s) =>
+        s?.toLowerCase().includes(text),
       );
     });
   });
-  const kinds = computed(() => {
-    if (!['配饰', '首饰'].includes(group.value)) return [];
-    const seen = new Map<string, string>();
-    for (const item of filtered.value) {
-      const role = classify.value(item);
-      seen.set(role.kind, role.label);
-    }
-    return Array.from(seen, ([id, label]) => ({ id, label }));
-  });
-  const choices = computed(() =>
-    filtered.value.filter(
-      (item) => !kind.value || classify.value(item).kind === kind.value,
-    ),
-  );
   const selectedIds = computed(() => pieces.value.map((p) => p.item.id));
   const busy = ref(false);
   const error = ref('');
@@ -124,16 +139,21 @@ export function useEditor(api: OutfitApi, library: Library) {
   function chooseGroup(value: string) {
     selected.value = '';
     group.value = value;
-    kind.value = '';
+    categoryId.value = '';
     search.value = '';
+  }
+  function chooseCategory(id: string) {
+    chooseGroup('全部');
+    categoryId.value = id;
   }
   function select(id: string, force = false) {
     const p = pieces.value.find((row) => row.item.id === id);
     if (!p || (!force && selected.value === id)) return chooseGroup('全部');
     const role = classify.value(p.item);
-    chooseGroup(role.group);
+    if (role.kind !== role.group || !p.item.categoryId)
+      chooseCategory(p.item.categoryId ?? '');
+    else chooseGroup(role.group);
     selected.value = id;
-    if (role.group === '首饰' || role.group === '配饰') kind.value = role.kind;
   }
   function changeMode(value: Mode) {
     look.value.displayMode = value;
@@ -225,12 +245,7 @@ export function useEditor(api: OutfitApi, library: Library) {
     arrange(pieces.value, key.value, classify.value);
     selected.value = '';
   }
-  function filterKind(value: string) {
-    selected.value = '';
-    kind.value = value;
-  }
   function searchFor(value: string) {
-    kind.value = '';
     search.value = value;
   }
   async function loadStock() {
@@ -242,6 +257,13 @@ export function useEditor(api: OutfitApi, library: Library) {
       for (;;) {
         const page = await library.page(nextPage, 200);
         if (run !== revision) return;
+        if (nextPage === 1) {
+          if (!Array.isArray(page.usedCategoryIds))
+            throw new Error('衣橱类型数据异常');
+          usedCategoryIds.value = page.usedCategoryIds.map((id) =>
+            checkedId(id),
+          );
+        }
         const seen = new Set(inventory.value.map((row) => row.id));
         const rows = page.items.filter((row) => !seen.has(checkedId(row.id)));
         inventory.value = [...inventory.value, ...rows];
@@ -266,6 +288,7 @@ export function useEditor(api: OutfitApi, library: Library) {
     look.value = blank();
     inventory.value = [];
     categories.value = [];
+    usedCategoryIds.value = [];
     original.value = payload(look.value);
     history.value = [];
     future.value = [];
@@ -333,9 +356,10 @@ export function useEditor(api: OutfitApi, library: Library) {
     key,
     pieces,
     group,
-    kind,
+    categoryId,
+    tabs,
+    activeTab,
     search,
-    kinds,
     choices,
     selected,
     picked,
@@ -348,7 +372,7 @@ export function useEditor(api: OutfitApi, library: Library) {
     loading,
     stockError,
     saving,
-    manual,
+    canRestore,
     dirty,
     inventory,
     canUndo: computed(() => history.value.length > 0),
@@ -364,7 +388,7 @@ export function useEditor(api: OutfitApi, library: Library) {
     adjust,
     setFrame,
     restore,
-    filterKind,
+    chooseCategory,
     searchFor,
     loadStock,
     start,

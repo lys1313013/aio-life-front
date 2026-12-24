@@ -28,20 +28,21 @@ const rows = [
   ['棉麻衬衫', '1'],
   ['腕表', '403'],
   ['无图手镯', '261219040000001205'],
+  ['手工腕表', '900719925474099399'],
 ].map(([name, categoryId], i) => ({
   id: `92233720368547757${String(i).padStart(2, '0')}`,
   name,
   categoryId,
-  fileId: i === 9 ? null : attachmentKey(i + 72),
+  fileId: i >= 9 ? null : attachmentKey(i + 72),
   status: '1',
   rating: 0,
   isPinned: 0,
   season: ['春', '秋'],
 }));
-const categories = [
+const directory = [
   ['1', '上衣'],
   ['2', '下装'],
-  ['3', '鞋'],
+  ['3', '鞋子'],
   ['5', '外套'],
   ['4', '配饰'],
   ['403', '手表', '4'],
@@ -50,13 +51,21 @@ const categories = [
   ['261219040000001201', '项链', '261219040000001200'],
   ['261219040000001206', '戒指', '261219040000001200'],
   ['261219040000001205', '手镯', '261219040000001200'],
+  ['900719925474099398', '手作'],
+  ['900719925474099399', '手表', '900719925474099398'],
 ].map(([id, name, parentId]) => ({
   id,
   name,
   parentId: parentId ?? null,
-  preset: true,
+  preset: !id.startsWith('9007'),
   children: [],
 }));
+const categories = directory
+  .filter((row) => !row.parentId)
+  .map((row) => ({
+    ...row,
+    children: directory.filter((child) => child.parentId === row.id),
+  }));
 const images = [
   '<path fill="#253448" d="M33 8 13 18 3 78 17 81 24 45 21 92H79L76 45 83 81 97 78 87 18 67 8Z"/><path d="M33 8 50 31 67 8M50 31V92M57 35H70V49H57Z" stroke="#c2b49a" fill="none"/>',
   '<path fill="#aa9276" d="M23 3H77L82 95 55 97 50 36 45 97 18 95Z"/><path stroke="#dbc4af" fill="none" d="M23 11H77M50 11V29M28 23 40 13M60 13 72 23"/>',
@@ -125,9 +134,9 @@ const mocks = {
   '/wardrobe/items': {
     items: rows,
     total: rows.length,
-    seasonCount: { 春: 10, 夏: 0, 秋: 10, 冬: 0 },
+    seasonCount: { 春: rows.length, 夏: 0, 秋: rows.length, 冬: 0 },
     totalValue: 0,
-    usedCategoryIds: rows.map((row) => row.categoryId),
+    usedCategoryIds: [...new Set(rows.map((row) => row.categoryId))],
   },
 };
 const errors = [];
@@ -223,7 +232,10 @@ async function viewport(width, height, mode, name) {
       page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
     )
     .toBe(true);
-  await page.screenshot({ path: `${output}/${name}.png` });
+  await page.screenshot({
+    path: `${output}/${name}.png`,
+    animations: 'disabled',
+  });
 }
 const board = page.locator('.outfit-board.live');
 const stock = page.locator('.library');
@@ -257,6 +269,27 @@ try {
   await expect(button(board, rows[0].name)).toBeVisible();
   await expect(stock.locator('.choice')).toHaveCount(rows.length);
   await expect(page.getByText('本地照片')).toHaveCount(0);
+  const tabs = stock.getByRole('group', { name: '衣物类型' });
+  await expect(tabs.getByRole('button')).toHaveText([
+    '全部',
+    '上衣',
+    '下装',
+    '鞋子',
+    '外套',
+    '配饰 / 手表',
+    '包袋',
+    '项链',
+    '戒指',
+    '手镯',
+    '手作 / 手表',
+  ]);
+  await button(tabs, '手作 / 手表').click();
+  await expect(stock.locator('.choice .name')).toHaveText(['手工腕表']);
+  await button(tabs, '外套').click();
+  await expect(stock.locator('.choice .name')).toHaveText(['深蓝外套']);
+  await button(tabs, '上衣').click();
+  await expect(stock.locator('.choice .name')).toHaveText(['棉麻衬衫']);
+  await button(tabs, '全部').click();
   const bounds = await board.boundingBox();
   await drag(
     button(stock, rows[1].name),
@@ -264,13 +297,22 @@ try {
     bounds.y + bounds.height * 0.6,
   );
   await expect(board.locator('.piece')).toHaveCount(2);
-  for (const i of [2, 3, 4, 5, 6, 8]) await pick(i);
+  await pick(2);
+  await button(page, '自由平铺').click();
+  await expect(board.locator('.piece')).toHaveCount(3);
+  await viewport(1440, 940, 'light', 'flat-three');
+  const first = await button(board, rows[0].name).boundingBox();
+  const second = await button(board, rows[1].name).boundingBox();
+  assert.ok(second.y - first.y > bounds.height * 0.15);
+  await button(page, '穿着排列').click();
+  for (const i of [3, 4, 5, 6, 8]) await pick(i);
   await expect(board.locator('.piece')).toHaveCount(8);
   await viewport(1440, 940, 'light', 'wear');
   await viewport(820, 1000, 'dark', 'tablet');
   await viewport(390, 844, 'dark', 'phone');
   await viewport(1440, 940, 'dark', 'desktop');
   await button(page, '自由平铺').click();
+  await viewport(1440, 940, 'dark', 'flat-auto');
   await button(board, rows[0].name).click();
   await button(page, '旋转').click();
   await button(page, '取景').click();

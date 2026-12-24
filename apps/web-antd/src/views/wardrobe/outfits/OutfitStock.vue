@@ -8,7 +8,6 @@ import { ref, watch } from 'vue';
 import { CheckOutlined, SearchOutlined } from '@ant-design/icons-vue';
 import { Empty, Input, Spin } from 'ant-design-vue';
 
-import { groups } from './engine/model';
 import OutfitImage from './OutfitImage.vue';
 
 const props = defineProps<{
@@ -19,8 +18,19 @@ const props = defineProps<{
 const emit = defineEmits<{ add: []; selected: [] }>();
 const limit = ref(48);
 const stock = ref<HTMLElement>();
+const tabs = ref<HTMLElement>();
 watch(
-  () => [props.editor.group, props.editor.kind, props.editor.search],
+  () => props.editor.activeTab,
+  () => {
+    tabs.value?.querySelector('[aria-pressed="true"]')?.scrollIntoView({
+      block: 'nearest',
+      inline: 'nearest',
+    });
+  },
+  { flush: 'post' },
+);
+watch(
+  () => [props.editor.group, props.editor.categoryId, props.editor.search],
   () => {
     limit.value = 48;
     stock.value?.scrollTo(0, 0);
@@ -92,33 +102,15 @@ function touchEnd(e: TouchEvent) {
         <SearchOutlined class="text-muted-foreground" />
       </template>
     </Input>
-    <div class="groups">
+    <div ref="tabs" class="groups" role="group" aria-label="衣物类型">
       <button
-        v-for="g in groups"
-        :key="g"
+        v-for="(tab, index) in editor.tabs"
+        :key="tab.id"
         type="button"
-        :aria-pressed="editor.group === g"
-        @click="editor.chooseGroup(g)"
+        :aria-pressed="editor.activeTab === index"
+        @click="editor.chooseCategory(tab.id)"
       >
-        {{ g }}
-      </button>
-    </div>
-    <div v-if="editor.kinds.length > 1 || editor.kind" class="groups types">
-      <button
-        type="button"
-        :aria-pressed="!editor.kind"
-        @click="editor.filterKind('')"
-      >
-        全部{{ editor.group }}
-      </button>
-      <button
-        v-for="t in editor.kinds"
-        :key="t.id"
-        type="button"
-        :aria-pressed="t.id === editor.kind"
-        @click="editor.filterKind(t.id)"
-      >
-        {{ t.label }}
+        {{ tab.label }}
       </button>
     </div>
     <div ref="stock" class="stock" @scroll="scroll">
@@ -212,6 +204,10 @@ function touchEnd(e: TouchEvent) {
 .groups {
   display: flex;
   flex-wrap: wrap;
+  flex-shrink: 0;
+  max-height: 7.5rem;
+  overflow: auto;
+  scrollbar-width: thin;
   gap: 6px;
 }
 .groups button,
@@ -226,17 +222,9 @@ function touchEnd(e: TouchEvent) {
   color: hsl(var(--background));
   background: hsl(var(--foreground));
 }
-.types button {
-  padding: 5px 9px;
-  font-size: 12px;
-}
-.types button[aria-pressed='true'] {
-  background: hsl(var(--foreground) / 10%);
-  color: inherit;
-}
 .stock {
   flex: 1;
-  min-height: 130px;
+  min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
 }
@@ -287,15 +275,21 @@ function touchEnd(e: TouchEvent) {
   font-size: 13px;
   margin-top: 6px;
 }
+@media (min-width: 761px) and (max-width: 960px) {
+  .groups {
+    max-height: 5rem;
+  }
+}
 @media (max-width: 760px) {
+  .stock {
+    min-height: 130px;
+  }
   .library {
     padding: 12px;
     gap: 9px;
   }
   .groups {
     flex-wrap: nowrap;
-    overflow: auto;
-    flex-shrink: 0;
   }
   .groups button {
     flex-shrink: 0;
