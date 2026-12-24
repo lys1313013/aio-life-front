@@ -510,8 +510,15 @@ export interface FeishuChannelSaveReq {
   openId?: null | string;
 }
 
+export interface GoalConditionReq {
+  measure?: null | StatisticMeasureReq;
+  value: number | string;
+}
+
 export interface GoalCreateReq {
+  cycleRule?: GoalCycleReq | null;
   progressMode?: null | string;
+  viewMeasure?: null | StatisticMeasureReq;
   progressQuery?: null | string;
   progressVariables?: null | string;
   progressVariableBindings?: null | string;
@@ -534,8 +541,25 @@ export interface GoalCreateReq {
   tags?: Array<string> | null;
 }
 
+export interface GoalCycleReq {
+  interval: number;
+  scope: string;
+  dates: Array<number>;
+  excluded: Array<string>;
+  mode: string;
+  required: number;
+  conditions: Array<GoalConditionReq>;
+}
+
+export interface GoalEntryReq {
+  date: string;
+  value: number | string;
+}
+
 export interface GoalProgressPreviewReq {
+  cycleRule?: GoalCycleReq | null;
   progressMode?: null | string;
+  viewMeasure?: null | StatisticMeasureReq;
   progressQuery?: null | string;
   progressVariables?: null | string;
   progressVariableBindings?: null | string;
@@ -563,7 +587,9 @@ export interface GoalProgressRefreshReq {
 }
 
 export interface GoalUpdateReq {
+  cycleRule?: GoalCycleReq | null;
   progressMode?: string;
+  viewMeasure?: null | StatisticMeasureReq;
   progressQuery?: null | string;
   progressVariables?: null | string;
   progressVariableBindings?: null | string;
@@ -888,6 +914,59 @@ export interface NotificationPreferenceUpdateReq_Item {
   isEnabled: number;
 }
 
+export interface OutfitCreateReq {
+  name?: string;
+  scene?: null | string;
+  season?: Array<string> | null;
+  displayMode?: string;
+  rating?: number;
+  remark?: null | string;
+  items: Array<OutfitItemReq>;
+}
+
+export interface OutfitFields {
+  name?: string;
+  scene?: null | string;
+  season?: Array<string> | null;
+  displayMode?: string;
+  rating?: number;
+  remark?: null | string;
+}
+
+export interface OutfitFrameReq {
+  zoom: number;
+  x: number;
+  y: number;
+}
+
+export interface OutfitItemReq {
+  itemId: string;
+  flatLayout: OutfitLayoutReq;
+  wearLayout: OutfitLayoutReq;
+}
+
+export interface OutfitLayoutReq {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  r: number;
+  z: number;
+  manual: boolean;
+  frame?: null | OutfitFrameReq;
+}
+
+export interface OutfitUpdateReq {
+  name?: string;
+  scene?: null | string;
+  season?: Array<string> | null;
+  displayMode?: string;
+  rating?: number;
+  remark?: null | string;
+  version: number;
+  items?: Array<OutfitItemReq>;
+}
+
 export interface PasswordVaultCreateReq {
   title?: null | string;
   website?: null | string;
@@ -1093,6 +1172,59 @@ export interface SendEmailCodeReq {
 export interface SetSecondaryPasswordReq {
   password: string;
   oldPassword?: null | string;
+}
+
+export interface StatisticDefinitionReq {
+  code: string;
+  name: string;
+  source: string;
+  dateField: string;
+  relations: Array<string>;
+  fields: Array<StatisticFieldReq>;
+  filters: Array<StatisticFilterReq>;
+}
+
+export interface StatisticDraftReq {
+  definition: StatisticDefinitionReq;
+  revision: number;
+}
+
+export interface StatisticFieldReq {
+  code: string;
+  name: string;
+  unit: string;
+  filterable: boolean;
+  functions: Array<string>;
+}
+
+export interface StatisticFilterReq {
+  field: string;
+  operator: string;
+  value: string;
+}
+
+export interface StatisticMeasureReq {
+  view: string;
+  field: string;
+  function: string;
+  filters: Array<StatisticFilterReq>;
+}
+
+export interface StatisticPreviewReq {
+  definition: StatisticDefinitionReq;
+  query: StatisticQueryReq;
+}
+
+export interface StatisticQueryReq {
+  measure: StatisticMeasureReq;
+  start: string;
+  end: string;
+  groupBy?: null | string;
+  dailyMinimum?: null | number | string;
+}
+
+export interface StatisticRevisionReq {
+  revision: number;
 }
 
 export interface SysDictDataCreateReq {
@@ -1461,6 +1593,32 @@ export interface UserUpdateReq {
   role?: string;
 }
 
+export interface VaultArchiveReq {
+  ownerId: string;
+  wrappedKey: string;
+  rows: Array<VaultArchiveRowReq>;
+}
+
+export interface VaultArchiveRowReq {
+  id: string;
+  title: string;
+  website?: null | string;
+  category?: null | string;
+  username?: null | string;
+  password: string;
+  salt: string;
+  remark?: null | string;
+  favorite?: boolean | null;
+  isDeleted: number;
+  createTime: string;
+  updateTime: string;
+}
+
+export interface VaultKeyReq {
+  previousKey?: null | string;
+  wrappedKey: string;
+}
+
 export interface VerifyEmailChangeReq {
   currentCode?: null | string;
   loginCode?: null | string;
@@ -1603,7 +1761,10 @@ export interface ApiRequests {
   FeedbackCreateReq: FeedbackCreateReq;
   FeedbackStatusUpdateReq: FeedbackStatusUpdateReq;
   FeishuChannelSaveReq: FeishuChannelSaveReq;
+  GoalConditionReq: GoalConditionReq;
   GoalCreateReq: GoalCreateReq;
+  GoalCycleReq: GoalCycleReq;
+  GoalEntryReq: GoalEntryReq;
   GoalProgressPreviewReq: GoalProgressPreviewReq;
   GoalProgressRefreshReq: GoalProgressRefreshReq;
   GoalUpdateReq: GoalUpdateReq;
@@ -1637,6 +1798,12 @@ export interface ApiRequests {
   MovieReq: MovieReq;
   NotificationPreferenceUpdateReq: NotificationPreferenceUpdateReq;
   NotificationPreferenceUpdateReq_Item: NotificationPreferenceUpdateReq_Item;
+  OutfitCreateReq: OutfitCreateReq;
+  OutfitFields: OutfitFields;
+  OutfitFrameReq: OutfitFrameReq;
+  OutfitItemReq: OutfitItemReq;
+  OutfitLayoutReq: OutfitLayoutReq;
+  OutfitUpdateReq: OutfitUpdateReq;
   PasswordVaultCreateReq: PasswordVaultCreateReq;
   PasswordVaultUpdateReq: PasswordVaultUpdateReq;
   PersonCompanyReq: PersonCompanyReq;
@@ -1664,6 +1831,14 @@ export interface ApiRequests {
   SecondaryVerifyReq: SecondaryVerifyReq;
   SendEmailCodeReq: SendEmailCodeReq;
   SetSecondaryPasswordReq: SetSecondaryPasswordReq;
+  StatisticDefinitionReq: StatisticDefinitionReq;
+  StatisticDraftReq: StatisticDraftReq;
+  StatisticFieldReq: StatisticFieldReq;
+  StatisticFilterReq: StatisticFilterReq;
+  StatisticMeasureReq: StatisticMeasureReq;
+  StatisticPreviewReq: StatisticPreviewReq;
+  StatisticQueryReq: StatisticQueryReq;
+  StatisticRevisionReq: StatisticRevisionReq;
   SysDictDataCreateReq: SysDictDataCreateReq;
   SysDictDataUpdateReq: SysDictDataUpdateReq;
   SysDictTypeCreateReq: SysDictTypeCreateReq;
@@ -1704,6 +1879,9 @@ export interface ApiRequests {
   UserThirdPartyAccountUpdateReq: UserThirdPartyAccountUpdateReq;
   UserThirdPartyAccountVerifyReq: UserThirdPartyAccountVerifyReq;
   UserUpdateReq: UserUpdateReq;
+  VaultArchiveReq: VaultArchiveReq;
+  VaultArchiveRowReq: VaultArchiveRowReq;
+  VaultKeyReq: VaultKeyReq;
   VerifyEmailChangeReq: VerifyEmailChangeReq;
   WardrobeCategorySaveReq: WardrobeCategorySaveReq;
   WardrobeItemSaveReq: WardrobeItemSaveReq;
@@ -2180,8 +2358,14 @@ const fields: Record<string, Record<string, null | string>> = {
     appSecret: null,
     openId: null,
   },
+  GoalConditionReq: {
+    measure: 'StatisticMeasureReq',
+    value: null,
+  },
   GoalCreateReq: {
+    cycleRule: 'GoalCycleReq',
     progressMode: null,
+    viewMeasure: 'StatisticMeasureReq',
     progressQuery: null,
     progressVariables: null,
     progressVariableBindings: null,
@@ -2203,8 +2387,23 @@ const fields: Record<string, Record<string, null | string>> = {
     endDate: null,
     tags: null,
   },
+  GoalCycleReq: {
+    interval: null,
+    scope: null,
+    dates: null,
+    excluded: null,
+    mode: null,
+    required: null,
+    conditions: 'GoalConditionReq',
+  },
+  GoalEntryReq: {
+    date: null,
+    value: null,
+  },
   GoalProgressPreviewReq: {
+    cycleRule: 'GoalCycleReq',
     progressMode: null,
+    viewMeasure: 'StatisticMeasureReq',
     progressQuery: null,
     progressVariables: null,
     progressVariableBindings: null,
@@ -2230,7 +2429,9 @@ const fields: Record<string, Record<string, null | string>> = {
     ids: null,
   },
   GoalUpdateReq: {
+    cycleRule: 'GoalCycleReq',
     progressMode: null,
+    viewMeasure: 'StatisticMeasureReq',
     progressQuery: null,
     progressVariables: null,
     progressVariableBindings: null,
@@ -2524,6 +2725,53 @@ const fields: Record<string, Record<string, null | string>> = {
     channel: null,
     isEnabled: null,
   },
+  OutfitCreateReq: {
+    name: null,
+    scene: null,
+    season: null,
+    displayMode: null,
+    rating: null,
+    remark: null,
+    items: 'OutfitItemReq',
+  },
+  OutfitFields: {
+    name: null,
+    scene: null,
+    season: null,
+    displayMode: null,
+    rating: null,
+    remark: null,
+  },
+  OutfitFrameReq: {
+    zoom: null,
+    x: null,
+    y: null,
+  },
+  OutfitItemReq: {
+    itemId: null,
+    flatLayout: 'OutfitLayoutReq',
+    wearLayout: 'OutfitLayoutReq',
+  },
+  OutfitLayoutReq: {
+    x: null,
+    y: null,
+    w: null,
+    h: null,
+    r: null,
+    z: null,
+    manual: null,
+    frame: 'OutfitFrameReq',
+  },
+  OutfitUpdateReq: {
+    name: null,
+    scene: null,
+    season: null,
+    displayMode: null,
+    rating: null,
+    remark: null,
+    version: null,
+    items: 'OutfitItemReq',
+  },
   PasswordVaultCreateReq: {
     title: null,
     website: null,
@@ -2703,6 +2951,51 @@ const fields: Record<string, Record<string, null | string>> = {
   SetSecondaryPasswordReq: {
     password: null,
     oldPassword: null,
+  },
+  StatisticDefinitionReq: {
+    code: null,
+    name: null,
+    source: null,
+    dateField: null,
+    relations: null,
+    fields: 'StatisticFieldReq',
+    filters: 'StatisticFilterReq',
+  },
+  StatisticDraftReq: {
+    definition: 'StatisticDefinitionReq',
+    revision: null,
+  },
+  StatisticFieldReq: {
+    code: null,
+    name: null,
+    unit: null,
+    filterable: null,
+    functions: null,
+  },
+  StatisticFilterReq: {
+    field: null,
+    operator: null,
+    value: null,
+  },
+  StatisticMeasureReq: {
+    view: null,
+    field: null,
+    function: null,
+    filters: 'StatisticFilterReq',
+  },
+  StatisticPreviewReq: {
+    definition: 'StatisticDefinitionReq',
+    query: 'StatisticQueryReq',
+  },
+  StatisticQueryReq: {
+    measure: 'StatisticMeasureReq',
+    start: null,
+    end: null,
+    groupBy: null,
+    dailyMinimum: null,
+  },
+  StatisticRevisionReq: {
+    revision: null,
   },
   SysDictDataCreateReq: {
     dictTypeId: null,
@@ -3030,6 +3323,29 @@ const fields: Record<string, Record<string, null | string>> = {
     email: null,
     role: null,
   },
+  VaultArchiveReq: {
+    ownerId: null,
+    wrappedKey: null,
+    rows: 'VaultArchiveRowReq',
+  },
+  VaultArchiveRowReq: {
+    id: null,
+    title: null,
+    website: null,
+    category: null,
+    username: null,
+    password: null,
+    salt: null,
+    remark: null,
+    favorite: null,
+    isDeleted: null,
+    createTime: null,
+    updateTime: null,
+  },
+  VaultKeyReq: {
+    previousKey: null,
+    wrappedKey: null,
+  },
   VerifyEmailChangeReq: {
     currentCode: null,
     loginCode: null,
@@ -3341,6 +3657,7 @@ const queryFields: Record<string, string[]> = {
   '/github/repos': ['page'],
   '/github/repository/{section}': ['name'],
   '/goals': ['isPinned', 'keyword', 'status', 'type'],
+  '/goals/{id}/period': ['date'],
   '/notification/home-cards': [],
   '/home/sections/memo': [],
   '/home/sections/video': [],
@@ -3387,6 +3704,8 @@ const queryFields: Record<string, string[]> = {
   '/notification/channels/feishu': [],
   '/notification/channels/feishu/recipients': [],
   '/notification/preferences': [],
+  '/password/key': [],
+  '/password/archive': [],
   '/password/list': [],
   '/password/{id}': [],
   '/password/categories': [],
@@ -3493,8 +3812,8 @@ const queryFields: Record<string, string[]> = {
   '/message/{id}/weekly-analysis': [],
   '/message/list': ['isRead'],
   '/message/page': ['isRead', 'page', 'pageSize'],
-  '/message/conversations': ['page', 'pageSize'],
-  '/message/conversations/{peer}/messages': ['beforeId', 'pageSize'],
+  '/message/conversations': ['keyword', 'page', 'pageSize', 'unreadOnly'],
+  '/message/conversations/{peer}/messages': ['afterId', 'beforeId', 'pageSize'],
   '/message/unread-count': [],
   '/auth/qr-login/{id}/status': [],
   '/user-center/list': ['keyword', 'page', 'pageSize'],
@@ -3508,6 +3827,11 @@ const queryFields: Record<string, string[]> = {
   '/auth/username': [],
   '/auth/wechat/mini/capabilities': [],
   '/auth/wechat/web/capabilities': [],
+  '/statistics/admin/sources': [],
+  '/statistics/admin/views': [],
+  '/statistics/views': [],
+  '/statistics/views/{code}': [],
+  '/statistics/views/{code}/options': ['field'],
   '/system/logs/{type:operation|access}': [
     'endDate',
     'page',
@@ -3551,6 +3875,16 @@ const queryFields: Record<string, string[]> = {
   '/wardrobe/items/{id}': [],
   '/wardrobe/stats': [],
   '/wardrobe/categories': [],
+  '/wardrobe/outfits': [
+    'itemId',
+    'keyword',
+    'page',
+    'pageSize',
+    'scene',
+    'season',
+    'sort',
+  ],
+  '/wardrobe/outfits/{id}': [],
 };
 
 const requestModels: Array<{
@@ -3870,6 +4204,18 @@ const requestModels: Array<{
   { method: 'PUT', path: '/goals', model: 'GoalUpdateReq', list: false },
   {
     method: 'POST',
+    path: '/goals/period/preview',
+    model: 'GoalCreateReq',
+    list: false,
+  },
+  {
+    method: 'PUT',
+    path: '/goals/{id}/entry',
+    model: 'GoalEntryReq',
+    list: false,
+  },
+  {
+    method: 'POST',
     path: '/goals/progress/preview',
     model: 'GoalProgressPreviewReq',
     list: false,
@@ -3992,6 +4338,13 @@ const requestModels: Array<{
     method: 'PUT',
     path: '/notification/preferences',
     model: 'NotificationPreferenceUpdateReq',
+    list: false,
+  },
+  { method: 'PUT', path: '/password/key', model: 'VaultKeyReq', list: false },
+  {
+    method: 'POST',
+    path: '/password/archive',
+    model: 'VaultArchiveReq',
     list: false,
   },
   {
@@ -4467,6 +4820,42 @@ const requestModels: Array<{
     list: false,
   },
   {
+    method: 'POST',
+    path: '/statistics/admin/views',
+    model: 'StatisticDefinitionReq',
+    list: false,
+  },
+  {
+    method: 'PUT',
+    path: '/statistics/admin/views/{id}',
+    model: 'StatisticDraftReq',
+    list: false,
+  },
+  {
+    method: 'POST',
+    path: '/statistics/admin/preview',
+    model: 'StatisticPreviewReq',
+    list: false,
+  },
+  {
+    method: 'POST',
+    path: '/statistics/admin/views/{id}/publish',
+    model: 'StatisticRevisionReq',
+    list: false,
+  },
+  {
+    method: 'POST',
+    path: '/statistics/admin/views/{id}/disable',
+    model: 'StatisticRevisionReq',
+    list: false,
+  },
+  {
+    method: 'POST',
+    path: '/statistics/query',
+    model: 'StatisticQueryReq',
+    list: false,
+  },
+  {
     method: 'PUT',
     path: '/home/cards/order',
     model: 'HomeCardOrderReq',
@@ -4561,6 +4950,18 @@ const requestModels: Array<{
     method: 'PUT',
     path: '/wardrobe/categories/{id}',
     model: 'WardrobeCategorySaveReq',
+    list: false,
+  },
+  {
+    method: 'POST',
+    path: '/wardrobe/outfits',
+    model: 'OutfitCreateReq',
+    list: false,
+  },
+  {
+    method: 'PUT',
+    path: '/wardrobe/outfits/{id}',
+    model: 'OutfitUpdateReq',
     list: false,
   },
 ];
@@ -5372,6 +5773,27 @@ export interface GithubCommitVO {
   actor: null | string;
 }
 
+export interface GoalConditionVO {
+  measure: null | StatisticMeasureVO;
+  value: null | number | string;
+}
+
+export interface GoalCycleVO {
+  interval: number;
+  scope: null | string;
+  dates: Array<number> | null;
+  excluded: Array<string> | null;
+  mode: null | string;
+  required: number;
+  conditions: Array<GoalConditionVO> | null;
+}
+
+export interface GoalDayVO {
+  date: null | string;
+  values: Array<number | string> | null;
+  achieved: boolean;
+}
+
 export interface GoalProgressPreviewVO {
   currentValue: null | number | string;
   achieved: boolean;
@@ -5380,7 +5802,19 @@ export interface GoalProgressPreviewVO {
 }
 
 export interface GoalVO {
+  cycleRule?: GoalCycleVO;
+  periodStart?: string;
+  periodEnd?: string;
+  cycleState?: string;
+  achievedDays?: number;
+  eligibleDays?: number;
+  conditionNames?: Array<string>;
+  conditionUnits?: Array<string>;
+  periodValues?: Array<number | string>;
+  todayValues?: Array<number | string>;
+  periodDays?: Array<GoalDayVO>;
   progressMode?: string;
+  viewMeasure?: StatisticMeasureVO;
   progressQuery?: string;
   progressVariables?: string;
   progressVariableBindings?: string;
@@ -5725,6 +6159,7 @@ export interface MessageConversationVO {
   userId: null | string;
   username: null | string;
   avatarUrl: null | string;
+  lastMessageId: null | string;
   lastMessage: null | string;
   time: null | string;
   unreadCount: number;
@@ -5794,6 +6229,29 @@ export interface NotificationPreferenceVO {
 export interface NotificationPreferenceVO_ChannelState {
   channel: null | string;
   isEnabled: null | number;
+}
+
+export interface OutfitFrameVO {
+  zoom: number;
+  x: number;
+  y: number;
+}
+
+export interface OutfitItemVO {
+  item: null | WardrobeItemVO;
+  flatLayout: null | OutfitLayoutVO;
+  wearLayout: null | OutfitLayoutVO;
+}
+
+export interface OutfitLayoutVO {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  r: number;
+  z: number;
+  manual: boolean;
+  frame: null | OutfitFrameVO;
 }
 
 export interface PasswordVaultVO {
@@ -6061,6 +6519,81 @@ export interface SchemaTableVO {
   name: null | string;
   comment: null | string;
   columns: Array<SchemaColumnVO> | null;
+}
+
+export interface StatisticAdminVO {
+  id: null | string;
+  revision: number;
+  published: boolean;
+  changed: boolean;
+  definition: null | StatisticDefinitionVO;
+}
+
+export interface StatisticDayVO {
+  date: null | string;
+  value: null | number | string;
+}
+
+export interface StatisticDefinitionVO {
+  code: null | string;
+  name: null | string;
+  source: null | string;
+  dateField: null | string;
+  relations: Array<string> | null;
+  fields: Array<StatisticFieldVO> | null;
+  filters: Array<StatisticFilterVO> | null;
+}
+
+export interface StatisticFieldVO {
+  code: null | string;
+  name: null | string;
+  unit: null | string;
+  kind: null | string;
+  relation: null | string;
+  dictionary: null | string;
+  filterable: boolean;
+  functions: Array<string> | null;
+  options: Array<StatisticOptionVO> | null;
+}
+
+export interface StatisticFilterVO {
+  field: null | string;
+  operator: null | string;
+  value: null | string;
+}
+
+export interface StatisticMeasureVO {
+  view: null | string;
+  field: null | string;
+  function: null | string;
+  filters: Array<StatisticFilterVO> | null;
+}
+
+export interface StatisticOptionVO {
+  code: null | string;
+  name: null | string;
+}
+
+export interface StatisticResultVO {
+  value: null | number | string;
+  days: Array<StatisticDayVO> | null;
+  label: null | string;
+  unit: null | string;
+}
+
+export interface StatisticSourceVO {
+  code: null | string;
+  name: null | string;
+  dates: Array<StatisticOptionVO> | null;
+  relations: Array<StatisticOptionVO> | null;
+  fields: Array<StatisticFieldVO> | null;
+}
+
+export interface StatisticViewVO {
+  code: null | string;
+  name: null | string;
+  dateName: null | string;
+  fields: Array<StatisticFieldVO> | null;
 }
 
 export interface StorageObjectVO {
@@ -6392,6 +6925,32 @@ export interface UsernameChangeVO {
   remainingChanges: number;
 }
 
+export interface VaultArchiveRowVO {
+  id: null | string;
+  title: null | string;
+  website: null | string;
+  category: null | string;
+  username: null | string;
+  password: null | string;
+  salt: null | string;
+  remark: null | string;
+  favorite: boolean | null;
+  isDeleted: null | number;
+  createTime: null | string;
+  updateTime: null | string;
+}
+
+export interface VaultArchiveVO {
+  ownerId: null | string;
+  wrappedKey: null | string;
+  rows: Array<VaultArchiveRowVO> | null;
+}
+
+export interface VaultKeyVO {
+  ownerId: null | string;
+  wrappedKey: null | string;
+}
+
 export interface WardrobeItemPageVO {
   items: Array<WardrobeItemVO> | null;
   usedCategoryIds: Array<string> | null;
@@ -6417,6 +6976,25 @@ export interface WardrobeItemVO {
   size: null | string;
   remark: null | string;
   createTime: null | string;
+}
+
+export interface WardrobeOutfitPageVO {
+  items: Array<WardrobeOutfitVO> | null;
+  total: number;
+  scenes: Array<string> | null;
+}
+
+export interface WardrobeOutfitVO {
+  id: null | string;
+  name: null | string;
+  scene: null | string;
+  season: Array<string> | null;
+  displayMode: null | string;
+  rating: number;
+  remark: null | string;
+  version: number;
+  updateTime: null | string;
+  items: Array<OutfitItemVO> | null;
 }
 
 export interface WardrobePresetVO {
