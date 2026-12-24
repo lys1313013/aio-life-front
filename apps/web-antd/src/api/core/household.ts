@@ -20,6 +20,9 @@ export async function listItems(params: {
 }) {
   return getQuery<PageResult<HouseholdItemVO>>(path, params);
 }
+export async function getItem(id: string) {
+  return requestClient.get<HouseholdItemVO>(`${path}/${id}`);
+}
 export async function createItems(form: HouseholdCreateReq) {
   return requestClient.post<HouseholdItemVO[]>(
     path,
@@ -41,7 +44,8 @@ export async function updateItem(id: string, form: HouseholdItemReq) {
       location: form.location || null,
       purchaseDate: form.purchaseDate || null,
       purchasePlace: form.purchasePlace || null,
-      purchasePrice: form.purchasePrice === '' ? null : (form.purchasePrice ?? null),
+      purchasePrice:
+        form.purchasePrice === '' ? null : (form.purchasePrice ?? null),
       remark: form.remark || null,
       replacementDays: form.replacementDays ?? null,
       spec: form.spec || null,

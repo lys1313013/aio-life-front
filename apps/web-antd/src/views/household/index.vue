@@ -36,6 +36,7 @@ import { ATTACHMENT_BIZ_TYPE, uploadFile } from '#/api/core/common';
 import {
   createItems,
   deleteItem,
+  getItem,
   listItems,
   updateItem,
 } from '#/api/core/household';
@@ -74,6 +75,7 @@ const pageSize = 24;
 const total = ref(0);
 const ready = ref(false);
 const loading = ref(false);
+const loadingItem = ref(false);
 const failed = ref(false);
 const route = useRoute();
 const router = useRouter();
@@ -182,30 +184,54 @@ function back() {
 }
 onBeforeRouteUpdate(() => !busy.value);
 onBeforeRouteLeave(() => !busy.value);
-watch([() => route.query.edit, ready], ([target, loaded]) => {
-  if (route.path !== listPath || !loaded) return;
-  if (!target) {
+watch(
+  [() => route.query.edit, ready],
+  async ([target, loaded], _, onCleanup) => {
+    if (route.path !== listPath || !loaded) return;
     form.value = undefined;
     editing.value = undefined;
-    return;
-  }
-  const item = rows.value.find((row) => row.id === target);
-  if (target !== 'new' && !item) {
-    message.warning('请从列表重新打开');
-    back();
-    return;
-  }
-  editing.value = item;
-  form.value = item
-    ? {
-        ...Object.fromEntries(
-          Object.entries(item).filter(([, value]) => value != null),
-        ),
-        name: item.name ?? '',
-        status: item.status ?? 0,
+    if (!target) return;
+    let item = rows.value.find((row) => row.id === target);
+    if (target !== 'new' && !item) {
+      if (typeof target !== 'string' || !/^\d{1,19}$/.test(target)) {
+        message.warning('生活用品编号无效');
+        back();
+        return;
       }
-    : { name: '', quantity: 1, status: 0, typeId: typeId.value };
-});
+      // 从插件打开的记录可能不在当前页，切换记录后忽略旧请求。
+      let stale = false;
+      loadingItem.value = true;
+      onCleanup(() => {
+        stale = true;
+        loadingItem.value = false;
+      });
+      try {
+        item = await getItem(target);
+      } catch {
+        if (!stale && route.path === listPath) back();
+        return;
+      } finally {
+        if (!stale) loadingItem.value = false;
+      }
+      if (stale || route.path !== listPath) return;
+      if (item?.id !== target) {
+        message.warning('未找到对应的生活用品');
+        back();
+        return;
+      }
+    }
+    editing.value = item;
+    form.value = item
+      ? {
+          ...Object.fromEntries(
+            Object.entries(item).filter(([, value]) => value != null),
+          ),
+          name: item.name ?? '',
+          status: item.status ?? 0,
+        }
+      : { name: '', quantity: 1, status: 0, typeId: typeId.value };
+  },
+);
 async function upload(file: File) {
   uploading.value = true;
   try {
@@ -304,7 +330,7 @@ async function remove(id: string) {
         <Button @click="load(requested)">加载失败，重试</Button>
       </div>
       <div
-        v-if="!ready && loading"
+        v-if="(!ready && loading) || loadingItem"
         class="items-grid"
         aria-label="正在加载生活用品"
       >
@@ -409,7 +435,7 @@ async function remove(id: string) {
         :show-size-changer="false"
         @change="load"
       />
-      <GlobalFloatBtn v-if="ready && !form" @click="open()" />
+      <GlobalFloatBtn v-if="ready && !form && !loadingItem" @click="open()" />
     </section>
     <section
       v-if="form"

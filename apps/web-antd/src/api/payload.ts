@@ -3545,6 +3545,7 @@ const queryFields: Record<string, string[]> = {
   ],
   '/feedback/my/{id}': [],
   '/household/items': ['keyword', 'page', 'pageSize', 'status', 'typeId'],
+  '/household/items/{id}': [],
   '/mcp/tools': [],
   '/membership/list': [],
   '/membership/stats': [],
