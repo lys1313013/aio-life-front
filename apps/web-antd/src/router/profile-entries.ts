@@ -24,7 +24,7 @@ export function withProfileEntries(menus: RouteRecordStringComponent[]) {
       item.meta = { title: '个人中心', ...item.meta, fullPathKey: false };
     }
     if (Object.values(adminCategoryPaths).includes(item.path)) {
-      item.meta = { ...item.meta, hideInMenu: true };
+      item.meta = { title: '分类管理（管理员）', ...item.meta, hideInMenu: true };
     }
     if (item.path === mcpToolsPath || item.path === apiKeysPath) {
       item.meta = {
