@@ -53,6 +53,17 @@ const routes: RouteRecordRaw[] = [
       },
       {
         meta: {
+          authority: ['admin'],
+          icon: 'lucide:table-properties',
+          keepAlive: false,
+          title: '统计视图',
+        },
+        name: 'StatisticViews',
+        path: '/query/views',
+        component: () => import('#/views/data-query/views/index.vue'),
+      },
+      {
+        meta: {
           icon: 'carbon:cube',
           title: 'AI 接入',
           hideInMenu: true,
