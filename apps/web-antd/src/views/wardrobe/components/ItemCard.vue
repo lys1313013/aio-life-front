@@ -1,8 +1,21 @@
 <script setup lang="ts">
 import type { WardrobeItemVO } from '#/api/wardrobe';
 
-import { DeleteOutlined, EditOutlined } from '@ant-design/icons-vue';
-import { Button, Card, CardMeta, Image, Popconfirm } from 'ant-design-vue';
+import {
+  AppstoreOutlined,
+  DeleteOutlined,
+  EditOutlined,
+} from '@ant-design/icons-vue';
+import {
+  Button,
+  Card,
+  CardMeta,
+  Dropdown,
+  Image,
+  Menu,
+  MenuItem,
+  Popconfirm,
+} from 'ant-design-vue';
 
 import ItemPreferenceStatus from '#/components/ItemPreferenceStatus.vue';
 import { useAuthImageUrl } from '#/composables/useAuthImageUrl';
@@ -16,8 +29,10 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
+  compose: [];
   delete: [id: string];
   edit: [item: WardrobeItemVO];
+  related: [];
 }>();
 
 const { blobUrl: coverImage, loading: imageLoading } = useAuthImageUrl(
@@ -47,32 +62,7 @@ const { blobUrl: coverImage, loading: imageLoading } = useAuthImageUrl(
     <CardMeta>
       <template #title>
         <div class="card-title">
-          <span class="item-name">{{ item.name }}</span>
-          <div class="card-actions" @click.stop>
-            <Button
-              type="text"
-              size="small"
-              :aria-label="`编辑衣物：${item.name}`"
-              :disabled="deleting || syncing"
-              @click="emit('edit', item)"
-            >
-              <template #icon><EditOutlined /></template>
-            </Button>
-            <Popconfirm
-              :title="`删除「${item.name}」？`"
-              @confirm="emit('delete', item.id)"
-            >
-              <Button
-                type="text"
-                size="small"
-                danger
-                :aria-label="`删除衣物：${item.name}`"
-                :loading="deleting"
-              >
-                <template #icon><DeleteOutlined /></template>
-              </Button>
-            </Popconfirm>
-          </div>
+          <span class="item-name" :title="item.name">{{ item.name }}</span>
         </div>
       </template>
       <template #description>
@@ -81,7 +71,9 @@ const { blobUrl: coverImage, loading: imageLoading } = useAuthImageUrl(
             :is-pinned="item.isPinned"
             :rating="item.rating"
           />
-          <span v-if="item.purchasePrice != null">¥ {{ item.purchasePrice }}</span>
+          <span v-if="item.purchasePrice != null"
+            >¥ {{ item.purchasePrice }}</span
+          >
           <span>{{ wardrobeStatusLabel(item.status) }}</span>
           <span v-if="item.categoryName" class="tag">{{
             item.categoryName
@@ -96,6 +88,48 @@ const { blobUrl: coverImage, loading: imageLoading } = useAuthImageUrl(
         </div>
       </template>
     </CardMeta>
+    <div class="card-actions" @click.stop>
+      <Dropdown :trigger="['click']">
+        <Button
+          class="compose"
+          type="text"
+          size="small"
+          :aria-label="`搭配：${item.name}`"
+          :disabled="deleting || syncing"
+        >
+          <template #icon><AppstoreOutlined /></template>搭配
+        </Button>
+        <template #overlay>
+          <Menu>
+            <MenuItem key="compose" @click="emit('compose')">用它搭配</MenuItem>
+            <MenuItem key="related" @click="emit('related')">相关搭配</MenuItem>
+          </Menu>
+        </template>
+      </Dropdown>
+      <Button
+        type="text"
+        size="small"
+        :aria-label="`编辑衣物：${item.name}`"
+        :disabled="deleting || syncing"
+        @click="emit('edit', item)"
+      >
+        <template #icon><EditOutlined /></template>
+      </Button>
+      <Popconfirm
+        :title="`删除「${item.name}」？`"
+        @confirm="emit('delete', item.id)"
+      >
+        <Button
+          type="text"
+          size="small"
+          danger
+          :aria-label="`删除衣物：${item.name}`"
+          :loading="deleting"
+        >
+          <template #icon><DeleteOutlined /></template>
+        </Button>
+      </Popconfirm>
+    </div>
   </Card>
 </template>
 
@@ -156,7 +190,14 @@ const { blobUrl: coverImage, loading: imageLoading } = useAuthImageUrl(
   white-space: nowrap;
 }
 
+.wardrobe-item-card :deep(.ant-card-body) {
+  padding: 14px 14px 8px;
+}
+.card-actions .compose {
+  margin-right: auto;
+}
 .card-actions {
+  margin-top: 8px;
   display: flex;
   flex-shrink: 0;
 }

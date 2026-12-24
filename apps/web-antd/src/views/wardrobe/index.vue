@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import type { WardrobeItemSaveReq } from '#/api/payload';
+import type { Start } from './outfits/engine/editor';
+
+import type { WardrobeItemSaveReq, WardrobeOutfitVO } from '#/api/payload';
 import type {
   CategoryVO,
   WardrobeItemPage,
@@ -29,12 +31,47 @@ import {
   saveWardrobeItem,
   updateWardrobeItem,
 } from '#/api/wardrobe';
+import { outfitApi } from '#/api/wardrobe/outfits';
 import GlobalFloatBtn from '#/components/global-float-btn/index.vue';
 
 import { useRecordDeepLink } from '../my-hub/composables/useRecordDeepLink';
 import FilterBar from './components/FilterBar.vue';
 import ItemCard from './components/ItemCard.vue';
 import ItemForm from './components/ItemForm.vue';
+import { useCollection } from './outfits/engine/collection';
+import OutfitEditor from './outfits/OutfitEditor.vue';
+import OutfitShelf from './outfits/OutfitShelf.vue';
+
+const outfits = ref(false);
+const shelf = useCollection(outfitApi);
+const studio = ref<InstanceType<typeof OutfitEditor>>();
+const start = ref<null | Start>(null);
+const related = ref('');
+let stale = false;
+function switchTab(show: boolean) {
+  outfits.value = show;
+  if (show && (stale || (!shelf.page && !shelf.pending))) {
+    stale = false;
+    void shelf.refresh();
+  }
+}
+function relatedTo(item?: WardrobeItemVO) {
+  related.value = item?.name || '';
+  outfits.value = true;
+  stale = false;
+  shelf.filter({ itemId: item?.id, scene: undefined, season: [], keyword: '' });
+}
+function compose(input: Start) {
+  start.value = { ...input, scenes: [...shelf.scenes] };
+}
+function outfitSaved(record: WardrobeOutfitVO) {
+  start.value = null;
+  outfits.value = true;
+  if (stale) {
+    stale = false;
+    void shelf.refresh();
+  } else shelf.saved(record);
+}
 
 const loading = ref(false);
 const items = ref<WardrobeItemVO[]>([]);
@@ -183,6 +220,8 @@ const handleSave = async (data: WardrobeItemSaveReq, id?: string) => {
     }
     formVisible.value = false;
     // 价格和季节影响汇总，筛选或排序字段变更也可能让衣物移出当前页。
+    if (id && shelf.page) stale = true;
+    if (!id && start.value) studio.value?.reload();
     const affectsPage =
       'isPinned' in data ||
       'purchasePrice' in data ||
@@ -214,88 +253,130 @@ onMounted(async () => {
 
 <template>
   <div class="wardrobe-page">
-    <Button v-if="deepLinkError" @click="retryDeepLink">重新加载详情</Button>
-    <Spin :spinning="loading">
-      <!-- 统计卡片 -->
-      <Row :gutter="[16, 16]" class="stats-row">
-        <Col :xs="12" :md="6">
-          <Card size="small" class="h-full">
-            <Statistic title="衣物总数" :value="stats?.total || 0" />
-          </Card>
-        </Col>
-        <Col :xs="12" :md="8">
-          <Card size="small" class="h-full">
-            <Statistic
-              title="总价值"
-              :value="stats?.totalValue || 0"
-              prefix="¥"
-              :precision="2"
-            />
-          </Card>
-        </Col>
-        <Col :xs="24" :md="10">
-          <Card size="small" class="h-full">
-            <div class="season-stat">
-              <span class="stat-label">季节分布:</span>
-              <span
-                v-for="(count, season) in stats?.seasonCount"
-                :key="season"
-                class="season-item bg-muted"
-              >
-                {{ season }}:{{ count }}
-              </span>
-            </div>
-          </Card>
-        </Col>
-      </Row>
-
-      <!-- 筛选栏 -->
-      <FilterBar
-        v-model:selected-category-id="selectedCategoryId"
-        v-model:selected-season="selectedSeason"
-        v-model:keyword="keyword"
-        v-model:sort="sort"
-        :categories="categories"
-      />
-
-      <div class="wardrobe-grid" :aria-busy="pagePending">
-        <Button v-if="failedPage" @click="loadItems()">重试加载</Button>
-        <Spin v-if="pagePending && !loading" class="absolute right-0" size="small" />
-        <Empty
-          v-if="!items.length && !pagePending && !failedPage"
-          description="暂无衣物"
-        />
-        <Row v-if="items.length" :gutter="[16, 16]">
-          <Col
-            v-for="item in items"
-            :key="item.id"
-            :xs="12"
-            :sm="8"
-            :md="6"
-            :lg="4"
-          >
-            <ItemCard
-              :item="item"
-              :deleting="deletingIds.has(item.id)"
-              :syncing="syncingIds.has(item.id)"
-              @edit="handleEdit"
-              @delete="handleDelete"
-            />
-          </Col>
-        </Row>
-        <Pagination
-          v-if="stats && stats.total > pageSize"
-          class="mt-4 text-right"
-          :current="page"
-          :page-size="pageSize"
-          :total="stats.total"
-          :show-size-changer="false"
-          @change="loadItems"
-        />
+    <OutfitEditor
+      v-if="start"
+      ref="studio"
+      :input="start"
+      @back="start = null"
+      @saved="outfitSaved"
+      @add="handleAdd"
+    />
+    <div v-show="!start">
+      <div class="wardrobe-switch">
+        <button
+          type="button"
+          :aria-pressed="!outfits"
+          @click="switchTab(false)"
+        >
+          衣物
+        </button>
+        <button type="button" :aria-pressed="outfits" @click="switchTab(true)">
+          搭配
+        </button>
       </div>
-    </Spin>
+      <OutfitShelf
+        v-if="outfits"
+        :shelf="shelf"
+        :related="related"
+        @open="compose"
+        @clear="relatedTo()"
+      />
+      <div v-show="!outfits">
+        <Button v-if="deepLinkError" @click="retryDeepLink">
+          重新加载详情
+        </Button>
+        <Spin :spinning="loading">
+          <!-- 统计卡片 -->
+          <Row :gutter="[16, 16]" class="stats-row">
+            <Col :xs="12" :md="6">
+              <Card size="small" class="h-full">
+                <Statistic title="衣物总数" :value="stats?.total || 0" />
+              </Card>
+            </Col>
+            <Col :xs="12" :md="8">
+              <Card size="small" class="h-full">
+                <Statistic
+                  title="总价值"
+                  :value="stats?.totalValue || 0"
+                  prefix="¥"
+                  :precision="2"
+                />
+              </Card>
+            </Col>
+            <Col :xs="24" :md="10">
+              <Card size="small" class="h-full">
+                <div class="season-stat">
+                  <span class="stat-label">季节分布:</span>
+                  <span
+                    v-for="(count, season) in stats?.seasonCount"
+                    :key="season"
+                    class="season-item bg-muted"
+                  >
+                    {{ season }}:{{ count }}
+                  </span>
+                </div>
+              </Card>
+            </Col>
+          </Row>
 
-    <GlobalFloatBtn @click="handleAdd" />
+          <!-- 筛选栏 -->
+          <FilterBar
+            v-model:selected-category-id="selectedCategoryId"
+            v-model:selected-season="selectedSeason"
+            v-model:keyword="keyword"
+            v-model:sort="sort"
+            :categories="categories"
+          />
+
+          <div class="wardrobe-grid" :aria-busy="pagePending">
+            <Button v-if="failedPage" @click="loadItems()">重试加载</Button>
+            <Spin
+              v-if="pagePending && !loading"
+              class="absolute right-0"
+              size="small"
+            />
+            <Empty
+              v-if="items.length === 0 && !pagePending && !failedPage"
+              description="暂无衣物"
+            />
+            <Row v-if="items.length > 0" :gutter="[16, 16]">
+              <Col
+                v-for="item in items"
+                :key="item.id"
+                :xs="12"
+                :sm="8"
+                :md="6"
+                :lg="4"
+              >
+                <ItemCard
+                  :item="item"
+                  :deleting="deletingIds.has(item.id)"
+                  :syncing="syncingIds.has(item.id)"
+                  @edit="handleEdit"
+                  @compose="compose({ itemId: item.id })"
+                  @related="relatedTo(item)"
+                  @delete="handleDelete"
+                />
+              </Col>
+            </Row>
+            <Pagination
+              v-if="stats && stats.total > pageSize"
+              class="mt-4 text-right"
+              :current="page"
+              :page-size="pageSize"
+              :total="stats.total"
+              :show-size-changer="false"
+              @change="loadItems"
+            />
+          </div>
+        </Spin>
+      </div>
+      <GlobalFloatBtn
+        @click="
+          outfits ? compose({ itemId: shelf.filters.itemId }) : handleAdd()
+        "
+      />
+    </div>
 
     <!-- 表单弹窗 -->
     <ItemForm
@@ -312,6 +393,26 @@ onMounted(async () => {
 .wardrobe-page {
   padding: 16px;
   min-height: 100%;
+}
+
+.wardrobe-switch {
+  display: inline-flex;
+  padding: 3px;
+  margin-bottom: 16px;
+  background: hsl(var(--foreground) / 6%);
+  border-radius: 12px;
+}
+.wardrobe-switch button {
+  padding: 7px 21px;
+  color: hsl(var(--muted-foreground));
+  font-size: 14px;
+  border-radius: 9px;
+}
+.wardrobe-switch button[aria-pressed='true'] {
+  background: hsl(var(--card));
+  color: hsl(var(--foreground));
+  font-weight: 600;
+  box-shadow: 0 1px 4px #0001;
 }
 
 .stats-row {
