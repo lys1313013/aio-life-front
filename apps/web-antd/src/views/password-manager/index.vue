@@ -1,7 +1,14 @@
 <script setup lang="ts">
-import type { PasswordVault } from '#/api/core/password-manager';
+import type { PasswordVault, VaultState } from '#/api/core/password-manager';
 
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import {
+  computed,
+  onDeactivated,
+  onMounted,
+  onUnmounted,
+  ref,
+  watch,
+} from 'vue';
 
 import {
   CopyOutlined,
@@ -29,12 +36,15 @@ import {
   Tooltip,
 } from 'ant-design-vue';
 import dayjs from 'dayjs';
+import { useAccessStore } from '@vben/stores';
 
 import {
   DEFAULT_PASSWORD_CATEGORIES,
   deletePasswordApi,
   getCategoriesApi,
   getPasswordListApi,
+  getVaultState,
+  saveVaultKey,
   updatePasswordApi,
 } from '#/api/core/password-manager';
 import { AppModal as Modal } from '#/components/app-modal';
@@ -44,6 +54,8 @@ import { usePasswordVaultStore } from '#/store/password-vault';
 import { copyToClipboard } from '#/utils/clipboard';
 import { decryptText } from '#/utils/crypto';
 
+import { isVaultKey, prepareVault, unlockVault } from '#/utils/vault-key';
+import VaultMaintenance from './VaultMaintenance.vue';
 import PasswordModal from './PasswordModal.vue';
 
 interface DecryptedPassword extends PasswordVault {
@@ -53,6 +65,9 @@ interface DecryptedPassword extends PasswordVault {
 }
 
 const store = usePasswordVaultStore();
+const access = useAccessStore();
+const vault = ref<null | VaultState>(null);
+const loadFailed = ref(false);
 
 const passwordModalRef = ref<InstanceType<typeof PasswordModal> | null>(null);
 
@@ -91,17 +106,16 @@ const masterPasswordInput = ref('');
 const confirmPasswordInput = ref('');
 const pendingAction = ref<(() => void) | null>(null);
 
-const isFirstTime = computed(
-  () => passwords.value.length === 0 && !loading.value,
-);
+const isFirstTime = computed(() => vault.value?.wrappedKey === null);
 
 const filteredPasswords = computed(() => {
   let result = [...decryptedPasswords.value];
   if (searchText.value) {
-    const search = searchText.value.toLowerCase();
+    const search = searchText.value.trim().toLowerCase();
     result = result.filter(
       (p) =>
         p.title.toLowerCase().includes(search) ||
+        p.username?.toLowerCase().includes(search) ||
         (p.website && p.website.toLowerCase().includes(search)),
     );
   }
@@ -149,8 +163,21 @@ const fetchPasswords = async () => {
   const startedAfter = favoriteRevision;
   loading.value = true;
   try {
-    const items = await getPasswordListApi();
+    const [items, state] = await Promise.all([
+      getPasswordListApi(),
+      getVaultState(),
+    ]);
     if (request !== passwordRequest) return;
+    if (
+      state.wrappedKey === null
+        ? items.length > 0
+        : !isVaultKey(state.wrappedKey)
+    )
+      throw new Error('密码库状态异常');
+    if (vault.value?.wrappedKey !== state.wrappedKey && store.isUnlocked)
+      store.lock();
+    vault.value = state;
+    loadFailed.value = false;
     passwords.value = items.map((item) => {
       const change = favoriteChanges.get(item.id);
       return change &&
@@ -162,54 +189,53 @@ const fetchPasswords = async () => {
       ...p,
       showPassword: false,
     }));
-
-    if (store.isUnlocked) {
-      await decryptPasswords();
-    }
   } catch {
-    // 全局拦截器已提示
+    if (request === passwordRequest) loadFailed.value = true;
   } finally {
     if (request === passwordRequest) loading.value = false;
   }
 };
 
 const fetchCategories = async () => {
+  const token = access.accessToken;
   try {
-    categories.value = await getCategoriesApi();
+    const values = await getCategoriesApi();
+    if (token === access.accessToken) categories.value = values;
   } catch {
-    categories.value = [...DEFAULT_PASSWORD_CATEGORIES];
+    if (token === access.accessToken)
+      categories.value = [...DEFAULT_PASSWORD_CATEGORIES];
   }
 };
 
-const decryptPasswords = async () => {
-  if (!store.masterKey) return;
-
-  for (const p of decryptedPasswords.value) {
-    try {
-      p.decryptedPassword = await decryptText(
-        p.password,
-        store.masterKey,
-        p.salt,
-      );
-    } catch {
-      p.decryptedPassword = '解密失败';
-    }
-
-    try {
-      if (p.remark) {
-        p.decryptedRemark = await decryptText(
-          p.remark,
-          store.masterKey,
-          p.salt,
-        );
-      }
-    } catch {
-      p.decryptedRemark = '解密失败';
-    }
+async function readSecret(item: DecryptedPassword, withRemark: boolean) {
+  const key = store.masterKey;
+  if (!key || store.checkTimeout()) return;
+  try {
+    const password = await decryptText(item.password, key, item.salt);
+    const remark =
+      withRemark && item.remark
+        ? await decryptText(item.remark, key, item.salt, 'remark')
+        : undefined;
+    if (store.masterKey === key && decryptedPasswords.value.includes(item))
+      return { password, remark };
+  } catch {
+    message.error('记录校验失败，无法读取');
   }
-};
+}
+
+function clearUnlock() {
+  masterPasswordInput.value = confirmPasswordInput.value = '';
+  pendingAction.value = null;
+  showUnlockModal.value = false;
+}
 
 const requireUnlock = (action: () => void) => {
+  if (!vault.value || loading.value || loadFailed.value) return;
+  if (!crypto.subtle) {
+    message.error('请在 HTTPS 或本机安全环境打开密码库');
+    return;
+  }
+  store.checkTimeout();
   if (store.isUnlocked) {
     action();
   } else {
@@ -221,6 +247,7 @@ const requireUnlock = (action: () => void) => {
 };
 
 const handleUnlockSubmit = async () => {
+  if (unlockLoading.value || !vault.value) return;
   if (!masterPasswordInput.value) {
     message.warning('请输入主密码');
     return;
@@ -231,45 +258,62 @@ const handleUnlockSubmit = async () => {
       message.warning('两次输入的密码不一致');
       return;
     }
-    if (masterPasswordInput.value.length < 6) {
-      message.warning('主密码长度至少6位');
+    if (masterPasswordInput.value.length < 12) {
+      message.warning('主密码长度至少 12 位');
       return;
     }
   }
 
   unlockLoading.value = true;
+  const state = vault.value;
+  const epoch = store.epoch;
+  const current = () =>
+    showUnlockModal.value && epoch === store.epoch && vault.value === state;
+  let api = false;
   try {
-    if (!isFirstTime.value && passwords.value.length > 0) {
-      const testItem = passwords.value[0]!;
-      try {
-        await decryptText(
-          testItem.password,
-          masterPasswordInput.value,
-          testItem.salt,
-        );
-      } catch {
-        message.error('主密码不正确，解密验证失败');
-        return;
-      }
+    let key;
+    if (state.wrappedKey) {
+      key = await unlockVault(
+        masterPasswordInput.value,
+        state.ownerId,
+        state.wrappedKey,
+      );
+    } else {
+      const created = await prepareVault(
+        masterPasswordInput.value,
+        state.ownerId,
+      );
+      if (!current()) return;
+      api = true;
+      await saveVaultKey(created.wrappedKey);
+      if (!current()) return;
+      state.wrappedKey = created.wrappedKey;
+      key = created.dataKey;
     }
-
-    store.unlock(masterPasswordInput.value);
-    showUnlockModal.value = false;
-
-    await decryptPasswords();
-
-    if (pendingAction.value) {
-      pendingAction.value();
-      pendingAction.value = null;
-    }
+    if (!current()) return;
+    store.unlock(key);
+    const action = pendingAction.value;
+    clearUnlock();
+    action?.();
+  } catch {
+    if (!api && current()) message.error('主密码不正确或密钥校验失败');
   } finally {
     unlockLoading.value = false;
   }
 };
 
 const handleTogglePassword = (item: DecryptedPassword) => {
-  requireUnlock(() => {
-    item.showPassword = !item.showPassword;
+  requireUnlock(async () => {
+    if (item.showPassword) {
+      item.showPassword = false;
+      item.decryptedPassword = item.decryptedRemark = undefined;
+      return;
+    }
+    const value = await readSecret(item, true);
+    if (!value || !store.isUnlocked) return;
+    item.decryptedPassword = value.password;
+    item.decryptedRemark = value.remark;
+    item.showPassword = true;
     store.updateActivity();
   });
 };
@@ -277,7 +321,7 @@ const handleTogglePassword = (item: DecryptedPassword) => {
 const handleCopy = (item: DecryptedPassword, type: 'password' | 'username') => {
   const executeCopy = async (text: string, typeName: string) => {
     try {
-      if (!text || text === '解密失败') {
+      if (!text) {
         message.error('未找到有效内容可复制');
         return;
       }
@@ -298,8 +342,8 @@ const handleCopy = (item: DecryptedPassword, type: 'password' | 'username') => {
   }
 
   requireUnlock(async () => {
-    const text = type === 'username' ? item.username : item.decryptedPassword;
-    if (text) {
+    const text = (await readSecret(item, false))?.password;
+    if (text && store.isUnlocked) {
       await executeCopy(text, type);
     }
   });
@@ -307,7 +351,7 @@ const handleCopy = (item: DecryptedPassword, type: 'password' | 'username') => {
 
 const handleToggleFavorite = async (item: DecryptedPassword) => {
   const { id } = item;
-  if (favoritePending.value.has(id)) return;
+  if (!vault.value || favoritePending.value.has(id)) return;
   const previous = item.favorite;
   const favorite = !previous;
   const applyFavorite = (value: boolean) => {
@@ -333,7 +377,7 @@ const handleToggleFavorite = async (item: DecryptedPassword) => {
 };
 
 const handleDelete = async (id: string) => {
-  if (favoritePending.value.has(id)) return;
+  if (!vault.value || favoritePending.value.has(id)) return;
   try {
     await deletePasswordApi(id);
     message.success('删除成功');
@@ -358,13 +402,52 @@ const handleAdd = () => {
   });
 };
 
+watch(
+  () => store.epoch,
+  () => {
+    clearUnlock();
+    for (const p of decryptedPasswords.value) {
+      p.showPassword = false;
+      p.decryptedPassword = undefined;
+      p.decryptedRemark = undefined;
+    }
+  },
+  { flush: 'sync' },
+);
+
+function resetPage() {
+  store.lock();
+  passwordRequest++;
+  passwords.value = [];
+  decryptedPasswords.value = [];
+  vault.value = null;
+  favoriteChanges.clear();
+  favoritePending.value.clear();
+  categories.value = [];
+  searchText.value = '';
+  selectedCategory.value = undefined;
+}
+
+watch(
+  () => access.accessToken,
+  (token) => {
+    resetPage();
+    if (token) {
+      fetchPasswords();
+      fetchCategories();
+    }
+  },
+  { flush: 'sync' },
+);
+
+function afterVaultChange() {
+  resetPage();
+  fetchPasswords();
+  fetchCategories();
+}
+
 const handleManualLock = () => {
   store.lock();
-  for (const p of decryptedPasswords.value) {
-    p.showPassword = false;
-    p.decryptedPassword = undefined;
-    p.decryptedRemark = undefined;
-  }
   message.success('已锁定密码库');
 };
 
@@ -378,7 +461,9 @@ const formatTime = (time: string) => {
 
 // Activity tracking for auto-lock
 let activityCheckInterval: number;
-const handleActivity = () => store.updateActivity();
+const handleActivity = () => {
+  if (!store.checkTimeout()) store.updateActivity();
+};
 
 onMounted(() => {
   fetchPasswords();
@@ -388,12 +473,6 @@ onMounted(() => {
   activityCheckInterval = window.setInterval(() => {
     if (store.checkTimeout()) {
       message.warning('由于长时间无操作，已自动锁定');
-      // Hide decrypted passwords
-      for (const p of decryptedPasswords.value) {
-        p.showPassword = false;
-        p.decryptedPassword = undefined;
-        p.decryptedRemark = undefined;
-      }
     }
   }, 60_000);
 
@@ -402,7 +481,9 @@ onMounted(() => {
   document.addEventListener('keypress', handleActivity);
 });
 
+onDeactivated(() => store.lock());
 onUnmounted(() => {
+  resetPage();
   clearInterval(activityCheckInterval);
   document.removeEventListener('click', handleActivity);
   document.removeEventListener('keypress', handleActivity);
@@ -411,11 +492,14 @@ onUnmounted(() => {
 
 <template>
   <div class="flex h-full flex-col overflow-hidden p-4 sm:p-5">
+    <div v-if="loadFailed" role="alert" class="mb-2">
+      密码库读取失败 <Button type="link" @click="fetchPasswords">重试</Button>
+    </div>
     <!-- Header Search -->
     <div class="mb-2 flex flex-col gap-3 sm:flex-row sm:items-center">
       <Input
         v-model:value="searchText"
-        placeholder="搜索标题或网站..."
+        placeholder="搜索标题、网站或账号"
         class="w-full sm:max-w-xs"
         allow-clear
       >
@@ -435,6 +519,12 @@ onUnmounted(() => {
         </Select.Option>
       </Select>
       <div class="flex items-center gap-2 sm:ml-auto">
+        <VaultMaintenance
+          v-if="vault"
+          :key="store.epoch"
+          :state="vault"
+          @changed="afterVaultChange"
+        />
         <Tooltip :title="store.isUnlocked ? '锁定密码库' : '解锁密码库'">
           <Button
             @click="
@@ -676,7 +766,7 @@ onUnmounted(() => {
 
         <!-- Empty States -->
         <div
-          v-else-if="!loading"
+          v-else-if="!loading && !loadFailed"
           class="flex h-[400px] flex-col items-center justify-center"
         >
           <Empty
@@ -707,7 +797,8 @@ onUnmounted(() => {
       :confirm-loading="unlockLoading"
       centered
       @ok="handleUnlockSubmit"
-      @cancel="showUnlockModal = false"
+      @cancel="clearUnlock"
+      destroy-on-close
     >
       <Form layout="vertical" class="mt-4" @submit.prevent="handleUnlockSubmit">
         <FormItem :label="isFirstTime ? '设置主密码' : '主密码'">
@@ -725,7 +816,11 @@ onUnmounted(() => {
       </Form>
     </Modal>
     <!-- Password Add/Edit Modal -->
-    <PasswordModal ref="passwordModalRef" @success="fetchPasswords" />
+    <PasswordModal
+      :key="store.epoch"
+      ref="passwordModalRef"
+      @success="fetchPasswords"
+    />
   </div>
 </template>
 

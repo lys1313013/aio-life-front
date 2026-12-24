@@ -1,4 +1,4 @@
-import type { ApiRequests } from '#/api/payload';
+import type { ApiRequests, VaultArchiveVO, VaultKeyVO } from '#/api/payload';
 
 import { pickPayload } from '#/api/payload';
 import { requestClient } from '#/api/request';
@@ -70,4 +70,35 @@ export const DEFAULT_PASSWORD_CATEGORIES = [
 
 export async function getCategoriesApi() {
   return requestClient.get<string[]>('/password/categories');
+}
+
+export interface VaultState {
+  ownerId: string;
+  wrappedKey: null | string;
+}
+
+export async function getVaultState() {
+  const state = await requestClient.get<VaultKeyVO>('/password/key');
+  if (!state?.ownerId || typeof state.ownerId !== 'string') {
+    throw new Error('密码库账号信息异常');
+  }
+  return { ownerId: state.ownerId, wrappedKey: state.wrappedKey };
+}
+
+export function saveVaultKey(wrappedKey: string, previousKey?: string) {
+  return requestClient.put<boolean>(
+    '/password/key',
+    pickPayload('VaultKeyReq', { previousKey, wrappedKey }),
+  );
+}
+
+export function getVaultArchive() {
+  return requestClient.get<VaultArchiveVO>('/password/archive');
+}
+
+export function restoreVault(data: ApiRequests['VaultArchiveReq']) {
+  return requestClient.post<boolean>(
+    '/password/archive',
+    pickPayload('VaultArchiveReq', data),
+  );
 }

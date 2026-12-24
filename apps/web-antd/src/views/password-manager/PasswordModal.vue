@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { PasswordGeneratorOptions } from '#/utils/crypto';
 
-import { ref } from 'vue';
+import { ref, watch, onBeforeUnmount } from 'vue';
 
 import { CopyOutlined, LockOutlined } from '@ant-design/icons-vue';
 import {
@@ -80,29 +80,21 @@ const fetchPasswordForEdit = async (id: string) => {
   loading.value = true;
   try {
     const data = await getPasswordApi(id);
-    if (data.password && store.masterKey) {
-      try {
-        formState.value.password = await decryptText(
-          data.password,
-          store.masterKey,
-          data.salt,
-        );
-      } catch {
-        message.error('密码解密失败，请检查主密码是否正确');
-      }
-      try {
-        if (data.remark) {
-          formState.value.remark = await decryptText(
-            data.remark,
-            store.masterKey,
-            data.salt,
-          );
-        }
-      } catch {
-        message.error('备注读取失败，请重新打开后再编辑');
-        visible.value = false;
+    const key = store.masterKey;
+    if (!key || !visible.value || id !== editId.value) return;
+    try {
+      const password = await decryptText(data.password, key, data.salt);
+      const remark = data.remark
+        ? await decryptText(data.remark, key, data.salt, 'remark')
+        : '';
+      if (store.masterKey !== key || !visible.value || id !== editId.value)
         return;
-      }
+      formState.value.password = password;
+      formState.value.remark = remark;
+    } catch {
+      message.error('密码或备注校验失败，无法编辑');
+      visible.value = false;
+      return;
     }
 
     formState.value.username = data.username || '';
@@ -141,6 +133,7 @@ const handleCopyGenerated = async () => {
 };
 
 const handleSubmit = async () => {
+  if (loading.value || !visible.value || store.checkTimeout()) return;
   if (!formState.value.title) {
     message.warning('请输入标题');
     return;
@@ -154,6 +147,7 @@ const handleSubmit = async () => {
     return;
   }
 
+  const key = store.masterKey;
   loading.value = true;
   let data;
   try {
@@ -165,14 +159,15 @@ const handleSubmit = async () => {
     // Encrypt sensitive fields
     const encryptedPassword = await encryptText(
       formState.value.password,
-      store.masterKey,
+      key,
       formState.value.salt,
     );
     const encryptedRemark = formState.value.remark
       ? await encryptText(
           formState.value.remark,
-          store.masterKey,
+          key,
           formState.value.salt,
+          'remark',
         )
       : null;
 
@@ -194,6 +189,7 @@ const handleSubmit = async () => {
   }
 
   try {
+    if (!visible.value || key !== store.masterKey) return;
     if (isEdit.value && editId.value) {
       await updatePasswordApi(editId.value, data);
     } else {
@@ -224,13 +220,27 @@ const openModal = async (id?: string) => {
     favorite: false,
   };
 
-  await fetchCategories();
+  void fetchCategories();
 
   if (id) {
     await fetchPasswordForEdit(id);
   }
 };
 
+function clearSecrets() {
+  visible.value = false;
+  generatedPassword.value = '';
+  formState.value.password = '';
+  formState.value.remark = '';
+}
+watch(
+  visible,
+  (value) => {
+    if (!value) clearSecrets();
+  },
+  { flush: 'sync' },
+);
+onBeforeUnmount(clearSecrets);
 defineExpose({ openModal });
 </script>
 

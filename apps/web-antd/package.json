@@ -29,6 +29,7 @@
   "dependencies": {
     "@ant-design-vue/use": "0.0.1-alpha.10",
     "@ant-design/icons-vue": "^7.0.1",
+    "@noble/hashes": "1.8.0",
     "@vben/access": "workspace:*",
     "@vben/common-ui": "workspace:*",
     "@vben/constants": "workspace:*",
@@ -48,7 +49,6 @@
     "ant-design-vue": "catalog:",
     "date-fns": "^4.1.0",
     "dayjs": "catalog:",
-    "gm-crypto": "0.1.12",
     "graphql": "16.11.0",
     "jszip": "^3.10.1",
     "leaflet": "1.9.4",

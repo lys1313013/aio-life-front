@@ -1,52 +1,41 @@
-import { computed } from 'vue';
-
-import { useSessionStorage } from '@vueuse/core';
+import { computed, ref, shallowRef } from 'vue';
 import { defineStore } from 'pinia';
 
 export const usePasswordVaultStore = defineStore('password-vault', () => {
-  const isUnlocked = useSessionStorage('password-vault-unlocked', false);
-  const masterKey = useSessionStorage<null | string>(
-    'password-vault-master-key',
-    null,
-  );
-  const lastActivityTime = useSessionStorage(
-    'password-vault-activity',
-    Date.now(),
-  );
-  const lockTimeout = 30 * 60 * 1000; // 30 minutes
+  // 不暴露可持久化的密钥状态，主密码仅用于本次本地派生。
+  const key = shallowRef<CryptoKey | null>(null);
+  const masterKey = computed(() => key.value);
+  const isUnlocked = computed(() => !!key.value);
+  const isLocked = computed(() => !key.value);
+  const epoch = ref(0);
+  let lastActivity = 0;
 
-  const isLocked = computed(() => !isUnlocked.value);
-
-  function unlock(key: string) {
-    masterKey.value = key;
-    isUnlocked.value = true;
+  function unlock(dataKey: CryptoKey) {
+    key.value = dataKey;
     updateActivity();
   }
 
   function lock() {
-    masterKey.value = null;
-    isUnlocked.value = false;
+    key.value = null;
+    lastActivity = 0;
+    epoch.value++;
   }
 
   function updateActivity() {
-    lastActivityTime.value = Date.now();
+    if (key.value) lastActivity = Date.now();
   }
 
   function checkTimeout() {
-    if (isUnlocked.value && Date.now() - lastActivityTime.value > lockTimeout) {
+    if (key.value && Date.now() - lastActivity >= 30 * 60 * 1000) {
       lock();
       return true;
     }
     return false;
   }
 
-  function $reset() {
-    lock();
-    lastActivityTime.value = 0;
-  }
-
   return {
-    $reset,
+    $reset: lock,
+    epoch,
     isUnlocked,
     isLocked,
     masterKey,
