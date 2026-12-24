@@ -1,7 +1,5 @@
 import type { Badge } from './model';
 
-import type { AchievementOverviewVO } from '#/api/payload';
-
 import {
   computed,
   onActivated,
@@ -9,7 +7,6 @@ import {
   onDeactivated,
   onMounted,
   ref,
-  shallowRef,
   watch,
 } from 'vue';
 
@@ -19,43 +16,32 @@ import {
   getAchievements,
   markAchievementsSeen,
   refreshAchievements,
-  setAchievementWear,
   waitForWear,
 } from '#/api/core/achievement';
 
-import { earned, failedLabel, normalize, profileBadges } from './model';
+import { earned, failedLabel, normalize } from './model';
 import { useAchievementAccess } from './useAchievementAccess';
+import { useBadgeActions } from './useBadgeActions';
 
 const MAX_POLLS = 12;
 const POLL_DELAY = 3000;
 
-function readFavorites(key: string) {
-  try {
-    const entries: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
-    if (Array.isArray(entries))
-      return new Set(
-        entries.filter((code): code is string => typeof code === 'string'),
-      );
-  } catch {
-    /* 存储不可用时本次会话仍可收藏 */
-  }
-  return new Set<string>();
-}
-
 export function useAchievements() {
-  const { access, albumLock, blocked, identity, locks } = useAchievementAccess();
-  const storageKey = computed(
-    () => `aio-life:achievement:favorites:${identity.value}`,
-  );
-  const favorites = ref(new Set<string>());
-  const data = shallowRef<AchievementOverviewVO | null>(null);
+  const { access, albumLock, blocked, identity, locks } =
+    useAchievementAccess();
+  const {
+    data,
+    favorites,
+    readLocal,
+    savingWear,
+    toggleFavorite,
+    toggleWear,
+    wearVersion,
+  } = useBadgeActions(identity);
   const items = computed(() =>
     normalize(data.value?.items, (path) => blocked.value.get(path)),
   );
-  let openWorn = false;
   const loading = ref(false);
-  const savingWear = ref(false);
-  let wearVersion = 0;
   const error = ref('');
   const warning = computed(() => {
     const failed = data.value?.failedSources ?? [];
@@ -73,36 +59,6 @@ export function useAchievements() {
   let active = false;
   let version = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
-
-  function toggleFavorite(item: Badge) {
-    if (!identity.value || !earned(item)) return;
-    const list = favorites.value;
-    if (list.has(item.code)) list.delete(item.code);
-    else list.add(item.code);
-    try {
-      localStorage.setItem(storageKey.value, JSON.stringify([...list]));
-    } catch {
-      message.warning('浏览器未保存收藏，仅本次有效');
-    }
-  }
-
-  async function toggleWear(item: Badge) {
-    if (!active || !data.value || !earned(item) || savingWear.value) return;
-    const ownerVersion = version;
-    savingWear.value = true;
-    try {
-      const result = await setAchievementWear(identity.value, item.code, {
-        worn: data.value.wornCode !== item.code,
-      });
-      if (version !== ownerVersion || !data.value) return;
-      wearVersion++;
-      data.value = { ...data.value, wornCode: result.wornCode };
-    } catch {
-      // 请求客户端已提示错误，保留上一次成功的佩戴状态。
-    } finally {
-      if (version === ownerVersion) savingWear.value = false;
-    }
-  }
 
   function notify() {
     const codes = items.value
@@ -122,25 +78,19 @@ export function useAchievements() {
     version++;
     clearTimeout(timer);
     loading.value = false;
-    savingWear.value = false;
     selected.value = '';
     error.value = '';
     data.value = null;
   }
 
   async function readSnapshot(refresh: boolean, requestVersion: number) {
-    const before = wearVersion;
+    const before = wearVersion.value;
     const result = await (refresh ? refreshAchievements() : getAchievements());
     if (requestVersion !== version) return;
-    if (before !== wearVersion && data.value) {
+    if (before !== wearVersion.value && data.value) {
       result.wornCode = data.value.wornCode;
     }
     data.value = result;
-    if (openWorn) {
-      openWorn = false;
-      const { worn } = profileBadges(items.value, result.wornCode);
-      if (worn) selected.value = worn.code;
-    }
     return result;
   }
 
@@ -209,16 +159,8 @@ export function useAchievements() {
   function enter() {
     if (active) return;
     active = true;
-    // 一次性打开当前佩戴详情，普通图鉴和挂件共用同一个 Web 标签页。
-    openWorn = window.history.state?.openWorn === true;
-    if (openWorn) {
-      window.history.replaceState(
-        { ...window.history.state, openWorn: false },
-        '',
-      );
-    }
     document.addEventListener('visibilitychange', onVisibility);
-    favorites.value = readFavorites(storageKey.value);
+    readLocal();
     void load();
   }
   function leave() {
@@ -231,9 +173,8 @@ export function useAchievements() {
     [identity, () => access.accessToken, () => access.loginExpired],
     () => {
       reset();
-      openWorn = false;
       notified.clear();
-      favorites.value = readFavorites(storageKey.value);
+      readLocal();
       void load();
     },
     { flush: 'sync' },

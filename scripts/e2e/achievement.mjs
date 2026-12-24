@@ -122,6 +122,7 @@ try {
     let data = fixtures[path] ?? null;
     if (
       path.startsWith('/achievements') &&
+      path !== '/achievements/01/wear' &&
       req.headers()['x-page-path'] === '/profile'
     ) {
       assert.equal(path, '/achievements');
@@ -173,7 +174,7 @@ try {
     .filter({ hasText: /^登录$/ })
     .click();
   const entry = page.locator('.achievement-count');
-  const accessory = page.getByRole('link', { name: '查看佩戴的徽章' });
+  const accessory = page.getByRole('button', { name: '查看佩戴的徽章' });
   await page
     .getByRole('button', { name: '重试加载成就数量' })
     .click({ timeout: 60_000 });
@@ -337,10 +338,19 @@ try {
   await page.goBack();
   await expect(entry).toHaveText('2');
   await expect(accessory.locator('img')).toHaveAttribute('src', /01\.png$/);
+  const profile = page.url();
+  const reads = profileReads;
   await accessory.click();
-  await expect(page).toHaveURL(origin + pagePath);
   await expect(page.locator('.detail strong')).toHaveText('初次翻阅');
-  await expect(page.locator('.detail [aria-label="摘下"]')).toBeVisible();
+  await expect(page).toHaveURL(profile);
+  await page.locator('.detail [aria-label="摘下"]').click();
+  await expect(page.locator('.detail [aria-label="佩戴"]')).toBeVisible();
+  await expect(accessory).toHaveCount(0);
+  await page.locator('.app-modal-footer button').last().click();
+  await expect(page.locator('.detail')).toHaveCount(0);
+  await expect(page).toHaveURL(profile);
+  assert.equal(profileReads, reads);
+  assert.equal(seen.length, 1);
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

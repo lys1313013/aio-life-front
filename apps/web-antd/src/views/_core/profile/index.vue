@@ -14,6 +14,7 @@ import {
 
 import { apiKeysPath, mcpToolsPath } from '#/router/profile-entries';
 import BadgeArt from '#/views/my-hub/achievement/BadgeArt.vue';
+import BadgeDetail from '#/views/my-hub/achievement/BadgeDetail.vue';
 
 import ProfileBase from './base-setting.vue';
 import CategoryManagementSetting from './category-management-setting.vue';
@@ -33,7 +34,10 @@ import UserBindSetting from './user-bind.vue';
 const route = useRoute();
 const router = useRouter();
 const userStore = useUserStore();
-const { achievement, badges, failed, locked, retry } = useProfileBadges();
+const {
+  achievement, badges, failed, locked, retry, selected, detail,
+  openWorn, favorites, savingWear, toggleFavorite, toggleWear,
+} = useProfileBadges();
 const badgeDescription = computed(() => {
   if (locked.value) return '需要解锁';
   if (failed.value) return '数量加载失败';
@@ -93,15 +97,27 @@ watch(
     :tabs="tabs"
   >
     <template #avatar-accessory>
-      <RouterLink
+      <button
         v-if="achievement && badges?.worn"
-        :to="{ path: achievement.path, state: { openWorn: true } }"
+        type="button"
+        @click.stop="openWorn"
         class="worn-badge absolute -bottom-2 -right-2 grid size-11 place-items-center rounded-full"
         aria-label="查看佩戴的徽章"
         :title="badges.worn.name || '查看佩戴的徽章'"
       >
         <BadgeArt :badge="badges.worn" />
-      </RouterLink>
+      </button>
+      <BadgeDetail
+        v-if="detail"
+        :key="detail.code"
+        :badge="detail"
+        :favorite="favorites.has(detail.code)"
+        :worn="badges?.worn?.code === detail.code"
+        :saving-wear="savingWear"
+        @close="selected = ''"
+        @favorite="toggleFavorite(detail)"
+        @wear="toggleWear(detail)"
+      />
     </template>
     <template v-if="achievement" #after-name>
       <RouterLink

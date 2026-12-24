@@ -1,18 +1,42 @@
-import { computed, onActivated, onDeactivated, ref, shallowRef, watch } from 'vue';
+import { computed, onActivated, onDeactivated, ref, watch } from 'vue';
 
 import { getProfileAchievements, waitForWear } from '#/api/core/achievement';
 import { useMenuVisualsStore } from '#/store/menu-visuals';
-import { normalize, profileBadges } from '#/views/my-hub/achievement/model';
+import {
+  earned,
+  normalize,
+  profileBadges,
+} from '#/views/my-hub/achievement/model';
 import {
   albumPath,
   useAchievementAccess,
 } from '#/views/my-hub/achievement/useAchievementAccess';
+import { useBadgeActions } from '#/views/my-hub/achievement/useBadgeActions';
 
 export function useProfileBadges() {
-  const { access, albumLock, blocked, identity, locks } = useAchievementAccess();
+  const { access, albumLock, blocked, identity, locks } =
+    useAchievementAccess();
   const visuals = useMenuVisualsStore();
   const active = ref(true);
-  const badges = shallowRef<ReturnType<typeof profileBadges>>();
+  const { data, favorites, readLocal, savingWear, toggleFavorite, toggleWear } =
+    useBadgeActions(identity);
+  const selected = ref('');
+  const items = computed(() =>
+    normalize(data.value?.items, (path) => blocked.value.get(path)),
+  );
+  const badges = computed(() =>
+    data.value ? profileBadges(items.value, data.value.wornCode) : undefined,
+  );
+  const detail = computed(() =>
+    items.value.find((item) => item.code === selected.value && earned(item)),
+  );
+
+  function openWorn() {
+    const worn = badges.value?.worn;
+    if (!worn) return;
+    readLocal();
+    selected.value = worn.code;
+  }
   const failed = ref(false);
   const denied = ref(false);
   const retry = ref(0);
@@ -22,7 +46,8 @@ export function useProfileBadges() {
       !access.accessToken ||
       access.loginExpired ||
       visuals.requiresBinding(albumPath)
-    ) return;
+    )
+      return;
     const menu = access.accessRoutes.find((entry) => entry.path === albumPath);
     if (menu) return { path: albumPath, title: menu.meta?.title || '成就图鉴' };
   });
@@ -37,7 +62,8 @@ export function useProfileBadges() {
   watch(
     [active, achievement, identity, blocked, () => locks.loaded, retry],
     async (_, __, onCleanup) => {
-      badges.value = undefined;
+      selected.value = '';
+      data.value = null;
       denied.value = false;
       failed.value = false;
       if (!active.value || !achievement.value || !identity.value) return;
@@ -60,8 +86,7 @@ export function useProfileBadges() {
           denied.value = true;
           return;
         }
-        const items = normalize(result.items, (path) => blocked.value.get(path));
-        badges.value = profileBadges(items, result.wornCode);
+        data.value = result;
       } catch {
         if (!stale) failed.value = true;
       }
@@ -69,5 +94,18 @@ export function useProfileBadges() {
     { immediate: true },
   );
 
-  return { achievement, badges, failed, locked, retry };
+  return {
+    achievement,
+    badges,
+    failed,
+    locked,
+    retry,
+    selected,
+    detail,
+    openWorn,
+    favorites,
+    savingWear,
+    toggleFavorite,
+    toggleWear,
+  };
 }
