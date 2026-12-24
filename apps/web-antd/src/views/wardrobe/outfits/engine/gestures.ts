@@ -23,11 +23,14 @@ function inside(box: BoardRect, pt: Point) {
 function center(points: Point[]) {
   const first = points[0]!;
   const second = points[1];
-  if (!second) return { ...first, span: 0 };
+  if (!second) return { ...first, span: 0, angle: 0 };
+  const dx = second.x - first.x;
+  const dy = second.y - first.y;
   return {
     x: (first.x + second.x) / 2,
     y: (first.y + second.y) / 2,
-    span: Math.max(2, Math.hypot(first.x - second.x, first.y - second.y)),
+    span: Math.max(2, Math.hypot(dx, dy)),
+    angle: (Math.atan2(dy, dx) * 180) / Math.PI,
   };
 }
 function hit(p: Layout, pt: Point) {
@@ -125,16 +128,19 @@ export function useGestures(editor: Editor) {
   function move(points: Point[]) {
     const g = drag;
     if (!g || points.length === 0) return;
-    if (points.length > 1 && !g.base.span) return rebase(points);
+    if ((points.length > 1) !== !!g.base.span) return rebase(points);
     const p = piece(g.id);
     if (!p) return cancel();
     const pos = center(points);
     const dx = pos.x - g.base.x;
     const dy = pos.y - g.base.y;
+    // 跨过 ±180° 时按最短角差判断抖动，纯旋转也能启动手势。
+    const turn = ((pos.angle - g.base.angle + 540) % 360) - 180;
     if (
       !g.moved &&
       Math.hypot(dx, dy) < 5 &&
-      Math.abs(pos.span - g.base.span) < 3
+      Math.abs(pos.span - g.base.span) < 3 &&
+      Math.abs(turn) < 3
     )
       return;
     g.moved = true;
@@ -147,6 +153,7 @@ export function useGestures(editor: Editor) {
     state.ghost = null;
     const layout = {
       ...g.from,
+      r: (g.from.r + turn) % 360,
       x: g.from.x + (100 * dx) / g.rect.width,
       y: g.from.y + (100 * dy) / g.rect.height,
     };

@@ -125,7 +125,7 @@ defineExpose({ reload: load });
       <Popover trigger="click" placement="bottomRight">
         <template #content>
           <p>点选衣物后，可换成同类衣物。</p>
-          <p>拖出画布移除，双指缩放。方向键微调。</p>
+          <p>单指拖出画布移除，双指缩放或旋转。方向键微调。</p>
         </template>
         <button type="button" class="tool" aria-label="操作帮助">
           <QuestionCircleOutlined />
