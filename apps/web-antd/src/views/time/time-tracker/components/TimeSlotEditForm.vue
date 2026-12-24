@@ -531,7 +531,7 @@ const saveExerciseSet = () => {
     !Number.isSafeInteger(count) ||
     count < 0
   ) {
-    exerciseEditError.value = '请选择运动类型并填写有效次数';
+    exerciseEditError.value = '请选择运动类型并填写有效数量';
     return;
   }
   const index = currentEditingExerciseIndex.value;
@@ -723,7 +723,7 @@ const handleDelete = () => {
             type="button"
             class="exercise-tab"
             :class="{ active: activeExerciseGroup?.typeId === group.typeId }"
-            :aria-label="`${exerciseName(group.typeId)}，${group.indices.length}组，共${group.total}次`"
+            :aria-label="`${exerciseName(group.typeId)}，${group.indices.length}组，合计${group.total}`"
             :aria-pressed="activeExerciseGroup?.typeId === group.typeId"
             :disabled="busy"
             @click="selectedExerciseTypeId = group.typeId"
@@ -758,7 +758,7 @@ const handleDelete = () => {
               type="button"
               class="exercise-set-edit"
               :disabled="busy"
-              :aria-label="`${exerciseName(activeExerciseGroup.typeId)}第${groupIndex + 1}组，${formState.exercises[exerciseIndex]?.exerciseCount == null ? '未填写' : `${formState.exercises[exerciseIndex]?.exerciseCount}次`}，编辑`"
+              :aria-label="`${exerciseName(activeExerciseGroup.typeId)}第${groupIndex + 1}组，${formState.exercises[exerciseIndex]?.exerciseCount == null ? '未填写' : `数量${formState.exercises[exerciseIndex]?.exerciseCount}`}，编辑`"
               @click="openExerciseEditor(exerciseIndex)"
             >
               <span class="exercise-set-order">第{{ groupIndex + 1 }}组</span>
@@ -896,8 +896,8 @@ const handleDelete = () => {
         <InputNumber
           v-model:value="exerciseCountDraft"
           class="exercise-edit-count"
-          placeholder="次数"
-          aria-label="运动次数"
+          placeholder="数量"
+          aria-label="本组数量"
           :min="0"
           :precision="0"
           :disabled="busy"

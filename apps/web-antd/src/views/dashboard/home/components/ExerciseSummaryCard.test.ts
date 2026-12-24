@@ -76,6 +76,9 @@ describe('首页运动细项和趋势', () => {
     expect(rows[0]!.text()).toContain('周六');
     expect(rows[1]!.find('.exercise-date').text()).toBe('');
     expect(rows[0]!.find('.exercise-values').text()).toContain('50');
+    expect(rows[0]!.find('.exercise-delta').attributes('title')).toBe(
+      '上次 2026-09-25：70',
+    );
     expect(rows[0]!.text()).toContain('↓ -20');
     expect(rows[1]!.text()).toContain('↑ +1');
     expect(wrapper.findAll('polyline')).toHaveLength(2);

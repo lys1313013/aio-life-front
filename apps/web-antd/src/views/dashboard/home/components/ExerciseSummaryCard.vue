@@ -354,7 +354,7 @@ defineExpose({ reload, loading });
               :title="
                 row.item.prevCount == null
                   ? '首次记录'
-                  : `上次 ${row.item.prevDate || ''}：${row.item.prevCount} 次`
+                  : `上次 ${row.item.prevDate || ''}：${row.item.prevCount}`
               "
             >
               {{ deltaInfo(row.item)?.text }}

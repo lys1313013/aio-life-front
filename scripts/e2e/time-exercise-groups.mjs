@@ -130,18 +130,19 @@ try {
         const path = pathname.replace(/^\/api/, '');
         const ok = (data) =>
           route.fulfill({ json: { code: 0, message: null, data } });
+        const currentDetail = () => ({ ...detail, ...saved });
         if (path === `/timeRecord/${recordId}`) {
           if (request.method() === 'PUT') {
             saved = request.postDataJSON();
             return ok(null);
           }
-          return ok(detail);
+          return ok(currentDetail());
         }
         if (
           path === '/timeRecord/query' ||
           path === '/timeRecord/queryByDateRange'
         )
-          return ok([detail]);
+          return ok([currentDetail()]);
         if (path in fixtures) return ok(fixtures[path]);
         unexpected.push(`${request.method()} ${path}`);
         return route.fulfill({
@@ -181,6 +182,14 @@ try {
         exact: true,
       });
       const tab = (name) => main.getByRole('button', { name, exact: true });
+      const countInput = editor.getByRole('spinbutton', { name: '本组数量' });
+      const deleteGroup = async (button) => {
+        await button.click();
+        await editor
+          .getByRole('button', { name: '删除本组', exact: true })
+          .click();
+        await expect(editor).toHaveCount(0);
+      };
       const saveGroup = () =>
         editor.getByRole('button', { name: /^保\s*存$/ }).click();
       const cancelGroup = () =>
@@ -203,7 +212,7 @@ try {
         'aria-busy',
         'false',
       );
-      await expect(tab('俯卧撑，3组，共36次')).toHaveAttribute(
+      await expect(tab('俯卧撑，3组，合计36')).toHaveAttribute(
         'aria-pressed',
         'true',
       );
@@ -213,16 +222,16 @@ try {
         '12',
       ]);
       await snapshot('groups');
-      await tab('深蹲，1组，共20次').click();
+      await tab('深蹲，1组，合计20').click();
       await expect(main.locator('.exercise-set-value')).toHaveText(['20']);
       await snapshot('single');
-      await tab(`${longName}，1组，共0次`).click();
+      await tab(`${longName}，1组，合计0`).click();
       await snapshot('long');
-      await tab('俯卧撑，3组，共36次').click();
+      await tab('俯卧撑，3组，合计36').click();
       await main
-        .getByRole('button', { name: '俯卧撑第1组，12次，编辑', exact: true })
+        .getByRole('button', { name: '俯卧撑第1组，数量12，编辑', exact: true })
         .click();
-      await editor.getByRole('spinbutton', { name: '运动次数' }).fill('18');
+      await countInput.fill('18');
       await expect(
         editor.getByRole('button', { name: '修改运动类型', exact: true }),
       ).toHaveCSS('border-top-width', '1px');
@@ -234,39 +243,41 @@ try {
         path: `${output}/${width}-${dark ? 'dark' : 'light'}-set-editor.png`,
       });
       await cancelGroup();
-      await expect(tab('俯卧撑，3组，共36次')).toBeVisible();
+      await expect(tab('俯卧撑，3组，合计36')).toBeVisible();
       await main
-        .getByRole('button', { name: '俯卧撑第1组，12次，编辑', exact: true })
+        .getByRole('button', { name: '俯卧撑第1组，数量12，编辑', exact: true })
         .click();
-      await editor.getByRole('spinbutton', { name: '运动次数' }).fill('18');
-      await editor.getByRole('spinbutton', { name: '运动次数' }).press('Enter');
+      await countInput.fill('18');
+      await countInput.press('Enter');
       await expect(editor).toHaveCount(0);
-      await expect(tab('俯卧撑，3组，共42次')).toBeVisible();
+      await expect(tab('俯卧撑，3组，合计42')).toBeVisible();
       assert.equal(saved, undefined, '子弹窗回车不应保存整条时迹');
       await main
         .getByRole('button', { name: '为俯卧撑加一组', exact: true })
         .click();
-      await expect(
-        editor.getByRole('spinbutton', { name: '运动次数' }),
-      ).toHaveValue('12');
-      await editor.getByRole('spinbutton', { name: '运动次数' }).fill('');
+      await expect(countInput).toHaveValue('12');
+      await countInput.fill('');
+      await expect(countInput).toHaveAttribute('placeholder', '数量');
       await saveGroup();
-      await expect(editor.getByRole('alert')).toBeVisible();
-      await editor.getByRole('spinbutton', { name: '运动次数' }).fill('8');
+      await expect(editor.getByRole('alert')).toContainText('填写有效数量');
+      await countInput.fill('8');
       await saveGroup();
-      await expect(tab('俯卧撑，4组，共50次')).toBeVisible();
+      await expect(tab('俯卧撑，4组，合计50')).toBeVisible();
+      await deleteGroup(
+        main.getByRole('button', {
+          name: '俯卧撑第4组，数量8，编辑',
+          exact: true,
+        }),
+      );
       await main
-        .getByRole('button', { name: '删除俯卧撑第4组', exact: true })
-        .click();
-      await main
-        .getByRole('button', { name: '俯卧撑第2组，12次，编辑', exact: true })
+        .getByRole('button', { name: '俯卧撑第2组，数量12，编辑', exact: true })
         .click();
       await editor
         .getByRole('button', { name: '修改运动类型', exact: true })
         .click();
       await selector.getByRole('button', { name: '深蹲', exact: true }).click();
       await saveGroup();
-      await expect(tab('深蹲，2组，共32次')).toHaveAttribute(
+      await expect(tab('深蹲，2组，合计32')).toHaveAttribute(
         'aria-pressed',
         'true',
       );
@@ -275,10 +286,15 @@ try {
         .getByRole('button', { name: '俯卧撑', exact: true })
         .click();
       await saveGroup();
-      await expect(tab('俯卧撑，3组，共42次')).toBeVisible();
+      await expect(tab('俯卧撑，3组，合计42')).toBeVisible();
       await main.getByRole('button', { name: /^保\s*存$/ }).click();
       await expect.poll(() => saved).toBeTruthy();
-      assert.equal(saved.description, '保留记录备注');
+      assert.equal(
+        Object.hasOwn(saved, 'description'),
+        false,
+        '未修改的时迹备注应省略',
+      );
+      assert.equal(detail.description, '保留记录备注');
       assert.equal(saved.exercises[0].id, initialExercises[0].id);
       assert.equal(saved.exercises[0].description, '保留组备注');
       assert.equal(saved.exercises[0].exerciseCount, 18);
@@ -298,8 +314,9 @@ try {
         'aria-busy',
         'false',
       );
-      while (await main.locator('.exercise-set-remove').count()) {
-        await main.locator('.exercise-set-remove').first().click();
+      assert.equal(saved.exercises.length, 6);
+      for (let i = 0; i < saved.exercises.length; i++) {
+        await deleteGroup(main.locator('.exercise-set-edit').first());
       }
       await expect(main.locator('.exercise-set-tile')).toHaveCount(0);
       await snapshot('empty');
@@ -307,9 +324,9 @@ try {
       await selector
         .getByRole('button', { name: '俯卧撑', exact: true })
         .click();
-      await editor.getByRole('spinbutton', { name: '运动次数' }).fill('0');
+      await countInput.fill('0');
       await saveGroup();
-      await expect(tab('俯卧撑，1组，共0次')).toBeVisible();
+      await expect(tab('俯卧撑，1组，合计0')).toBeVisible();
       assert.deepEqual(unexpected, []);
       assert.deepEqual(errors, []);
       console.log(
