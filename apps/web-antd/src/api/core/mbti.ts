@@ -49,7 +49,9 @@ export async function createMbtiTest() {
 }
 
 export async function checkMbtiResult(testId: string) {
-  return await requestClient.get<CheckResult>(`/mbti/test/${testId}`);
+  return await requestClient.get<CheckResult>(
+    `/mbti/test/${encodeURIComponent(testId)}`,
+  );
 }
 
 export async function saveMbtiResult(result: ApiRequests['MbtiResultSaveReq']) {
