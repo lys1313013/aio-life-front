@@ -2,7 +2,7 @@
 import type { VbenFormProps } from '#/adapter/form';
 import type { VxeGridProps } from '#/adapter/vxe-table';
 
-import { computed, onMounted, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 
 import { IconPicker, Page } from '@vben/common-ui';
 import { iconCollectionOptions } from '@vben/icons';
@@ -48,6 +48,10 @@ import { getDictIconPresets } from '#/constants/dict-icon-presets';
 import { extractIconSet, getCategoryIcon } from '#/utils/dict-icon';
 import { dictionaryPatch } from '#/utils/dictionary-patch';
 
+const props = defineProps<{ dictType?: string }>();
+let disposed = false;
+onBeforeUnmount(() => { disposed = true; });
+
 // 枚举数据
 const dictTypeOptions = ref<
   { label: string; maxLevel?: number; value: string }[]
@@ -57,14 +61,15 @@ const activeTab = ref<string>('');
 onMounted(async () => {
   try {
     const res = await getDictTypeEnum();
+    if (disposed) return;
     dictTypeOptions.value = res || [];
-    if (dictTypeOptions.value.length > 0) {
-      activeTab.value = dictTypeOptions.value[0]?.value || '';
-      // 等待 Tab 渲染后查询表格
-      setTimeout(() => {
-        gridApi.query();
-      }, 100);
+    if (props.dictType && !dictTypeOptions.value.some((item) => item.value === props.dictType)) {
+      message.error('分类类型不可用');
+      return;
     }
+    activeTab.value = props.dictType ?? dictTypeOptions.value[0]?.value ?? '';
+    await nextTick();
+    if (!disposed && activeTab.value) gridApi.query();
   } catch (error) {
     console.error('Failed to load dict type enum', error);
   }
@@ -216,14 +221,14 @@ const gridOptions: VxeGridProps<any> = {
     autoLoad: false,
     ajax: {
       query: async ({ page }, formValues) => {
-        if (!activeTab.value && dictTypeOptions.value.length === 0) {
+        if (!activeTab.value) {
           return { items: [], total: 0 };
         }
         const res = await adminQuery({
           page: page.currentPage,
           pageSize: page.pageSize,
           condition: {
-            dictType: activeTab.value || undefined,
+            dictType: activeTab.value,
             parentId: parent.value?.id,
             dictLabel: formValues.dictLabel || undefined,
             isEnabled: formValues.isEnabled ?? undefined,
@@ -428,9 +433,10 @@ const handleSave = async () => {
 </script>
 
 <template>
-  <Page auto-content-height>
+  <Page :auto-content-height="!dictType" :content-class="dictType ? 'p-0' : undefined">
     <div class="flex h-full flex-col space-y-4">
       <Card
+        v-if="!dictType"
         :bordered="false"
         :body-style="{ padding: '0 16px', paddingTop: '12px' }"
       >
@@ -447,7 +453,7 @@ const handleSave = async () => {
         ‹ 一级分类 / {{ parent.dictLabel }}
       </Button>
       <div class="flex-1 overflow-hidden bg-background">
-        <Grid viewport-fill="page">
+        <Grid :viewport-fill="dictType ? undefined : 'page'">
           <template #rowDragIcon="{ row }">
             <LoadingOutlined
               v-if="sortingRowIds.has(String(row.id))"
@@ -524,6 +530,7 @@ const handleSave = async () => {
                   v-if="row.preset"
                   type="link"
                   size="small"
+                  :aria-label="`编辑${row.dictLabel}`"
                   @click="handleEdit(row)"
                 >
                   <template #icon><EditOutlined /></template>
@@ -544,7 +551,7 @@ const handleSave = async () => {
         </Grid>
       </div>
     </div>
-    <GlobalFloatBtn @click="handleAdd" />
+    <GlobalFloatBtn v-if="activeTab" @click="handleAdd" />
     <!-- 添加/编辑基础值模态框 -->
     <Modal
       v-model:open="showEditModal"

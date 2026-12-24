@@ -3,7 +3,7 @@ import { computed, watch } from 'vue';
 import { RouterLink, useRoute, useRouter } from 'vue-router';
 
 import { Profile } from '@vben/common-ui';
-import { useUserStore } from '@vben/stores';
+import { useAccessStore, useUserStore } from '@vben/stores';
 
 import {
   LeftOutlined,
@@ -12,7 +12,9 @@ import {
   RightOutlined,
 } from '@ant-design/icons-vue';
 
-import { apiKeysPath, mcpToolsPath } from '#/router/profile-entries';
+import { adminCategoryPaths, apiKeysPath, mcpToolsPath } from '#/router/profile-entries';
+import { useMenuVisualsStore } from '#/store/menu-visuals';
+import { findMenuChain } from '#/utils/menu-chain';
 import BadgeArt from '#/views/my-hub/achievement/BadgeArt.vue';
 import BadgeDetail from '#/views/my-hub/achievement/BadgeDetail.vue';
 
@@ -49,16 +51,27 @@ const firstPassword = computed(
     userStore.userInfo?.wechatBound === true &&
     userStore.userInfo.hasPassword === false,
 );
-const tabs = [
+const access = useAccessStore();
+const visuals = useMenuVisualsStore();
+const showAdminCategories = computed(() =>
+  !access.loginExpired && userStore.userInfo?.roles?.includes('admin') &&
+  Object.values(adminCategoryPaths).some((path) =>
+    !visuals.requiresBinding(path) && findMenuChain(access.accessRoutes, [path]).length > 0,
+  ),
+);
+const tabs = computed(() => [
   { label: '数据导出', value: 'data-export' },
   { label: '分类管理', value: 'categories' },
+  ...(showAdminCategories.value
+    ? [{ label: '分类管理（管理员）', value: 'admin-categories' }]
+    : []),
   { label: '基本设置', value: 'basic' },
   { label: '菜单显示', value: 'menu-display' },
   { label: '首页卡片', value: 'home-cards' },
   { label: 'MBTI测试', value: 'mbti' },
   { label: 'CBTI测试', value: 'cbti' },
   { label: '通知设置', value: 'notice' },
-];
+]);
 const accountSettings = computed(() => [
   { label: '账号绑定', value: 'bind' },
   { label: firstPassword.value ? '设置密码' : '修改密码', value: 'password' },
@@ -72,7 +85,7 @@ const tabsValue = computed({
     const tab = route.query.tab;
     if (tab === 'privacy') return tab;
     if (activeSetting.value) return activeSetting.value.value;
-    return tabs.find((entry) => entry.value === tab)?.value ?? 'basic';
+    return tabs.value.find((entry) => entry.value === tab)?.value ?? 'basic';
   },
   set: (tab: string) => {
     void router.replace({ query: { ...route.query, tab } });
@@ -226,6 +239,7 @@ watch(
       </div>
       <DataExportSetting v-if="tabsValue === 'data-export'" />
       <CategoryManagementSetting v-if="tabsValue === 'categories'" />
+      <CategoryManagementSetting v-if="tabsValue === 'admin-categories'" admin />
       <ProfileBase v-if="tabsValue === 'basic'" />
       <UserBindSetting v-if="tabsValue === 'bind'" />
       <template v-if="tabsValue === 'password'">

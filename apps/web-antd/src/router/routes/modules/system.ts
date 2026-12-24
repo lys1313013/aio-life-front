@@ -19,6 +19,7 @@ const routes: RouteRecordRaw[] = [
           import('#/views/system/wardrobe-categories/index.vue'),
         meta: {
           title: '衣橱分类',
+          hideInMenu: true,
           icon: 'ant-design:skin-outlined',
           authority: ['admin'],
         },
@@ -27,7 +28,7 @@ const routes: RouteRecordRaw[] = [
         name: 'TimeTrackerCategoryAdmin',
         path: '/time/category-admin',
         component: () => import('#/views/time/time-tracker/admin/index.vue'),
-        meta: { title: '时迹分类', icon: 'mdi:shield-account-outline', authority: ['admin'] },
+        meta: { title: '时迹分类', hideInMenu: true, icon: 'mdi:shield-account-outline', authority: ['admin'] },
       },
       {
         meta: {
@@ -113,6 +114,7 @@ const routes: RouteRecordRaw[] = [
         meta: {
           icon: 'mdi:book-open-page-variant',
           title: '用户字典管理',
+          hideInMenu: true,
           authority: ['admin'],
         },
         name: 'UserDictAdmin',

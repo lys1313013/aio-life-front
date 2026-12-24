@@ -46,6 +46,10 @@ async function navigation(menus: RouteRecordStringComponent[]) {
     layoutMap: { BasicLayout: page },
     pageMap: {
       '../views/_core/profile/index.vue': page,
+      '../views/system/user/index.vue': page,
+      '../views/system/user-dict/index.vue': page,
+      '../views/system/wardrobe-categories/index.vue': page,
+      '../views/time/time-tracker/admin/index.vue': page,
       '../views/mcp/tools/index.vue': page,
       '../views/mcp/api-keys/index.vue': page,
       '../views/data-query/workbench/index.vue': page,
@@ -107,4 +111,66 @@ describe('个人中心的 AI 接入和 API Key 管理', () => {
     expect(original.meta.title).toBe('AI 接入');
     expect(original.children[0]?.meta).not.toHaveProperty('hideInMenu');
   });
+});
+
+it('管理员分类从侧栏移除，保留授权路由及父级和单项菜单锁', async () => {
+  const categories = [
+    {
+      name: 'UserDictAdmin',
+      path: '/system/user-dict',
+      component: 'system/user-dict/index',
+      meta: { title: '用户字典管理', menuId: '1903' },
+    },
+    {
+      name: 'TimeTrackerCategoryAdmin',
+      path: '/time/category-admin',
+      component: 'time/time-tracker/admin/index',
+      meta: { title: '时迹分类', menuId: '1304' },
+    },
+    {
+      name: 'WardrobeCategoryAdmin',
+      path: '/system/wardrobe-categories',
+      component: 'system/wardrobe-categories/index',
+      meta: { title: '衣橱分类', menuId: '1913' },
+    },
+  ];
+  const { router, accessibleMenus } = await navigation([
+    {
+      name: 'System',
+      path: '/system',
+      component: 'BasicLayout',
+      meta: { title: '系统管理', menuId: '1900' },
+      children: [
+        {
+          name: 'UserCenter',
+          path: '/system/user',
+          component: 'system/user/index',
+          meta: { title: '用户中心', menuId: '1901' },
+        },
+        ...categories,
+      ],
+    },
+  ]);
+  expect(accessibleMenus).toMatchObject([
+    { path: '/system', children: [{ path: '/system/user' }] },
+  ]);
+  for (const entry of categories) {
+    const route = router.resolve(entry.path);
+    expect(route.meta.menuId).toBe(entry.meta.menuId);
+    expect(route.meta.hideInMenu).toBe(true);
+    for (const [id, path] of [
+      ['1900', '/system'],
+      [entry.meta.menuId, entry.path],
+    ]) {
+      expect(
+        lockedMenuForRoute(route, {
+          isMenuLocked: (menuId) => id === menuId,
+          isUnlocked: () => false,
+        }),
+      ).toBe(path);
+    }
+  }
+  const denied = await navigation([]);
+  for (const entry of categories)
+    expect(denied.router.hasRoute(entry.name)).toBe(false);
 });

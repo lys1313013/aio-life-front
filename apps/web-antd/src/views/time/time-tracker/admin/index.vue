@@ -47,6 +47,7 @@ import {
   PRESET_ICONS,
 } from '../config';
 
+defineProps<{ embedded?: boolean }>();
 const loading = ref(false);
 const hasLoaded = ref(false);
 const submitting = ref(false);
@@ -390,8 +391,8 @@ const handleSubmitCategory = async () => {
 </script>
 
 <template>
-  <Page header-sticky>
-    <template #title>
+  <Page header-sticky :content-class="embedded ? 'p-0' : undefined">
+    <template v-if="!embedded" #title>
       <span class="text-lg font-bold">时迹分类</span>
     </template>
 

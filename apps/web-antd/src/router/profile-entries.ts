@@ -3,6 +3,11 @@ import type { RouteRecordStringComponent } from '@vben/types';
 export const mcpToolsPath = '/mcp/tools';
 export const apiKeysPath = '/mcp/api-keys';
 export const queryGroupPath = '/ai';
+export const adminCategoryPaths = {
+  time: '/time/category-admin',
+  general: '/system/user-dict',
+  wardrobe: '/system/wardrobe-categories',
+};
 
 // 个人入口在登录后注册。优先使用服务端路由，保留菜单 ID 和上级菜单锁。
 export function withProfileEntries(menus: RouteRecordStringComponent[]) {
@@ -17,6 +22,9 @@ export function withProfileEntries(menus: RouteRecordStringComponent[]) {
     if (item.children) item.children = item.children.map(visit);
     if (item.path === '/profile') {
       item.meta = { title: '个人中心', ...item.meta, fullPathKey: false };
+    }
+    if (Object.values(adminCategoryPaths).includes(item.path)) {
+      item.meta = { ...item.meta, hideInMenu: true };
     }
     if (item.path === mcpToolsPath || item.path === apiKeysPath) {
       item.meta = {

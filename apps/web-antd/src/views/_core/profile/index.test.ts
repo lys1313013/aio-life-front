@@ -17,8 +17,25 @@ vi.mock('vue-router', () => ({
   useRoute: () => ({ path: '/profile', query }),
   useRouter: () => ({ replace }),
 }));
-const userInfo = reactive({ hasPassword: true, wechatBound: true });
-vi.mock('@vben/stores', () => ({ useUserStore: () => ({ userInfo }) }));
+const userInfo = reactive({
+  hasPassword: true,
+  wechatBound: true,
+  roles: ['user'],
+});
+const access = reactive({
+  accessRoutes: [] as { path: string }[],
+  loginExpired: false,
+});
+const bindingRequired = reactive(new Set<string>());
+vi.mock('@vben/stores', () => ({
+  useUserStore: () => ({ userInfo }),
+  useAccessStore: () => access,
+}));
+vi.mock('#/store/menu-visuals', () => ({
+  useMenuVisualsStore: () => ({
+    requiresBinding: (path: string) => bindingRequired.has(path),
+  }),
+}));
 vi.mock('@vben/common-ui', () => ({
   Profile: {
     name: 'Profile',
@@ -75,9 +92,40 @@ afterEach(() => {
   replace.mockClear();
   query.tab = 'basic';
   userInfo.hasPassword = true;
+  userInfo.roles = ['user'];
+  access.accessRoutes = [];
+  bindingRequired.clear();
 });
 
 describe('个人中心', () => {
+  it('管理员分类紧随个人分类，受角色、授权和绑定限制', async () => {
+    const path = '/time/category-admin';
+    access.accessRoutes = [{ path }];
+    query.tab = 'admin-categories';
+    const wrapper = mount(ProfilePage);
+    const profile = wrapper.findComponent({ name: 'Profile' });
+    const labels = () =>
+      profile.props('tabs').map((tab: { label: string }) => tab.label);
+    expect(query.tab).toBe('basic');
+    expect(labels()).not.toContain('分类管理（管理员）');
+    userInfo.roles = ['admin'];
+    await nextTick();
+    expect(labels()[labels().indexOf('分类管理') + 1]).toBe(
+      '分类管理（管理员）',
+    );
+    query.tab = 'admin-categories';
+    await nextTick();
+    expect(profile.props('modelValue')).toBe('admin-categories');
+    bindingRequired.add(path);
+    await nextTick();
+    expect(profile.props('modelValue')).toBe('basic');
+    expect(labels()).not.toContain('分类管理（管理员）');
+    bindingRequired.clear();
+    access.accessRoutes = [];
+    await nextTick();
+    expect(labels()).not.toContain('分类管理（管理员）');
+  });
+
   it('默认展示 AI 接入，API Key 管理位于账号与安全下的菜单锁之后', async () => {
     const wrapper = mount(ProfilePage);
     const nav = wrapper.get('nav[aria-label="个人账号"]');

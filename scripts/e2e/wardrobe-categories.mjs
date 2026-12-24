@@ -61,7 +61,7 @@ const menu = {
   name: 'WardrobeCategoryAdmin',
   path,
   component: '/system/wardrobe-categories/index',
-  meta: { title: '衣橱分类', authority: ['admin'] },
+  meta: { title: '衣橱分类', authority: ['admin'], hideInMenu: true, menuId: '1913' },
 };
 const fixtures = {
   '/auth/login': { accessToken: 'wardrobe-fixture' },
@@ -267,15 +267,9 @@ try {
     for (const mode of ['light', 'dark']) {
       await checkCategorySelection(await setupViewport(width, mode));
     }
-  // 小屏会自动收起侧栏，恢复桌面布局后从菜单进入分类管理。
-  await page.evaluate(async (preferences) => {
-    const { updatePreferences } = await import(preferences);
-    updatePreferences({ sidebar: { collapsed: false } });
-  }, preferences);
-  const entry = page.getByText('衣橱分类', { exact: true }).first();
-  if (!(await entry.isVisible()))
-    await page.getByText('系统管理', { exact: true }).first().click();
-  await entry.click();
+  await page.goto(`${origin}/profile?tab=admin-categories`);
+  const nav = page.getByRole('navigation', { name: '分类管理（管理员）' });
+  await expect(nav.getByRole('button')).toHaveText(['衣橱分类']);
   await page.getByRole('status', { name: '加载中' }).waitFor();
   release();
   await button('重试').waitFor();

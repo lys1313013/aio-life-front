@@ -7,10 +7,21 @@ import { useAccessStore, useUserStore } from '@vben/stores';
 
 import { Button, Empty, Spin } from 'ant-design-vue';
 
+import { adminCategoryPaths } from '#/router/profile-entries';
 import { useMenuVisualsStore } from '#/store/menu-visuals';
 import { useSecondaryLockStore } from '#/store/secondary-lock';
 import { findMenuChain, lockedMenuForRoute } from '#/utils/menu-chain';
 
+const props = defineProps<{ admin?: boolean }>();
+const AdminGeneralCategories = defineAsyncComponent(
+  () => import('#/views/system/user-dict/index.vue'),
+);
+const AdminTimeCategories = defineAsyncComponent(
+  () => import('#/views/time/time-tracker/admin/index.vue'),
+);
+const AdminWardrobeCategories = defineAsyncComponent(
+  () => import('#/views/system/wardrobe-categories/index.vue'),
+);
 const GeneralCategories = defineAsyncComponent(
   () => import('#/views/my-hub/exercise/category-config/CategoryList.vue'),
 );
@@ -25,7 +36,13 @@ const user = useUserStore();
 const locks = useSecondaryLockStore();
 const visuals = useMenuVisualsStore();
 const router = useRouter();
-const general = '/my-hub/exercise/category-config';
+const paths = props.admin
+  ? adminCategoryPaths
+  : {
+      general: '/my-hub/exercise/category-config',
+      time: '/time/my-categories',
+      wardrobe: '/wardrobe',
+    };
 const selected = ref('');
 const sections = [
   {
@@ -34,14 +51,14 @@ const sections = [
       {
         key: 'time',
         title: '时迹分类',
-        path: '/time/my-categories',
+        path: paths.time,
         icons: ['/time/time-tracker', '/time/my-categories'],
         fallback: 'mdi:clock-outline',
       },
       {
         key: 'exercise_type',
         title: '运动分类',
-        path: general,
+        path: paths.general,
         icons: ['/record/exercise', '/my-hub/exercise'],
         fallback: 'mdi:run',
       },
@@ -53,21 +70,21 @@ const sections = [
       {
         key: 'exp_type',
         title: '支出分类',
-        path: general,
+        path: paths.general,
         icons: ['/finance/expense', '/finance-management/expense'],
         fallback: 'mdi:cash-minus',
       },
       {
         key: 'income_type',
         title: '收入分类',
-        path: general,
+        path: paths.general,
         icons: ['/finance/income', '/finance-management/income'],
         fallback: 'mdi:cash-plus',
       },
       {
         key: 'pay_type',
         title: '支付方式',
-        path: general,
+        path: paths.general,
         icons: ['/finance/bank-cards', '/finance-management/bank-cards'],
         fallback: 'mdi:wallet',
       },
@@ -79,21 +96,21 @@ const sections = [
       {
         key: 'device_type',
         title: '设备分类',
-        path: general,
+        path: paths.general,
         icons: ['/record/device', '/my-hub/device'],
         fallback: 'lucide:monitor-smartphone',
       },
       {
         key: 'household_type',
         title: '生活用品分类',
-        path: general,
+        path: paths.general,
         icons: ['/household'],
         fallback: 'lucide:package',
       },
       {
         key: 'wardrobe',
         title: '衣橱分类',
-        path: '/wardrobe',
+        path: paths.wardrobe,
         icons: ['/wardrobe'],
         fallback: 'lucide-lab:coat-hanger',
       },
@@ -157,7 +174,10 @@ onMounted(() => {
 <template>
   <div v-if="current" class="category-container">
     <div class="category-layout">
-      <nav aria-label="分类管理" class="category-navigation">
+      <nav
+        :aria-label="admin ? '分类管理（管理员）' : '分类管理'"
+        class="category-navigation"
+      >
         <section
           v-for="group in groups"
           :key="group.title"
@@ -206,10 +226,19 @@ onMounted(() => {
           >
           <Button v-else @click="unlock"
             >解锁{{
-              current.key === 'wardrobe' ? '衣橱' : current.title
+              !admin && current.key === 'wardrobe' ? '衣橱' : current.title
             }}</Button
           >
         </div>
+        <template v-else-if="admin">
+          <AdminTimeCategories v-if="current.key === 'time'" embedded />
+          <AdminWardrobeCategories v-else-if="current.key === 'wardrobe'" />
+          <AdminGeneralCategories
+            v-else
+            :key="current.key"
+            :dict-type="current.key"
+          />
+        </template>
         <TimeCategories v-else-if="current.key === 'time'" embedded />
         <WardrobeCategories v-else-if="current.key === 'wardrobe'" />
         <GeneralCategories
