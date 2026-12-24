@@ -4,7 +4,7 @@ import type {
   WeeklyAnalysisVO,
 } from '#/api/payload';
 
-import { pickPayload } from '#/api/payload';
+import { pickPayload, pickQuery } from '#/api/payload';
 import { requestClient } from '#/api/request';
 
 export interface Message {
@@ -36,7 +36,9 @@ export async function getConversationsApi(page: number, pageSize: number) {
   return requestClient.get<{
     items: MessageConversationVO[];
     total: null | number;
-  }>('/message/conversations', { params: { page, pageSize } });
+  }>('/message/conversations', {
+    params: pickQuery('/message/conversations', { page, pageSize }),
+  });
 }
 
 const conversationPath = (peer: string) =>
@@ -48,12 +50,17 @@ export async function getConversationMessagesApi(
   beforeId?: string,
 ) {
   return requestClient.get<Message[]>(`${conversationPath(peer)}/messages`, {
-    params: { beforeId, pageSize },
+    params: pickQuery('/message/conversations/{peer}/messages', {
+      beforeId,
+      pageSize,
+    }),
   });
 }
 
-export async function markConversationReadApi(peer: string) {
-  return requestClient.put(`${conversationPath(peer)}/read`);
+export async function markConversationReadApi(peer: string, throughId: string) {
+  return requestClient.put(`${conversationPath(peer)}/read`, undefined, {
+    params: { throughId },
+  });
 }
 
 export async function deleteConversationApi(peer: string) {

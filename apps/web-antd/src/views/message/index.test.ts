@@ -133,7 +133,7 @@ describe('普通消息中心', () => {
     expect(wrapper.findComponent({ name: 'ConversationList' }).exists()).toBe(
       false,
     );
-    expect(mocks.markRead).toHaveBeenCalledWith('2');
+    expect(mocks.markRead).toHaveBeenCalledWith('2', '10');
     const chat = wrapper.findComponent({ name: 'ChatWindow' });
     chat.vm.$emit('update-draft', '2', '收到');
     chat.vm.$emit('send', '2', '收到');
@@ -213,7 +213,7 @@ describe('普通消息中心', () => {
     const wrapper = mount(MessagePage);
     await flushPromises();
 
-    expect(mocks.markRead).toHaveBeenCalledWith('system');
+    expect(mocks.markRead).toHaveBeenCalledWith('system', '20');
     expect(mocks.getUser).not.toHaveBeenCalled();
     const chat = wrapper.findComponent({ name: 'ChatWindow' });
     expect(chat.props('readOnly')).toBe(true);

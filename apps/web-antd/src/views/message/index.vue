@@ -169,7 +169,7 @@ async function fetchChat(older = false) {
     const chronological = rows.filter((row) => !known.has(row.id)).toReversed();
     messages.value = [...chronological, ...messages.value];
     if (!older && rows.length > 0) {
-      await markConversationReadApi(peer);
+      await markConversationReadApi(peer, rows[0]!.id);
       if (revision !== chatRevision) return;
       const summary = summaries.value.find((row) => row.userId === peer);
       if (summary) summary.unreadCount = 0;
@@ -270,6 +270,7 @@ async function handleSendMessage(peer: string, content: string) {
         previous?.avatarUrl ||
         (peerInfo.value?.userId === peer ? peerInfo.value.avatar : null),
       time: row.createTime,
+      lastMessageId: row.id,
       lastMessage: row.content.slice(0, 180),
       unreadCount: previous?.unreadCount ?? 0,
     };
