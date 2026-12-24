@@ -18,6 +18,7 @@ import {
   Card,
   Form,
   Input,
+  message,
   Popconfirm,
   Radio,
   Select,
@@ -30,10 +31,12 @@ import { deleteData, insert, query, update } from '#/api/core/userDictData';
 import { getDictTypeEnum } from '#/api/core/userDictType';
 import { fetchAllPages } from '#/api/pagination';
 import { AppModal as Modal } from '#/components/app-modal';
+import ExerciseMinuteSwitch from '#/components/exercise-minute-switch.vue';
 import { CATEGORY_COLOR_PRESETS } from '#/constants/dict-category';
 import { getDictIconPresets } from '#/constants/dict-icon-presets';
 import { extractIconSet, getCategoryIcon } from '#/utils/dict-icon';
 import { dictionaryPatch } from '#/utils/dictionary-patch';
+import { exerciseMinutePatch, measuresMinutes } from '#/utils/exercise-minutes';
 
 const props = defineProps<{ dictType: string; title: string }>();
 
@@ -82,6 +85,7 @@ const columns = [
 
 // 表单相关
 const formRef = ref();
+const measureInMinutes = ref(false);
 const showEditModal = ref(false);
 const showIconPickerModal = ref(false);
 const submitLoading = ref(false);
@@ -124,7 +128,7 @@ const fetchCategories = async (showLoading = true) => {
   failed.value = false;
   const parentId = parent.value?.id;
   try {
-    if (!types.value.length) {
+    if (types.value.length === 0) {
       const options = await getDictTypeEnum();
       if (request !== fetchRevision) return;
       types.value = Array.isArray(options) ? options : [];
@@ -179,6 +183,7 @@ watch(
 
 const handleAddCategory = () => {
   editingCategory.value = null;
+  measureInMinutes.value = false;
   selectedIconSet.value = 'ant-design';
   formState.value = {
     parentId: parent.value?.id,
@@ -194,6 +199,7 @@ const handleAddCategory = () => {
 const handleEditClick = (record: any) => {
   if (categoryWrites.value.has(record.id)) return;
   editingCategory.value = { ...record };
+  measureInMinutes.value = measuresMinutes(record.extraData);
   selectedIconSet.value = extractIconSet(record.icon);
   formState.value = { ...record };
   showEditModal.value = true;
@@ -247,6 +253,9 @@ const handleSaveCategory = async () => {
 
     const payload = {
       ...formState.value,
+      ...(dictType === 'exercise_type'
+        ? exerciseMinutePatch(editingCategory.value, measureInMinutes.value)
+        : {}),
       dictType,
     };
 
@@ -256,8 +265,21 @@ const handleSaveCategory = async () => {
         'color',
         'icon',
         'isEnabled',
+        'extraData',
       ]);
       if (Object.keys(changes).length > 0) await update({ id, ...changes });
+      if (
+        props.dictType === dictType &&
+        changes.extraData !== undefined &&
+        !Object.values(changes).includes(null)
+      ) {
+        const row = categories.value.find((item) => item.id === id);
+        if (row) {
+          Object.assign(row, changes);
+          showEditModal.value = false;
+          return;
+        }
+      }
     } else {
       // 新增
       await insert(payload);
@@ -266,7 +288,8 @@ const handleSaveCategory = async () => {
     showEditModal.value = false;
     if (props.dictType === dictType) await fetchCategories(false);
   } catch (error) {
-    console.error('Failed to save category:', error);
+    if (error instanceof SyntaxError) message.error(error.message);
+    else console.error('Failed to save category:', error);
   } finally {
     if (id) categoryWrites.value.delete(id);
     submitLoading.value = false;
@@ -530,12 +553,19 @@ onUnmounted(() => {
         layout="vertical"
         class="mt-4"
       >
-        <Form.Item label="名称" name="dictLabel">
-          <Input
-            v-model:value="formState.dictLabel"
-            :disabled="formState.isReadonly === 1"
+        <div class="flex items-start gap-4">
+          <Form.Item label="名称" name="dictLabel" class="min-w-0 flex-1">
+            <Input
+              v-model:value="formState.dictLabel"
+              :disabled="formState.isReadonly === 1"
+            />
+          </Form.Item>
+
+          <ExerciseMinuteSwitch
+            v-if="dictType === 'exercise_type'"
+            v-model="measureInMinutes"
           />
-        </Form.Item>
+        </div>
 
         <Form.Item label="图标" name="icon">
           <div class="space-y-3">

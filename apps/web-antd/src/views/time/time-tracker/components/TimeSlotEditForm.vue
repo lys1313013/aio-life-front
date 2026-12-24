@@ -37,6 +37,7 @@ import {
   AppModalFooter,
   AppModal as Modal,
 } from '#/components/app-modal';
+import { measuresMinutes } from '#/utils/exercise-minutes';
 
 import { categoryPath, orderCategoryTree } from '../category-tree';
 import { getCategoryColor, getCategoryIconById } from '../config';
@@ -134,6 +135,7 @@ const formState = ref<LocalFormState>({
 });
 
 interface ExerciseTypeOption {
+  measureInMinutes: boolean;
   label: string;
   value: string;
   icon?: string;
@@ -149,6 +151,7 @@ const addingExerciseType = ref(false);
 const selectedExerciseTypeId = ref('');
 const exerciseTypeDraft = ref('');
 const exerciseCountDraft = ref<number>();
+const exerciseCountEdited = ref(false);
 const exerciseEditError = ref('');
 const exerciseGroups = computed(() => {
   const groups: { indices: number[]; total: number; typeId: string }[] = [];
@@ -246,9 +249,10 @@ const loadExerciseTypes = async () => {
   try {
     const res = await getByDictType('exercise_type');
     if (res && res.dictDetailList) {
-      exerciseTypeOptions.value = res.dictDetailList.map((item: any) => ({
-        label: item.dictLabel || item.label,
-        value: String(item.id),
+      exerciseTypeOptions.value = res.dictDetailList.map((item) => ({
+        measureInMinutes: measuresMinutes(item.extraData),
+        label: item.dictLabel,
+        value: item.id,
         icon: item.icon || 'lucide:dumbbell',
         color: item.color || '#1890ff',
       }));
@@ -311,18 +315,22 @@ function timeError(field: TimeField) {
   return '';
 }
 
-const displayDuration = computed(() => {
+const durationMinutes = computed(() => {
   if (
     startMinute.value === null ||
     endMinute.value === null ||
     timeError('startMinute') ||
     timeError('endMinute')
   )
-    return '—';
-  const duration = getSlotDuration({
+    return undefined;
+  return getSlotDuration({
     startMinute: startMinute.value,
     endMinute: endMinute.value,
   });
+});
+const displayDuration = computed(() => {
+  const duration = durationMinutes.value;
+  if (duration === undefined) return '—';
   const hours = Math.floor(duration / 60);
   const minutes = duration % 60;
   return `${hours ? `${hours}小时` : ''}${minutes || !hours ? `${minutes}分` : ''}`;
@@ -492,16 +500,25 @@ const addExercise = () => {
   exerciseTypeModalVisible.value = true;
 };
 
-const openExerciseEditor = (index: number, typeId = '') => {
-  if (props.busy) return;
-  const exercise = index >= 0 ? formState.value.exercises[index] : undefined;
+const defaultExerciseCount = (typeId: string) => {
+  if (getExerciseTypeOption(typeId)?.measureInMinutes)
+    return durationMinutes.value;
   let previous: ExerciseDetail | undefined;
   for (const item of formState.value.exercises) {
     if (item.exerciseTypeId === typeId) previous = item;
   }
+  return previous?.exerciseCount;
+};
+
+const openExerciseEditor = (index: number, typeId = '') => {
+  if (props.busy) return;
+  const exercise = index >= 0 ? formState.value.exercises[index] : undefined;
+  exerciseCountEdited.value = false;
   currentEditingExerciseIndex.value = index;
   exerciseTypeDraft.value = exercise?.exerciseTypeId || typeId;
-  exerciseCountDraft.value = exercise?.exerciseCount ?? previous?.exerciseCount;
+  exerciseCountDraft.value = exercise
+    ? exercise.exerciseCount
+    : defaultExerciseCount(typeId);
   exerciseEditError.value = '';
   exerciseEditorVisible.value = true;
 };
@@ -519,6 +536,9 @@ const handleExerciseTypeSelect = (option: ExerciseTypeOption) => {
     openExerciseEditor(-1, option.value);
   } else {
     exerciseTypeDraft.value = option.value;
+    if (currentEditingExerciseIndex.value < 0 && !exerciseCountEdited.value) {
+      exerciseCountDraft.value = defaultExerciseCount(option.value);
+    }
   }
 };
 
@@ -563,7 +583,9 @@ const getExerciseTypeOption = (
 };
 
 const exerciseName = (typeId: string) =>
-  typeId ? getExerciseTypeOption(typeId)?.label || '已选运动' : '请选择运动类型';
+  typeId
+    ? getExerciseTypeOption(typeId)?.label || '已选运动'
+    : '请选择运动类型';
 
 // 渲染运动类型图标
 const renderExerciseTypeIcon = (option: ExerciseTypeOption | undefined) => {
@@ -770,7 +792,7 @@ const handleDelete = () => {
           <button
             type="button"
             class="exercise-set-tile exercise-set-add"
-            :disabled="busy"
+            :disabled="busy || exerciseTypesLoading"
             :aria-label="`为${exerciseName(activeExerciseGroup.typeId)}加一组`"
             @click="openExerciseEditor(-1, activeExerciseGroup.typeId)"
           >
@@ -902,6 +924,7 @@ const handleDelete = () => {
           :precision="0"
           :disabled="busy"
           :status="exerciseEditError ? 'error' : undefined"
+          @change="exerciseCountEdited = true"
         />
         <span
           v-if="exerciseEditError"

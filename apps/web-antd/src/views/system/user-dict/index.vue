@@ -42,11 +42,13 @@ import {
 import { getDictTypeEnum } from '#/api/core/userDictType';
 import { fetchAllPages } from '#/api/pagination';
 import { AppModal as Modal } from '#/components/app-modal';
+import ExerciseMinuteSwitch from '#/components/exercise-minute-switch.vue';
 import GlobalFloatBtn from '#/components/global-float-btn/index.vue';
 import { CATEGORY_COLOR_PRESETS } from '#/constants/dict-category';
 import { getDictIconPresets } from '#/constants/dict-icon-presets';
 import { extractIconSet, getCategoryIcon } from '#/utils/dict-icon';
 import { dictionaryPatch } from '#/utils/dictionary-patch';
+import { exerciseMinutePatch, measuresMinutes } from '#/utils/exercise-minutes';
 
 const props = defineProps<{ dictType?: string }>();
 let disposed = false;
@@ -97,6 +99,7 @@ const sortLoading = ref(false);
 const dragSortLoading = ref(false);
 const sortingRowIds = ref<Set<string>>(new Set());
 const editingRecord = ref<any>(null);
+const measureInMinutes = ref(false);
 const selectedIconSet = ref('lucide');
 const formRef = ref();
 let sortRequestToken = 0;
@@ -359,6 +362,7 @@ const refreshNextSortOrder = async (dictType: string) => {
 
 const handleAdd = () => {
   editingRecord.value = null;
+  measureInMinutes.value = false;
   selectedIconSet.value = 'ant-design';
   formState.value = {
     dictType: activeTab.value,
@@ -382,6 +386,7 @@ const handleEdit = (row: any) => {
   sortRequestToken += 1;
   sortLoading.value = false;
   editingRecord.value = { ...row };
+  measureInMinutes.value = measuresMinutes(row.extraData);
   selectedIconSet.value = extractIconSet(row.icon);
   formState.value = { ...row };
   showEditModal.value = true;
@@ -399,12 +404,24 @@ const handleIconSelect = (icon: string) => {
 };
 
 const handleSave = async () => {
+  if (submitLoading.value || sortLoading.value) return;
   try {
     await formRef.value.validate();
     submitLoading.value = true;
 
+    const draft = { ...formState.value };
+    if (draft.dictType === 'exercise_type') {
+      Object.assign(
+        draft,
+        exerciseMinutePatch(
+          editingRecord.value,
+          measureInMinutes.value,
+          'preset',
+        ),
+      );
+    }
     if (editingRecord.value?.id) {
-      const changes = dictionaryPatch(editingRecord.value, formState.value, [
+      const changes = dictionaryPatch(editingRecord.value, draft, [
         'dictType',
         'dictLabel',
         'color',
@@ -412,20 +429,34 @@ const handleSave = async () => {
         'sortOrder',
         'isEnabled',
         'isReadonly',
+        'extraData',
       ]);
-      if (Object.keys(changes).length > 0) {
-        await adminUpdate({ id: editingRecord.value.id, ...changes });
+      const fields = Object.keys(changes);
+      if (fields.length === 0) {
+        showEditModal.value = false;
+        return;
       }
+      const id = editingRecord.value.id;
+      await adminUpdate({ id, ...changes });
       message.success('更新基础值成功');
+      if (fields.length === 1 && changes.extraData !== undefined) {
+        const row = gridApi.grid
+          .getTableData()
+          .tableData.find((item: { id: string }) => item.id === id);
+        if (row) row.extraData = changes.extraData;
+        showEditModal.value = false;
+        return;
+      }
     } else {
-      await adminInsert(formState.value);
+      await adminInsert(draft);
       message.success('添加基础值成功');
     }
 
     showEditModal.value = false;
     gridApi.query();
   } catch (error) {
-    console.error(error);
+    if (error instanceof SyntaxError) message.error(error.message);
+    else console.error(error);
   } finally {
     submitLoading.value = false;
   }
@@ -585,9 +616,15 @@ const handleSave = async () => {
             </Select.Option>
           </Select>
         </Form.Item>
-        <Form.Item label="名称" name="dictLabel">
-          <Input v-model:value="formState.dictLabel" />
-        </Form.Item>
+        <div class="flex items-start gap-4">
+          <Form.Item label="名称" name="dictLabel" class="min-w-0 flex-1">
+            <Input v-model:value="formState.dictLabel" aria-label="名称" />
+          </Form.Item>
+          <ExerciseMinuteSwitch
+            v-if="formState.dictType === 'exercise_type'"
+            v-model="measureInMinutes"
+          />
+        </div>
         <Form.Item label="图标" name="icon">
           <div class="space-y-3">
             <div
@@ -704,7 +741,7 @@ const handleSave = async () => {
               <span class="inline-flex items-center gap-1">
                 是否只读
                 <Tooltip
-                  title="开启只读后，普通用户无法修改该分类的名称、颜色和图标，只能修改启用状态。"
+                  title="开启只读后，普通用户无法修改名称、颜色和图标，仍可设置启用状态及运动类型的「按分钟计量」。"
                 >
                   <QuestionCircleOutlined
                     class="cursor-help text-muted-foreground"

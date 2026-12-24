@@ -115,6 +115,11 @@ try {
               color: '#18a058',
             },
             {
+              id: '9007199254741004',
+              dictLabel: '瑜伽',
+              extraData: '{"measureInMinutes":true}',
+            },
+            {
               id: longId,
               dictLabel: longName,
               icon: 'lucide:dumbbell',
@@ -327,6 +332,45 @@ try {
       await countInput.fill('0');
       await saveGroup();
       await expect(tab('俯卧撑，1组，合计0')).toBeVisible();
+      const endInput = main.getByRole('textbox', {
+        name: '结束时间',
+        exact: true,
+      });
+      await endInput.fill('19:03');
+      await tab('添加运动').click();
+      await selector.getByRole('button', { name: '瑜伽', exact: true }).click();
+      await expect(countInput).toHaveValue('1');
+      await cancelGroup();
+      await endInput.fill('19:47');
+      await tab('添加运动').click();
+      const pick = (name) =>
+        selector.getByRole('button', { name, exact: true }).click();
+      const change = () =>
+        editor.getByRole('button', { name: '修改运动类型' }).click();
+      await pick('瑜伽');
+      await expect(countInput).toHaveValue('45');
+      await change();
+      await pick('俯卧撑');
+      await expect(countInput).toHaveValue('0');
+      await change();
+      await pick('瑜伽');
+      await expect(countInput).toHaveValue('45');
+      await countInput.fill('5');
+      await change();
+      await pick('俯卧撑');
+      await expect(countInput).toHaveValue('5');
+      await change();
+      await pick('瑜伽');
+      await expect(countInput).toHaveValue('5');
+      await saveGroup();
+      await tab('瑜伽第1组，数量5，编辑').click();
+      await expect(countInput).toHaveValue('5');
+      await cancelGroup();
+      await tab('为瑜伽加一组').click();
+      await expect(countInput).toHaveValue('45');
+      await saveGroup();
+      await expect(main.locator('.compact-duration')).toHaveText('45分');
+      await expect(tab('瑜伽，2组，合计50')).toBeVisible();
       assert.deepEqual(unexpected, []);
       assert.deepEqual(errors, []);
       console.log(

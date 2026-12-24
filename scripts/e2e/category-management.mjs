@@ -49,22 +49,54 @@ try {
         { name: 'TimeTracker', path: '/time/time-tracker', component: 'time/time-tracker/index', meta: { title: '时迹', menuId: '1301' } },
       ] },
       { name: 'System', path: '/system', component: 'BasicLayout', meta: { title: '系统管理', menuId: '1900' }, children: [
-        { name: 'TimeTrackerCategoryAdmin', path: adminPath, component: 'time/time-tracker/admin/index', meta: { title: '时迹分类', authority: ['admin'], menuId: '1304' } },
+        { name: 'UserCenter', path: '/system/user', component: 'system/user/index', meta: { title: '用户中心', menuId: '1901' } },
+        { name: 'WardrobeCategoryAdmin', path: '/system/wardrobe-categories', component: 'system/wardrobe-categories/index', meta: { title: '衣橱分类', authority: ['admin'], hideInMenu: true, menuId: '1913' } },
+        { name: 'UserDictAdmin', path: '/system/user-dict', component: 'system/user-dict/index', meta: { title: '用户字典管理', authority: ['admin'], hideInMenu: true, menuId: '1903' } },
+        { name: 'TimeTrackerCategoryAdmin', path: adminPath, component: 'time/time-tracker/admin/index', meta: { title: '时迹分类', authority: ['admin'], hideInMenu: true, menuId: '1304' } },
       ] },
     ],
     '/userDictType/dictTypeEnum': dictionaries.map(([value, , label]) => ({ value, label, maxLevel: value === 'household_type' ? 2 : 1 })),
     '/timeTrackerCategory/list': [{ id: '9223372036854775806', parentId: null, userId: '7', name: '模拟个人时迹分类', color: '#52c41a', isEnabled: 1, isTrackTime: 1, sortOrder: 10 }],
     '/timeTrackerCategory/hidden': [],
+    '/system/wardrobe-categories': [{ id: '12', name: '模拟公共衣橱分类', parentId: null, sortOrder: 0 }],
     '/timeTrackerCategory/admin/list': [{ id: '9223372036854775805', parentId: null, userId: '0', name: '模拟公共时迹分类', color: '#1890ff', isEnabled: 1, isTrackTime: 1, sortOrder: 10 }],
   };
+  const run = { id: '9223372036854775702', preset: true, dictType: 'exercise_type', dictLabel: '跑步', color: '#65b52a', icon: 'mdi:run', isReadonly: 1, isEnabled: 1, sortOrder: 10, extraData: '{"keep":7}' };
+  const presets = [run];
+  const adminWrites = [];
+  let exerciseExtra = '{"keep":7}';
   await page.route('**/api/**', async route => {
     const pathname = new URL(route.request().url()).pathname;
     if (!pathname.startsWith('/api/')) return route.fallback();
     const path = pathname.replace(/^\/api/, '');
+    if (path === '/userDictData/admin/query') {
+      const dictType = new URL(route.request().url()).searchParams.get('dictType');
+      const items = dictType === 'exercise_type' ? presets : [{ ...run, dictType, dictLabel: '公共' + dictType }];
+      return route.fulfill({ json: { code: 0, message: null, data: { items, total: items.length } } });
+    }
+    if (path === '/userDictData/admin/' + run.id && route.request().method() === 'PUT') {
+      const patch = route.request().postDataJSON();
+      adminWrites.push(patch);
+      Object.assign(run, patch);
+      return route.fulfill({ json: { code: 0, message: null, data: true } });
+    }
+    if (path === '/userDictData/admin' && route.request().method() === 'POST') {
+      const data = route.request().postDataJSON();
+      adminWrites.push(data);
+      presets.push({ ...data, id: '9223372036854775703', preset: true });
+      return route.fulfill({ json: { code: 0, message: null, data: true } });
+    }
     if (path === '/userDictData/query' && route.request().method() === 'GET') {
       const dictType = new URL(route.request().url()).searchParams.get('dictType');
-      const items = [{ id: '9223372036854775807', dictType, dictLabel: '模拟' + dictType, color: '#1890ff', isEnabled: 1, sortOrder: 0 }];
+      const items = [{ extraData: exerciseExtra, id: '9223372036854775807', dictType, dictLabel: '模拟' + dictType, color: '#1890ff', isEnabled: 1, sortOrder: 0 }];
       return route.fulfill({ json: { code: 0, message: null, data: { items, total: 1 } } });
+    }
+    if (path === '/userDictData' && route.request().method() === 'PUT') {
+      const patch = route.request().postDataJSON();
+      assert.deepEqual(Object.keys(patch).sort(), ['extraData', 'id']);
+      assert.equal(patch.id, '9223372036854775807');
+      exerciseExtra = patch.extraData;
+      return route.fulfill({ json: { code: 0, message: null, data: true } });
     }
     if (!Object.hasOwn(fixtures, path)) {
       unhandled.add(`${route.request().method()} ${path}`);
@@ -96,8 +128,17 @@ try {
       await expect(content.getByRole('tab')).toHaveCount(0);
     }
     await page.screenshot({ path: `${output}/${width}-${theme}-directory.png` });
+    await page.getByRole('button', { name: '编辑模拟exercise_type', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    const minutes = dialog.getByRole('switch', { name: '按分钟计量', exact: true });
+    await expect(minutes).toBeChecked({ checked: theme === 'dark' });
+    await minutes.click();
+    await dialog.getByRole('button', { name: /^保\s*存$/ }).click();
+    await expect(dialog).toHaveCount(0);
+    assert.deepEqual(JSON.parse(exerciseExtra), { keep: 7, measureInMinutes: theme === 'light' });
     await page.getByRole('button', { name: /添加/ }).filter({ visible: true }).click();
     await expect(page.getByRole('dialog')).toBeVisible();
+    await expect(minutes).not.toBeChecked();
     await settleMotion();
     await page.screenshot({ path: `${output}/${width}-${theme}-general-editor.png` });
     await page.getByRole('dialog').getByRole('button', { name: /^取\s*消$/ }).click();
@@ -110,9 +151,67 @@ try {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.screenshot({ path: `${output}/${width}-${theme}-time.png` });
   }
+  const adminTab = page.getByRole('tab', { name: '分类管理（管理员）', exact: true });
+  await adminTab.click();
+  await expect(page).toHaveURL(`${origin}/profile?tab=admin-categories`);
+  const adminNav = page.getByRole('navigation', { name: '分类管理（管理员）' });
+  await expect(adminNav.getByRole('button')).toHaveText(['时迹分类', ...dictionaries.map(([, name]) => name), '衣橱分类']);
+  await expect(page.getByText('模拟公共时迹分类', { exact: true })).toBeVisible();
+  await settleMotion();
+  await page.screenshot({ path: `${output}/admin-time.png` });
+  await adminNav.getByRole('button', { name: '衣橱分类' }).click();
+  await expect(page.getByText('模拟公共衣橱分类', { exact: true })).toBeVisible();
+  for (const [type, name] of [...dictionaries].reverse()) {
+    await adminNav.getByRole('button', { name, exact: true }).click();
+    const content = page.getByRole('region', { name, exact: true });
+    await expect(content.getByText(type === 'exercise_type' ? '跑步' : '公共' + type, { exact: true }).first()).toBeVisible();
+    await expect(content.getByRole('tab')).toHaveCount(0);
+  }
+  await settleMotion();
+  await page.screenshot({ path: `${output}/admin-exercise.png` });
+  for (const width of [390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 1000 });
+    await settleMotion();
+    await expect(adminTab).toBeVisible();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await page.screenshot({ path: `${output}/${width}-admin-exercise.png`, fullPage: true });
+  }
+  const edit = page.getByRole('button', { name: '编辑跑步', exact: true }).first();
+  const modal = page.getByRole('dialog');
+  const measure = modal.getByRole('switch', { name: '按分钟计量', exact: true });
+  const save = modal.getByRole('button', { name: /^保\s*存$/ });
+  await edit.click();
+  await expect(measure).not.toBeChecked();
+  await measure.click();
+  await expect(measure).toBeChecked();
+  await settleMotion();
+  await modal.screenshot({ path: `${output}/exercise-minutes.png` });
+  await save.click();
+  await expect(modal).toHaveCount(0);
+  assert.deepEqual(adminWrites, [{ extraData: '{"keep":7,"measureInMinutes":true}' }]);
+  await edit.click();
+  await expect(measure).toBeChecked();
+  await measure.click();
+  await save.click();
+  await expect(modal).toHaveCount(0);
+  assert.deepEqual(adminWrites[1], { extraData: '{"keep":7,"measureInMinutes":false}' });
+  await page.getByRole('button', { name: '新增', exact: true }).click();
+  await expect(measure).not.toBeChecked();
+  await modal.getByRole('textbox', { name: '名称', exact: true }).fill('瑜伽');
+  await measure.click();
+  await save.click();
+  await expect(modal).toHaveCount(0);
+  assert.equal(adminWrites[2].extraData, '{"measureInMinutes":true}');
+  await expect(page.getByRole('button', { name: '编辑瑜伽', exact: true }).first()).toBeVisible();
   await page.goto(`${origin}${adminPath}`);
   await expect(page.getByText('模拟公共时迹分类', { exact: true })).toBeVisible();
   await expect(page.getByText('系统管理', { exact: true }).filter({ visible: true })).toBeVisible();
+  fixtures['/user/info'].roles = ['user'];
+  fixtures['/menu/all'] = fixtures['/menu/all'].filter(item => item.path !== '/system');
+  await page.goto(`${origin}/profile?tab=admin-categories`);
+  await expect(page.getByRole('tab', { name: '基本设置' })).toHaveAttribute('data-state', 'active');
+  await expect(adminTab).toHaveCount(0);
+  await expect(adminNav).toHaveCount(0);
   assert.deepEqual([...unhandled], []);
   assert.deepEqual(errors, []);
   console.log(JSON.stringify({ result: 'passed', viewports: [390, 768, 1440], themes: ['light', 'dark'], screenshots: output }));
