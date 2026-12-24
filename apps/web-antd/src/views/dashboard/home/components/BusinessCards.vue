@@ -19,6 +19,7 @@ import {
   setGoalPinned,
   updateGoalPinnedOrder,
 } from '#/api/core/goal';
+import { cycleSummary } from '#/api/core/goal-progress';
 import { queryMemberships } from '#/api/membership';
 import { MovieApi } from '#/api/movie';
 import {
@@ -103,10 +104,14 @@ const configurations = [
           title: row.title,
           subtitle:
             row.progressError ||
+            (row.cycleRule && cycleSummary(row)) ||
             goalStatus[goalDisplayStatus(row)] ||
             row.status,
-          progressPercent: goalProgress(row),
-          dueDate: row.endDate?.slice(0, 10),
+          progressPercent:
+            (row.cycleRule || row.viewMeasure) && row.currentValue == null
+              ? undefined
+              : goalProgress(row),
+          dueDate: row.periodEnd ?? row.endDate?.slice(0, 10),
           record: row,
         })),
       };

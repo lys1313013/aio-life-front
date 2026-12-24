@@ -4,7 +4,7 @@ import type { Rule } from 'ant-design-vue/es/form';
 import type { VariableValue } from './query-variables';
 
 import type { GoalEntity } from '#/api/core/goal';
-import type { ProgressStatus } from '#/api/core/progress-status';
+import type { View } from '#/api/core/statistics';
 import type { ApiRequests } from '#/api/payload';
 
 import { computed, ref, watch } from 'vue';
@@ -21,20 +21,26 @@ import {
   Switch as ASwitch,
   message,
 } from 'ant-design-vue';
-import dayjs, { Dayjs } from 'dayjs';
-import quarterOfYear from 'dayjs/plugin/quarterOfYear';
 
 import {
   createGoal,
   deleteGoals,
   previewGoalProgress,
+  previewPeriod,
   refreshGoalRows,
   updateGoal,
 } from '#/api/core/goal';
+import { cycleSummary } from '#/api/core/goal-progress';
 import { PROGRESS_STATUS } from '#/api/core/progress-status';
+import { getStatisticViews } from '#/api/core/statistics';
 import { changedFields } from '#/api/payload';
 import { AppModalDelete, AppModal as Modal } from '#/components/app-modal';
 
+import { cycleTarget, measureUnit } from './cycle';
+import { goalForm, useGoalDrafts } from './goal-drafts';
+import GoalCycleForm from './GoalCycleForm.vue';
+import GoalMeasure from './GoalMeasure.vue';
+import GoalPeriod from './GoalPeriod.vue';
 import {
   queryVariables,
   readVariableValues,
@@ -47,33 +53,22 @@ const emit = defineEmits<{
   deleted: [id: string];
   saved: [record: GoalEntity];
 }>();
-dayjs.extend(quarterOfYear);
-interface FormState {
-  id?: string;
-  isPinned: 0 | 1;
-  title: string;
-  type: number;
-  status: ProgressStatus;
-  targetValue?: number;
-  currentValue?: number;
-  progressMode: 'graphql' | 'manual';
-  progressQuery: string;
-  progressVariables: string;
-  progressVariableBindings: string;
-  progressValuePath: string;
-  targetOperator: 'gt' | 'gte';
-  startDate?: Dayjs;
-  endDate?: Dayjs;
-  description: string;
-  tags: string;
-}
+const progressSources = [
+  { id: 'manual', label: '手动填写' },
+  { id: 'view', label: '自动统计' },
+  { id: 'graphql', label: 'GraphQL 查询' },
+] as const;
 
+const cycleSources = [
+  { id: 'manual', label: '手动记录' },
+  { id: 'view', label: '自动统计' },
+] as const;
 // Modal & Form
 const modalVisible = ref(false);
 const formRef = ref();
-const modalTitle = ref('添加');
 const submitLoading = ref(false);
 const previewLoading = ref(false);
+const recording = ref(false);
 const previewText = ref('');
 const queryError = ref('');
 const variableValues = ref<Record<string, VariableValue>>({});
@@ -101,8 +96,12 @@ function queryPayload(opening = false) {
   const mode = {
     progressMode: form.progressMode,
     targetOperator: form.targetOperator,
+    viewMeasure:
+      form.progressMode === 'view' && !form.cycleRule && form.viewMeasure
+        ? JSON.parse(JSON.stringify(form.viewMeasure))
+        : null,
   };
-  if (form.progressMode === 'manual') return mode;
+  if (form.progressMode !== 'graphql') return mode;
   const query = {
     ...mode,
     progressQuery: form.progressQuery,
@@ -132,10 +131,15 @@ function goalDraft(opening = false): GoalDraft {
     title: form.title,
     type: form.type,
     status: form.status,
-    targetValue: form.targetValue ?? null,
+    cycleRule: form.cycleRule
+      ? JSON.parse(JSON.stringify(form.cycleRule))
+      : null,
+    targetValue: form.cycleRule
+      ? cycleTarget(form.cycleRule, form.targetValue)
+      : (form.targetValue ?? null),
     // 切回手动模式时仅提交用户确实修改过的当前值。
     currentValue:
-      opening || form.progressMode === 'manual'
+      !form.cycleRule && (opening || form.progressMode === 'manual')
         ? (form.currentValue ?? null)
         : undefined,
     ...queryPayload(opening),
@@ -148,58 +152,97 @@ function goalDraft(opening = false): GoalDraft {
       .filter(Boolean),
   };
 }
+
+let revision = 0;
 async function previewQuery() {
-  if (previewLoading.value) return;
+  if (
+    previewLoading.value ||
+    submitLoading.value ||
+    recording.value ||
+    unavailable.value
+  )
+    return;
+  const tag = revision;
   previewLoading.value = true;
   previewText.value = '';
   queryError.value = '';
   try {
-    const stamp = JSON.stringify([formState.value, variableValues.value]);
+    validatePeriod();
+    if (formState.value.cycleRule) {
+      const result = await previewPeriod(goalDraft());
+      if (tag === revision) previewText.value = cycleSummary(result);
+      return;
+    }
     const result = await previewGoalProgress({
       ...queryPayload(),
       targetValue: formState.value.targetValue,
       startDate: formState.value.startDate?.format('YYYY-MM-DD HH:mm:ss'),
       endDate: formState.value.endDate?.format('YYYY-MM-DD HH:mm:ss'),
     });
-    if (
-      !modalVisible.value ||
-      JSON.stringify([formState.value, variableValues.value]) !== stamp
-    )
-      return;
+    if (tag !== revision) return;
     previewText.value = `当前值 ${result.currentValue} · ${result.progressPercent}% · ${result.achieved ? '已达标' : '未达标'}`;
   } catch (error) {
-    queryError.value = error instanceof Error ? error.message : '预览失败';
+    if (tag === revision)
+      queryError.value = error instanceof Error ? error.message : '预览失败';
   } finally {
-    previewLoading.value = false;
+    if (tag === revision) previewLoading.value = false;
   }
 }
 
-const formState = ref<FormState>({
-  isPinned: 0,
-  title: '',
-  type: 1,
-  status: PROGRESS_STATUS.NOT_STARTED,
-  targetValue: undefined,
-  currentValue: undefined,
-  progressMode: 'manual',
-  progressQuery: '',
-  progressVariables: '{}',
-  progressVariableBindings: '{}',
-  progressValuePath: '',
-  targetOperator: 'gte',
-  startDate: undefined,
-  endDate: undefined,
-  description: '',
-  tags: '',
-});
+const formState = ref(goalForm());
+const {
+  customStart,
+  chooseMode,
+  chooseProgress,
+  chooseScope,
+  chooseType,
+  resetDrafts,
+  toggleCycle,
+  validatePeriod,
+} = useGoalDrafts(formState);
 
+const views = ref<View[]>([]);
+const loadingViews = ref(false);
+const viewError = ref('');
+let catalogVersion = 0;
+const usesView = computed(
+  () => modalVisible.value && formState.value.progressMode === 'view',
+);
+const unavailable = computed(
+  () => usesView.value && (loadingViews.value || views.value.length === 0),
+);
+async function loadViews() {
+  if (loadingViews.value) return;
+  const tag = ++catalogVersion;
+  loadingViews.value = true;
+  viewError.value = '';
+  try {
+    const catalog = await getStatisticViews();
+    if (tag === catalogVersion) views.value = catalog;
+  } catch (error) {
+    if (tag === catalogVersion)
+      viewError.value =
+        error instanceof Error ? error.message : '数据源加载失败';
+  } finally {
+    if (tag === catalogVersion) loadingViews.value = false;
+  }
+}
 watch(
-  variableValues,
+  usesView,
+  (active) => {
+    if (active && views.value.length === 0) void loadViews();
+  },
+  { flush: 'sync' },
+);
+watch(
+  [formState, variableValues, modalVisible],
   () => {
+    revision++;
+    previewLoading.value = false;
     previewText.value = '';
     queryError.value = '';
   },
-  { deep: true },
+  { deep: true, flush: 'sync' },
 );
 watch(variableDefinition, ({ fields }) => {
   for (const variable of fields) {
@@ -210,163 +253,10 @@ watch(variableDefinition, ({ fields }) => {
   }
 });
 
-watch(
-  formState,
-  () => {
-    previewText.value = '';
-    queryError.value = '';
-  },
-  { deep: true },
-);
-
 const rules: Record<string, Rule[]> = {
   title: [{ required: true, message: '请输入标题', trigger: 'blur' }],
   type: [{ required: true, message: '请选择类型', trigger: 'change' }],
   status: [{ required: true, message: '请选择状态', trigger: 'change' }],
-};
-
-const autoCalculateDates = (type: number) => {
-  const now = dayjs();
-  let startDate: Dayjs | undefined;
-  let endDate: Dayjs | undefined;
-
-  switch (type) {
-    case 1: {
-      // 日目标
-      startDate = now.startOf('day');
-      endDate = now.endOf('day');
-      break;
-    }
-    case 2: {
-      // 周目标
-      startDate = now.startOf('week');
-      endDate = now.endOf('week');
-      break;
-    }
-    case 3: {
-      // 月度目标
-      startDate = now.startOf('month');
-      endDate = now.endOf('month');
-      break;
-    }
-    case 4: {
-      // 季度目标
-      startDate = now.startOf('quarter');
-      endDate = now.endOf('quarter');
-      break;
-    }
-    case 5: {
-      // 半年目标
-      const isFirstHalf = now.month() < 6;
-      startDate = isFirstHalf
-        ? now.month(0).startOf('month')
-        : now.month(6).startOf('month');
-      endDate = isFirstHalf
-        ? now.month(5).endOf('month')
-        : now.month(11).endOf('month');
-      break;
-    }
-    case 6: {
-      // 年度目标
-      startDate = now.startOf('year');
-      endDate = now.endOf('year');
-      break;
-    }
-    case 7: {
-      // 三年目标
-      startDate = now.startOf('day');
-      endDate = now.add(3, 'year').endOf('day');
-      break;
-    }
-    case 8: {
-      // 五年目标
-      startDate = now.startOf('day');
-      endDate = now.add(5, 'year').endOf('day');
-      break;
-    }
-    case 9: {
-      // 十年目标
-      startDate = now.startOf('day');
-      endDate = now.add(10, 'year').endOf('day');
-      break;
-    }
-    case 10: {
-      // 人生目标
-      break;
-    }
-    default: {
-      return;
-    }
-  }
-
-  formState.value.startDate = startDate;
-  formState.value.endDate = endDate;
-};
-
-watch(
-  () => formState.value.type,
-  (newType) => {
-    if (newType && modalVisible.value) {
-      autoCalculateDates(newType);
-    }
-  },
-  { flush: 'sync' },
-);
-
-const handleAdd = (defaultPinned = false) => {
-  modalVisible.value = false;
-  modalTitle.value = '添加';
-  original = {};
-  formState.value = {
-    isPinned: defaultPinned ? 1 : 0,
-    title: '',
-    type: 1,
-    status: PROGRESS_STATUS.IN_PROGRESS,
-    targetValue: undefined,
-    currentValue: undefined,
-    progressMode: 'manual',
-    progressQuery: '',
-    progressVariables: '{}',
-    progressVariableBindings: '{}',
-    progressValuePath: '',
-    targetOperator: 'gte',
-    startDate: undefined,
-    endDate: undefined,
-    description: '',
-    tags: '',
-  };
-  resetVariables();
-  modalVisible.value = true;
-};
-
-const handleEdit = (item: GoalEntity) => {
-  modalVisible.value = false;
-  modalTitle.value = '编辑';
-
-  // 标签在表单中按逗号分隔文本编辑
-  const tagsStr = (item.tags ?? []).join(', ');
-  formState.value = {
-    id: item.id,
-    isPinned: item.isPinned === 1 ? 1 : 0,
-    title: item.title,
-    type: item.type,
-    status: item.status,
-    targetValue: item.targetValue,
-    currentValue: item.currentValue,
-    progressMode: item.progressMode ?? 'manual',
-    progressQuery: item.progressQuery ?? '',
-    progressVariables: item.progressVariables ?? '{}',
-    progressVariableBindings: item.progressVariableBindings ?? '{}',
-    progressValuePath: item.progressValuePath ?? '',
-    targetOperator: item.targetOperator ?? 'gte',
-    startDate: item.startDate ? dayjs(item.startDate) : undefined,
-    endDate: item.endDate ? dayjs(item.endDate) : undefined,
-    description: item.description || '',
-    tags: tagsStr,
-  };
-  resetVariables();
-  original = goalDraft(true);
-  modalVisible.value = true;
 };
 
 const deleteGoal = async (id: string) => {
@@ -380,10 +270,17 @@ const deleteGoal = async (id: string) => {
   }
 };
 const handleSave = async () => {
-  if (submitLoading.value || previewLoading.value) return;
+  if (
+    submitLoading.value ||
+    previewLoading.value ||
+    recording.value ||
+    unavailable.value
+  )
+    return;
+  submitLoading.value = true;
   try {
     await formRef.value.validate();
-    submitLoading.value = true;
+    validatePeriod();
 
     const { id } = formState.value;
     const draft = goalDraft();
@@ -409,8 +306,17 @@ const handleSave = async () => {
 
 defineExpose({
   open(item?: GoalEntity, defaultPinned = false) {
-    if (item) handleEdit(item);
-    else handleAdd(defaultPinned);
+    if (recording.value || submitLoading.value) return;
+    modalVisible.value = false;
+    catalogVersion++;
+    views.value = [];
+    loadingViews.value = false;
+    viewError.value = '';
+    resetDrafts();
+    formState.value = goalForm(item, defaultPinned);
+    resetVariables();
+    original = item ? goalDraft(true) : {};
+    modalVisible.value = true;
   },
 });
 </script>
@@ -418,14 +324,16 @@ defineExpose({
   <Modal
     v-model:open="modalVisible"
     :confirm-loading="submitLoading"
-    :closable="!previewLoading"
+    :closable="!previewLoading && !recording"
+    :ok-button-props="{ disabled: previewLoading || recording || unavailable }"
+    :cancel-button-props="{ disabled: recording }"
     @ok="handleSave"
     width="600px"
   >
     <template #footer-leading>
       <AppModalDelete
-        v-if="modalTitle === '编辑'"
-        :disabled="submitLoading"
+        v-if="formState.id"
+        :disabled="submitLoading || recording || previewLoading"
         title="确定删除这个目标吗？"
         :action="() => deleteGoal(formState.id!)"
       />
@@ -435,19 +343,48 @@ defineExpose({
         <AInput v-model:value="formState.title" allow-clear />
       </AFormItem>
 
+      <GoalPeriod
+        v-if="original.cycleRule && formState.id && modalVisible"
+        :key="formState.id"
+        :id="formState.id"
+        :start="original.startDate?.slice(0, 10)"
+        :end="original.endDate?.slice(0, 10)"
+        :disabled="previewLoading || submitLoading"
+        @busy="recording = $event"
+        @saved="emit('saved', $event)"
+      />
       <div class="flex gap-4">
-        <AFormItem label="类型" name="type" class="flex-1">
-          <ASelect v-model:value="formState.type" placeholder="请选择">
+        <AFormItem label="周期目标">
+          <ASwitch
+            aria-label="周期目标"
+            :checked="!!formState.cycleRule"
+            :disabled="!!original.cycleRule || submitLoading || previewLoading"
+            @change="toggleCycle(Boolean($event))"
+          />
+        </AFormItem>
+        <AFormItem
+          :label="formState.cycleRule ? '考核周期' : '类型'"
+          name="type"
+          class="flex-1"
+        >
+          <ASelect
+            :value="formState.type"
+            @change="chooseType(Number($event))"
+            placeholder="请选择"
+            aria-label="目标类型"
+          >
             <ASelectOption :value="1">日</ASelectOption>
             <ASelectOption :value="2">周</ASelectOption>
             <ASelectOption :value="3">月</ASelectOption>
             <ASelectOption :value="4">季度</ASelectOption>
             <ASelectOption :value="5">半年</ASelectOption>
             <ASelectOption :value="6">年度</ASelectOption>
-            <ASelectOption :value="7">三年</ASelectOption>
-            <ASelectOption :value="8">五年</ASelectOption>
-            <ASelectOption :value="9">十年</ASelectOption>
-            <ASelectOption :value="10">终生</ASelectOption>
+            <template v-if="!formState.cycleRule">
+              <ASelectOption :value="7">三年</ASelectOption>
+              <ASelectOption :value="8">五年</ASelectOption>
+              <ASelectOption :value="9">十年</ASelectOption>
+              <ASelectOption :value="10">终生</ASelectOption>
+            </template>
           </ASelect>
         </AFormItem>
 
@@ -482,143 +419,276 @@ defineExpose({
       </div>
 
       <AFormItem label="进度来源">
-        <ASelect v-model:value="formState.progressMode" aria-label="进度来源">
-          <ASelectOption value="manual">手动填写</ASelectOption>
-          <ASelectOption value="graphql">GraphQL 查询</ASelectOption>
-        </ASelect>
-      </AFormItem>
-      <div class="flex flex-wrap gap-4">
-        <AFormItem
-          v-if="formState.progressMode === 'manual'"
-          label="当前值"
-          name="currentValue"
-          class="flex-1"
+        <div
+          class="flex gap-1 rounded-xl bg-muted p-1"
+          role="group"
+          aria-label="进度来源"
         >
-          <AInputNumber
-            v-model:value="formState.currentValue"
-            :min="0"
-            placeholder="当前值"
-            class="w-full"
-          />
-        </AFormItem>
-        <AFormItem label="目标值" name="targetValue" class="flex-1">
-          <AInputNumber
-            v-model:value="formState.targetValue"
-            :min="0"
-            placeholder="目标值"
-            class="w-full"
-          />
-        </AFormItem>
-      </div>
+          <button
+            v-for="option in formState.cycleRule
+              ? cycleSources
+              : progressSources"
+            :key="option.id"
+            type="button"
+            class="min-h-11 flex-1 rounded-lg px-1 text-sm font-medium"
+            :class="
+              formState.progressMode === option.id
+                ? 'bg-primary text-primary-foreground'
+                : 'bg-muted text-foreground'
+            "
+            :disabled="submitLoading || previewLoading"
+            :aria-pressed="formState.progressMode === option.id"
+            @click="chooseProgress(option.id)"
+          >
+            {{ option.label }}
+          </button>
+        </div>
+      </AFormItem>
 
-      <AFormItem label="达标条件">
-        <ASelect v-model:value="formState.targetOperator" aria-label="达标条件">
-          <ASelectOption value="gte">达到目标值（≥）</ASelectOption>
-          <ASelectOption value="gt">超过目标值（＞）</ASelectOption>
-        </ASelect>
-      </AFormItem>
-      <template v-if="formState.progressMode === 'graphql'">
-        <AFormItem label="GraphQL 查询">
-          <AInput.TextArea
-            v-model:value="formState.progressQuery"
-            aria-label="GraphQL 查询"
-            :rows="7"
-            placeholder="query { ... }"
-          />
-        </AFormItem>
-        <p
-          v-if="variableDefinition.error"
-          role="alert"
-          class="text-destructive"
-        >
-          {{ variableDefinition.error }}
-        </p>
-        <AFormItem
-          v-for="variable in variableDefinition.fields"
-          :key="variable.name"
-          :label="variable.name"
-          :required="variable.required"
-        >
-          <div class="flex flex-col gap-2" v-if="variableValues[variable.name]">
-            <ASelect
-              v-if="variable.type.replaceAll('!', '') === 'String'"
-              v-model:value="variableValues[variable.name]!.source"
-              :aria-label="`${variable.name}来源`"
-              :options="variableSources"
+      <div
+        v-if="usesView && !loadingViews && views.length === 0"
+        class="mb-3 flex items-center justify-between text-sm"
+        role="alert"
+      >
+        {{ viewError || '暂无可用数据源，请联系管理员发布统计视图' }}
+        <AButton type="link" @click="loadViews">重试</AButton>
+      </div>
+      <template v-if="formState.cycleRule">
+        <GoalCycleForm
+          v-model="formState.cycleRule"
+          :automatic="formState.progressMode === 'view'"
+          :views="views"
+          :pending="loadingViews"
+          @mode="chooseMode"
+          @scope="chooseScope"
+          v-model:target="formState.targetValue"
+          :type="formState.type"
+        />
+        <div class="grid grid-cols-2 gap-3">
+          <AFormItem label="生效日期" required>
+            <ADatePicker
+              v-model:value="formState.startDate"
+              class="w-full"
+              aria-label="生效日期"
+              @change="customStart = true"
+              :allow-clear="false"
             />
-            <template v-if="variableValues[variable.name]!.source === 'fixed'">
-              <ASelect
-                v-if="variableKind(variable) === 'boolean'"
-                v-model:value="variableValues[variable.name]!.value"
-                :aria-label="variable.name"
-                :options="[
-                  { label: '是', value: 'true' },
-                  { label: '否', value: 'false' },
-                ]"
-              />
-              <AInput.TextArea
-                v-else-if="variableKind(variable) === 'json'"
-                v-model:value="variableValues[variable.name]!.value"
-                :aria-label="variable.name"
-                :rows="3"
-                placeholder="填写对象或列表"
-              />
-              <AInput
-                v-else
-                v-model:value="variableValues[variable.name]!.value"
-                :aria-label="variable.name"
-                :type="variableKind(variable) === 'number' ? 'number' : 'text'"
-                :placeholder="`请输入${variable.name}`"
-              />
-            </template>
-          </div>
-        </AFormItem>
-        <AFormItem
-          label="结果路径"
-          help="相对于 data，例如 progress.exerciseCount.max；已存在字段的 null 按空集合计为 0"
-        >
-          <AInput
-            v-model:value="formState.progressValuePath"
-            aria-label="结果路径"
-          />
-        </AFormItem>
-        <AButton
-          :loading="previewLoading"
-          :disabled="submitLoading"
-          @click="previewQuery"
-        >
-          执行预览
-        </AButton>
-        <pre
-          v-if="previewText"
-          role="status"
-          class="mt-2 whitespace-pre-wrap break-all text-sm text-muted-foreground"
-          >{{ previewText }}</pre
-        >
+          </AFormItem>
+          <AFormItem label="结束日期">
+            <ADatePicker
+              v-model:value="formState.endDate"
+              class="w-full"
+              aria-label="结束日期"
+              placeholder="长期有效"
+            />
+          </AFormItem>
+        </div>
+        <div class="mb-4 flex flex-wrap items-center gap-2">
+          <AButton
+            v-if="formState.progressMode === 'view'"
+            :loading="previewLoading"
+            :disabled="submitLoading || recording || unavailable"
+            @click="previewQuery"
+          >
+            预览本期
+          </AButton>
+          <span v-if="previewText" role="status">{{ previewText }}</span>
+          <span
+            v-else-if="formState.progressMode === 'manual'"
+            class="text-muted-foreground"
+            >保存后可按日期记录完成量</span
+          >
+        </div>
       </template>
+      <template v-else>
+        <GoalMeasure
+          v-if="
+            formState.progressMode === 'view' &&
+            formState.viewMeasure &&
+            modalVisible
+          "
+          :key="formState.id"
+          :index="1"
+          :catalog="views"
+          :pending="loadingViews"
+          v-model="formState.viewMeasure"
+        />
+        <div class="flex flex-wrap gap-x-3">
+          <AFormItem
+            v-if="formState.progressMode === 'manual'"
+            label="当前值"
+            name="currentValue"
+            class="flex-1"
+          >
+            <AInputNumber
+              v-model:value="formState.currentValue"
+              :min="0"
+              placeholder="当前值"
+              class="w-full"
+            />
+          </AFormItem>
+          <AFormItem label="目标值" name="targetValue" class="flex-1">
+            <AInputNumber
+              v-model:value="formState.targetValue"
+              :min="0"
+              placeholder="目标值"
+              :addon-after="
+                usesView ? measureUnit(views, formState.viewMeasure) : undefined
+              "
+              class="w-full"
+            />
+          </AFormItem>
+          <AFormItem
+            label="达标条件"
+            :class="
+              formState.progressMode === 'manual' ? 'w-full' : 'min-w-0 flex-1'
+            "
+          >
+            <ASelect
+              v-model:value="formState.targetOperator"
+              aria-label="达标条件"
+            >
+              <ASelectOption value="gte">达到（≥）</ASelectOption>
+              <ASelectOption value="gt">超过（＞）</ASelectOption>
+            </ASelect>
+          </AFormItem>
+        </div>
+        <template v-if="formState.progressMode === 'graphql'">
+          <AFormItem label="GraphQL 查询">
+            <AInput.TextArea
+              v-model:value="formState.progressQuery"
+              aria-label="GraphQL 查询"
+              :rows="7"
+              placeholder="query { ... }"
+            />
+          </AFormItem>
+          <p
+            v-if="variableDefinition.error"
+            role="alert"
+            class="text-destructive"
+          >
+            {{ variableDefinition.error }}
+          </p>
+          <AFormItem
+            v-for="variable in variableDefinition.fields"
+            :key="variable.name"
+            :label="variable.name"
+            :required="variable.required"
+          >
+            <div
+              class="flex flex-col gap-2"
+              v-if="variableValues[variable.name]"
+            >
+              <ASelect
+                v-if="variable.type.replaceAll('!', '') === 'String'"
+                v-model:value="variableValues[variable.name]!.source"
+                :aria-label="`${variable.name}来源`"
+                :options="variableSources"
+              />
+              <template
+                v-if="variableValues[variable.name]!.source === 'fixed'"
+              >
+                <ASelect
+                  v-if="variableKind(variable) === 'boolean'"
+                  v-model:value="variableValues[variable.name]!.value"
+                  :aria-label="variable.name"
+                  :options="[
+                    { label: '是', value: 'true' },
+                    { label: '否', value: 'false' },
+                  ]"
+                />
+                <AInput.TextArea
+                  v-else-if="variableKind(variable) === 'json'"
+                  v-model:value="variableValues[variable.name]!.value"
+                  :aria-label="variable.name"
+                  :rows="3"
+                  placeholder="填写对象或列表"
+                />
+                <AInput
+                  v-else
+                  v-model:value="variableValues[variable.name]!.value"
+                  :aria-label="variable.name"
+                  :type="
+                    variableKind(variable) === 'number' ? 'number' : 'text'
+                  "
+                  :placeholder="`请输入${variable.name}`"
+                />
+              </template>
+            </div>
+          </AFormItem>
+          <AFormItem
+            label="结果路径"
+            help="相对于 data，例如 progress.exerciseCount.max；已存在字段的 null 按空集合计为 0"
+          >
+            <AInput
+              v-model:value="formState.progressValuePath"
+              aria-label="结果路径"
+            />
+          </AFormItem>
+        </template>
+        <div class="flex gap-4">
+          <AFormItem
+            label="开始"
+            name="startDate"
+            class="min-w-0 flex-1"
+            :required="usesView"
+          >
+            <ADatePicker
+              v-model:value="formState.startDate"
+              class="w-full"
+              :placeholder="usesView ? '请选择日期' : '可选'"
+              :show-time="!usesView"
+            />
+          </AFormItem>
+
+          <AFormItem
+            label="结束"
+            name="endDate"
+            class="min-w-0 flex-1"
+            :required="usesView"
+          >
+            <ADatePicker
+              v-model:value="formState.endDate"
+              class="w-full"
+              :placeholder="usesView ? '请选择日期' : '可选'"
+              :show-time="!usesView"
+            />
+          </AFormItem>
+        </div>
+        <div
+          v-if="formState.progressMode !== 'manual'"
+          class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted px-3 py-2"
+        >
+          <span
+            v-if="previewText"
+            role="status"
+            class="text-sm font-medium text-primary"
+            >{{ previewText }}</span
+          >
+          <span v-else class="text-sm text-muted-foreground">{{
+            usesView ? '按整天统计，含起止日' : '预览不会保存修改'
+          }}</span>
+          <AButton
+            :loading="previewLoading"
+            :disabled="submitLoading || recording || unavailable"
+            @click="previewQuery"
+          >
+            执行预览
+          </AButton>
+        </div>
+      </template>
+      <p
+        v-if="
+          original.progressMode === 'graphql' &&
+          formState.progressMode !== 'graphql'
+        "
+        class="mb-3 text-sm text-muted-foreground"
+      >
+        保存后会替换原 GraphQL 查询。
+      </p>
       <p v-if="queryError" role="alert" class="text-destructive">
         {{ queryError }}
       </p>
-      <div class="flex gap-4">
-        <AFormItem label="开始" name="startDate" class="flex-1">
-          <ADatePicker
-            v-model:value="formState.startDate"
-            class="w-full"
-            placeholder="可选"
-            show-time
-          />
-        </AFormItem>
-
-        <AFormItem label="结束" name="endDate" class="flex-1">
-          <ADatePicker
-            v-model:value="formState.endDate"
-            class="w-full"
-            placeholder="可选"
-            show-time
-          />
-        </AFormItem>
-      </div>
-
       <AFormItem label="标签" name="tags">
         <AInput
           v-model:value="formState.tags"

@@ -52,7 +52,11 @@ vi.mock('@vben/stores', () => ({
             icon: 'mdi:book-open-page-variant-outline',
             iconColor: '#5c91ab',
           },
-          { path: '/record/movie', menuId: '3', icon: 'svg:watch-display-play' },
+          {
+            path: '/record/movie',
+            menuId: '3',
+            icon: 'svg:watch-display-play',
+          },
         ],
       },
     ],
@@ -209,7 +213,7 @@ describe('首页复用阅读观影编辑器闭环', () => {
     ['阅读', '首页阅读', mocks.readPage, mocks.readUpdate, read],
     ['观影', '首页观影', mocks.moviePage, mocks.movieUpdate, movie],
   ] as const)(
-    '%s 在首页修改为完成，保存原字段并自动移出对应卡片',
+    '%s 在首页修改为完成，只提交状态并自动移出对应卡片',
     async (label, title, page, update, record) => {
       const wrapper = mount(BusinessCards);
       await flushPromises();
@@ -236,7 +240,10 @@ describe('首页复用阅读观影编辑器闭环', () => {
       await wrapper.get('select[aria-label="状态"]').setValue('completed');
       await wrapper.get('[data-save]').trigger('click');
       await flushPromises();
-      expect(update).toHaveBeenCalledWith({ ...record, status: 'completed' });
+      expect(update).toHaveBeenCalledWith({
+        id: record.id,
+        status: 'completed',
+      });
       expect(wrapper.find(`section[aria-label="${label}"]`).exists()).toBe(
         false,
       );
@@ -249,6 +256,36 @@ describe('首页复用阅读观影编辑器闭环', () => {
 });
 
 describe('首页卡片显示规则', () => {
+  it('固定周期目标展示本期进度与截止日，数据源下架不伪造零进度', async () => {
+    const saved = {
+      id: '9007199254740993123',
+      isPinned: 1,
+      title: '模拟周期',
+      status: 'in_progress',
+      targetValue: 3,
+      currentValue: 2,
+      progressMode: 'view',
+      periodEnd: '2026-12-27',
+      endDate: '2027-02-02 23:59:59',
+      cycleRule: { mode: 'days', conditions: [{ value: 50 }] },
+    };
+    mocks.goals.mockResolvedValue([saved]);
+    const wrapper = mount(BusinessCards, { props: { only: 'goal' } });
+    await flushPromises();
+    expect(wrapper.text()).toContain('2 / 3 天');
+    expect(
+      wrapper.get('[role="progressbar"]').attributes('aria-valuenow'),
+    ).toBe('67');
+    expect(wrapper.find('[aria-label="截止 2026-12-27"]').exists()).toBe(true);
+    mocks.goals.mockResolvedValue([
+      { ...saved, currentValue: undefined, progressError: '数据源已下架' },
+    ]);
+    const failed = mount(BusinessCards, { props: { only: 'goal' } });
+    await flushPromises();
+    expect(failed.text()).toContain('数据源已下架');
+    expect(failed.find('[role="progressbar"]').exists()).toBe(false);
+  });
+
   it('目标以百分比展示量化进度，保留状态、截止日期和编辑操作', async () => {
     const goal = {
       id: '9007199254740995',

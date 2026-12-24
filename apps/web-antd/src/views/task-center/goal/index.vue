@@ -25,11 +25,13 @@ import {
   goalProgressPercent,
   setGoalPinned,
 } from '#/api/core/goal';
+import { cycleSummary } from '#/api/core/goal-progress';
 import { PROGRESS_STATUS } from '#/api/core/progress-status';
 import ContentLoading from '#/components/ContentLoading.vue';
 import GlobalFloatBtn from '#/components/global-float-btn/index.vue';
 import HomePinButton from '#/components/HomePinButton.vue';
 
+import { cycleUnits } from './cycle';
 import GoalEditor from './GoalEditor.vue';
 
 const editorRef = ref<InstanceType<typeof GoalEditor>>();
@@ -186,6 +188,63 @@ const handlePin = async (item: GoalEntity) => {
 };
 
 const calculateProgress = goalProgressPercent;
+function goalDates(item: GoalEntity) {
+  const start = item.periodStart || item.startDate?.slice(0, 10);
+  const end = item.periodEnd || item.endDate?.slice(0, 10);
+  if (!start && !end) return '无期限';
+  if (start && start === end) return start;
+  const sameYear = start && end && start.slice(0, 4) === end.slice(0, 4);
+  const short =
+    sameYear && item.type < 6 && start.startsWith(dayjs().format('YYYY'));
+  return `${short ? start.slice(5) : start || '不限'} ~ ${
+    sameYear ? end.slice(5) : end || '不限'
+  }`;
+}
+function goalPeriod(item: GoalEntity) {
+  if (!item.cycleRule) return typeMap[item.type]?.label;
+  const interval = item.cycleRule.interval;
+  return `每${interval > 1 ? interval : ''}${cycleUnits[item.type - 1]}`;
+}
+function goalStatus(item: GoalEntity) {
+  if (item.progressError && item.currentValue == null) return '统计失败';
+  const status = goalDisplayStatus(item);
+  if (item.cycleRule && item.status !== 'completed') {
+    if (item.cycleState === 'ended') return '已结束';
+    if (item.cycleState === 'skipped') return '跳过';
+    if (item.cycleState === 'paused') return '已暂停';
+    if (status === 'completed') return '本期达标';
+  }
+  return statusMap[status]?.label;
+}
+function showProgress(item: GoalEntity) {
+  return (
+    item.currentValue != null ||
+    (!item.cycleRule && !item.viewMeasure && item.progressMode !== 'graphql')
+  );
+}
+function goalValue(item: GoalEntity) {
+  if (item.cycleRule) return item.progressError ? '' : cycleSummary(item);
+  if (item.currentValue == null || !item.targetValue) return '';
+  return (
+    String(item.currentValue) +
+    (item.targetOperator === 'gt' ? ' · 目标 ＞ ' : ' / ') +
+    item.targetValue
+  );
+}
+function todayProgress(item: GoalEntity) {
+  const values = item.todayValues;
+  const rule = item.cycleRule;
+  if (!rule || rule.mode === 'total' || !values?.length || item.progressError)
+    return '';
+  if (values.length === 1)
+    return `今日 ${values[0]} / ${
+      rule.conditions[0]?.value
+    }${item.conditionUnits?.[0] ?? ''}`;
+  const met = values.filter(
+    (v, i) => Number(v) >= Number(rule.conditions[i]?.value),
+  ).length;
+  return `今日已达 ${met} 项，需 ${rule.required} 项`;
+}
 
 const getStatusBadgeColor = (status: ProgressStatus) => {
   switch (status) {
@@ -291,12 +350,12 @@ const getStatusBadgeColor = (status: ProgressStatus) => {
         >
           <!-- Card Header -->
           <div>
-            <div class="mb-3 flex items-start justify-between">
+            <div class="mb-2 flex flex-wrap items-center justify-between">
               <ATag
                 :color="typeMap[item.type]?.color || 'default'"
                 class="m-0 border-0 font-medium"
               >
-                {{ typeMap[item.type]?.label }}
+                {{ goalPeriod(item) }}
               </ATag>
               <div class="flex items-center gap-1.5">
                 <HomePinButton
@@ -310,19 +369,11 @@ const getStatusBadgeColor = (status: ProgressStatus) => {
                   class="h-2 w-2 rounded-full"
                   :class="getStatusBadgeColor(goalDisplayStatus(item))"
                 ></div>
-                <span class="text-xs text-muted-foreground">{{
-                  statusMap[goalDisplayStatus(item)]?.label
+                <span class="whitespace-nowrap text-xs text-muted-foreground">{{
+                  goalStatus(item)
                 }}</span>
               </div>
             </div>
-
-            <p
-              v-if="item.progressError"
-              role="alert"
-              class="mb-2 text-xs text-destructive"
-            >
-              {{ item.progressError }}
-            </p>
             <h3
               class="mb-2 line-clamp-2 text-lg font-bold text-card-foreground"
               :title="item.title"
@@ -350,24 +401,32 @@ const getStatusBadgeColor = (status: ProgressStatus) => {
           </div>
 
           <!-- Card Footer -->
-          <div class="mt-4">
+          <div class="mt-3">
+            <p
+              v-if="item.progressError"
+              role="alert"
+              class="mb-2 break-all text-xs text-destructive"
+            >
+              {{ item.progressError }}
+            </p>
+            <p
+              v-if="goalValue(item)"
+              class="mb-1 break-all text-base font-medium tabular-nums"
+            >
+              {{ goalValue(item) }}
+            </p>
+            <p
+              v-if="todayProgress(item)"
+              class="mb-1 text-sm text-muted-foreground"
+            >
+              {{ todayProgress(item) }}
+            </p>
             <div
               class="mb-2 flex items-center justify-between text-xs text-muted-foreground"
             >
               <div class="flex items-center gap-1">
                 <CalendarOutlined />
-                <span v-if="item.startDate || item.endDate">
-                  {{
-                    item.startDate
-                      ? dayjs(item.startDate).format('MM-DD')
-                      : '不限'
-                  }}
-                  ~
-                  {{
-                    item.endDate ? dayjs(item.endDate).format('MM-DD') : '不限'
-                  }}
-                </span>
-                <span v-else>无期限</span>
+                <span>{{ goalDates(item) }}</span>
               </div>
               <span
                 class="font-medium"
@@ -376,10 +435,11 @@ const getStatusBadgeColor = (status: ProgressStatus) => {
                     goalDisplayStatus(item) === PROGRESS_STATUS.COMPLETED,
                 }"
               >
-                {{ calculateProgress(item) }}%
+                {{ !showProgress(item) ? '—' : `${calculateProgress(item)}%` }}
               </span>
             </div>
             <AProgress
+              v-if="showProgress(item)"
               :percent="calculateProgress(item)"
               :show-info="false"
               size="small"

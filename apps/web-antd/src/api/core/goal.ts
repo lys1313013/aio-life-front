@@ -1,12 +1,14 @@
 import type { ProgressStatus } from './progress-status';
+
+import type { ApiRequests, GoalCycleReq, GoalDayVO } from '#/api/payload';
+
+import { pickPayload, pickQuery } from '#/api/payload';
+import { requestClient } from '#/api/request';
+
 import { goalDisplayStatus } from './goal-progress';
+
 export { goalDisplayStatus };
 export { goalAchieved, goalProgressPercent } from './goal-progress';
-
-import type { ApiRequests } from '#/api/payload';
-
-import { pickPayload } from '#/api/payload';
-import { requestClient } from '#/api/request';
 
 export interface GoalEntity {
   id?: string;
@@ -16,12 +18,24 @@ export interface GoalEntity {
   type: number; // 1: 日, 2: 周, 3: 月, 4: 季度, 5: 半年, 6: 年度, 7～10: 长期目标
   status: ProgressStatus;
   progress: number;
-  progressMode?: 'manual' | 'graphql';
+  progressMode?: 'graphql' | 'manual' | 'view';
+  cycleRule?: GoalCycleReq;
+  viewMeasure?: ApiRequests['StatisticMeasureReq'];
+  periodStart?: string;
+  periodEnd?: string;
+  periodDays?: GoalDayVO[];
+  eligibleDays?: number;
+  achievedDays?: number;
+  conditionNames?: string[];
+  conditionUnits?: string[];
+  periodValues?: number[];
+  todayValues?: number[];
+  cycleState?: string;
   progressQuery?: string;
   progressVariables?: string;
   progressVariableBindings?: string;
   progressValuePath?: string;
-  targetOperator?: 'gte' | 'gt';
+  targetOperator?: 'gt' | 'gte';
   progressCheckedAt?: string;
   progressVersion?: string;
   progressError?: string;
@@ -134,5 +148,27 @@ export function previewGoalProgress(
   return requestClient.post<GoalProgressPreview>(
     '/goals/progress/preview',
     pickPayload('GoalProgressPreviewReq', data),
+  );
+}
+
+export async function previewPeriod(data: ApiRequests['GoalCreateReq']) {
+  return requestClient.post<GoalEntity>(
+    '/goals/period/preview',
+    pickPayload('GoalCreateReq', data),
+  );
+}
+export async function getGoalPeriod(id: string, date: string) {
+  const path = `/goals/${id}/period`;
+  return requestClient.get<GoalEntity>(path, {
+    params: pickQuery(path, { date }),
+  });
+}
+export async function recordGoalDay(
+  id: string,
+  input: ApiRequests['GoalEntryReq'],
+) {
+  return requestClient.put<GoalEntity>(
+    `/goals/${id}/entry`,
+    pickPayload('GoalEntryReq', input),
   );
 }
