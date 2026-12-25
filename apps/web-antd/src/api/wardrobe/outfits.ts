@@ -16,7 +16,7 @@ export const outfitApi = {
     keyword?: string;
     page: number;
     pageSize: number;
-    scene?: string;
+    scene?: string[];
     season?: string[];
     sort?: string;
   }) => getQuery<WardrobeOutfitPageVO>(path, params),

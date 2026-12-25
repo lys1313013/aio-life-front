@@ -34,6 +34,7 @@ import {
   readLook,
   stockTabs,
   suggestions,
+  toggle,
 } from './model';
 
 export interface Start {
@@ -334,7 +335,7 @@ export function useEditor(api: OutfitApi, library: Library) {
       return null;
     const run = revision;
     const row = { ...look.value, ...details };
-    if (['全部', '其他'].includes(row.scene.trim()))
+    if (row.scene.some((s) => !validScene(s)))
       throw new Error('请填写具体场景，或留空');
     const patch = changes(row, original.value);
     if (row.id && Object.keys(patch).length === 1) return false;
@@ -401,6 +402,14 @@ export { copyPieces };
 
 type Details = Pick<Look, 'name' | 'rating' | 'remark' | 'scene' | 'season'>;
 
+function validScene(label: string) {
+  return (
+    !!label.trim() &&
+    !['全部', '其他'].includes(label.trim()) &&
+    label.length <= 50
+  );
+}
+
 // 弹窗编辑单独的副本，取消不改变画布，提交失败保留本次输入。
 export function useDetails(editor: Editor) {
   const { name, rating, remark, scene, season } = editor.look;
@@ -408,23 +417,35 @@ export function useDetails(editor: Editor) {
     name,
     rating,
     remark,
-    scene,
+    scene: [...scene],
     season: [...season],
   });
-  const custom = ref(!!scene && !suggestions.includes(scene));
+  const custom = ref(false);
+  const draft = ref('');
+  const extras = computed(() => {
+    const selected = form.scene.filter((s) => !suggestions.includes(s));
+    if (!custom.value) return selected;
+    const options = [...selected, ...editor.recent];
+    return [...new Set(options)];
+  });
   function chosen(value: string) {
-    return value === '其他'
-      ? custom.value
-      : !custom.value && form.scene === value;
+    return value === '其他' ? custom.value : form.scene.includes(value);
   }
   function chooseScene(value: string) {
     if (value === '其他') {
       custom.value = !custom.value;
-      form.scene = '';
+      draft.value = '';
     } else {
-      form.scene = chosen(value) ? '' : value;
-      custom.value = false;
+      form.scene = toggle(form.scene, value);
     }
   }
-  return { form, custom, chosen, chooseScene };
+  // 点击加号或直接保存都收下最后一项，重复输入不取消已有选择。
+  function addScene() {
+    const label = draft.value.trim();
+    if (label && !validScene(label)) return false;
+    if (label && !chosen(label)) form.scene.push(label);
+    draft.value = '';
+    return true;
+  }
+  return { form, custom, draft, extras, chosen, chooseScene, addScene };
 }

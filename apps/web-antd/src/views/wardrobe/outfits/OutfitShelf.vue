@@ -87,13 +87,20 @@ async function remove(row: Look) {
         <template #prefix><SearchOutlined /></template>
       </Input>
     </div>
-    <div v-if="shelf.scenes.length > 0" class="scenes" aria-label="场景筛选">
+    <div
+      v-if="shelf.scenes.length > 0"
+      class="scenes"
+      role="group"
+      aria-label="场景筛选"
+    >
       <button
         v-for="s in ['', ...shelf.scenes]"
         :key="s"
         type="button"
-        :aria-pressed="(shelf.filters.scene || '') === s"
-        @click="shelf.filter({ scene: s || undefined })"
+        :aria-pressed="
+          s ? !!shelf.filters.scene?.includes(s) : !shelf.filters.scene?.length
+        "
+        @click="shelf.toggleScene(s)"
       >
         {{ s || '全部' }}
       </button>
@@ -128,9 +135,12 @@ async function remove(row: Look) {
           >
             <OutfitBoard :look="row" />
             <strong v-if="row.name">{{ row.name }}</strong>
-            <span class="summary" :class="{ 'mt-3': !row.name }">{{
-              summary(row)
-            }}</span>
+            <span
+              class="summary"
+              :title="summary(row)"
+              :class="{ 'mt-3': !row.name }"
+              >{{ summary(row) }}</span
+            >
             <ItemPreferenceStatus :rating="row.rating" />
           </button>
           <Popconfirm
@@ -293,6 +303,11 @@ async function remove(row: Look) {
   margin: 11px 0 3px;
 }
 .open .summary {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  overflow-wrap: anywhere;
   font-size: 12px;
   color: hsl(var(--muted-foreground));
 }

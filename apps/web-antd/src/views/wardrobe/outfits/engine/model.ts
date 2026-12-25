@@ -30,7 +30,7 @@ export interface Look {
   version: number;
   name: string;
   season: string[];
-  scene: string;
+  scene: string[];
   rating: number;
   remark: string;
   displayMode: Mode;
@@ -38,7 +38,7 @@ export interface Look {
 }
 export interface Filters {
   keyword?: string;
-  scene?: string;
+  scene?: string[];
   season?: string[];
   sort?: 'RATING_ASC' | 'RATING_DESC';
   itemId?: string;
@@ -69,7 +69,7 @@ export function blank(): Look {
     version: 0,
     displayMode: 'FLAT',
     season: [],
-    scene: '',
+    scene: [],
     rating: 0,
     remark: '',
     pieces: [],
@@ -84,6 +84,9 @@ export function readLook(row: WardrobeOutfitVO, copy = false): Look {
   if (
     !row.items?.length ||
     !row.version ||
+    (row.scene !== null &&
+      (!Array.isArray(row.scene) ||
+        row.scene.some((s) => typeof s !== 'string'))) ||
     (row.name !== null && typeof row.name !== 'string') ||
     (row.displayMode !== 'WEAR' && row.displayMode !== 'FLAT')
   ) {
@@ -110,7 +113,7 @@ export function readLook(row: WardrobeOutfitVO, copy = false): Look {
   return {
     id: copy ? '' : checkedId(row.id),
     name: copy && name ? `${name.slice(0, 97)} 副本` : name,
-    scene: row.scene ?? '',
+    scene: row.scene ?? [],
     season: row.season ?? [],
     rating: row.rating,
     remark: row.remark ?? '',
@@ -122,7 +125,7 @@ export function readLook(row: WardrobeOutfitVO, copy = false): Look {
 export function payload(look: Look): OutfitCreateReq {
   return {
     name: look.name.trim() || null,
-    scene: look.scene.trim() || null,
+    scene: look.scene.slice(),
     season: look.season.slice(),
     rating: look.rating,
     remark: look.remark.trim() || null,
@@ -144,7 +147,11 @@ export function changes(look: Look, initial: OutfitCreateReq): OutfitUpdateReq {
   return patch;
 }
 export function summary(look: Look) {
-  return [`${look.pieces.length} 件`, look.scene, look.season.join('')]
+  return [
+    `${look.pieces.length} 件`,
+    look.scene.join('、'),
+    look.season.join(''),
+  ]
     .filter(Boolean)
     .join(' · ');
 }

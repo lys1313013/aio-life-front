@@ -5,6 +5,8 @@ import type { WardrobeOutfitVO } from '#/api/payload';
 
 import { ref } from 'vue';
 
+import { PlusOutlined } from '@ant-design/icons-vue';
+
 import { AppModal } from '#/components/app-modal';
 import ItemPreferences from '#/components/ItemPreferences.vue';
 
@@ -19,7 +21,8 @@ const emit = defineEmits<{
   unchanged: [];
 }>();
 const error = ref('');
-const { form, custom, chooseScene } = useDetails(props.editor);
+const { form, custom, draft, extras, chosen, chooseScene, addScene } =
+  useDetails(props.editor);
 const showRemark = ref(!!form.remark);
 const neutral = {
   type: 'default' as const,
@@ -30,8 +33,12 @@ const neutral = {
     boxShadow: 'none',
   },
 };
+function commitScene() {
+  error.value = addScene() ? '' : '请填写具体场景，或留空';
+  return !error.value;
+}
 async function save() {
-  error.value = '';
+  if (!commitScene()) return;
   try {
     const result = await props.editor.save(form);
     if (result === false) emit('unchanged');
@@ -58,10 +65,7 @@ async function save() {
     <div class="details">
       <OutfitBoard :look="editor.look" class="preview" />
       <label
-        >名称<input
-          v-model="form.name"
-          maxlength="100"
-          placeholder="选填"
+        >名称<input v-model="form.name" maxlength="100" placeholder="选填"
       /></label>
       <ItemPreferences
         v-model:rating="form.rating"
@@ -89,30 +93,44 @@ async function save() {
             v-for="s in [...suggestions, '其他']"
             :key="s"
             type="button"
-            :aria-pressed="s === '其他' ? custom : !custom && form.scene === s"
+            :aria-pressed="chosen(s)"
+            :disabled="editor.saving"
             @click="chooseScene(s)"
           >
             {{ s }}
           </button>
         </div>
-        <template v-if="custom">
+        <div v-if="custom" class="scene-input" data-enter-submit="ignore">
           <input
-            v-model="form.scene"
+            v-model="draft"
             aria-label="自定义场景"
             maxlength="50"
             placeholder="输入场景"
+            :disabled="editor.saving"
+            @keydown.enter.stop="!$event.isComposing && commitScene()"
           />
-          <div v-if="editor.recent.length > 0" class="recent">
-            <button
-              v-for="s in editor.recent"
-              :key="s"
-              type="button"
-              @click="form.scene = s"
-            >
-              {{ s }}
-            </button>
-          </div>
-        </template>
+          <button
+            type="button"
+            aria-label="添加场景"
+            :disabled="editor.saving || !draft.trim()"
+            @click="commitScene"
+          >
+            <PlusOutlined />
+          </button>
+        </div>
+        <div v-if="extras.length > 0" class="recent">
+          <button
+            v-for="s in extras"
+            :key="s"
+            type="button"
+            :title="s"
+            :aria-pressed="chosen(s)"
+            :disabled="editor.saving"
+            @click="chooseScene(s)"
+          >
+            {{ s }}
+          </button>
+        </div>
       </div>
       <button
         class="more"
@@ -172,7 +190,23 @@ textarea {
   flex: 1;
   white-space: nowrap;
 }
-.choices button[aria-pressed='true'] {
+.scene-input {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+.scene-input input {
+  min-width: 0;
+}
+.scene-input button {
+  flex: 0 0 44px;
+  height: 44px;
+}
+.scene-input button:disabled {
+  opacity: 0.4;
+}
+.choices button[aria-pressed='true'],
+.recent button[aria-pressed='true'] {
   background: hsl(var(--foreground));
   color: hsl(var(--background));
 }

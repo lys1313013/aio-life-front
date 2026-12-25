@@ -4,7 +4,7 @@ import type { WardrobeOutfitVO } from '#/api/payload';
 
 import { computed, reactive, ref } from 'vue';
 
-import { readLook } from './model';
+import { readLook, toggle } from './model';
 
 export function useCollection(api: OutfitApi, pageSize = 20) {
   const rows = ref<Look[]>([]);
@@ -60,9 +60,15 @@ export function useCollection(api: OutfitApi, pageSize = 20) {
         if (target === 1) {
           if (!Array.isArray(result.scenes)) throw new Error('搭配场景异常');
           labels = result.scenes;
-          if (filters.value.scene && !labels.includes(filters.value.scene)) {
-            filters.value = { ...filters.value, scene: undefined };
-            continue;
+          const selected = filters.value.scene ?? [];
+          const valid = selected.filter((s) => labels.includes(s));
+          if (valid.length !== selected.length) {
+            filters.value = {
+              ...filters.value,
+              scene: valid.length > 0 ? valid : undefined,
+            };
+            // 任一匹配时，移除部分失效选项不改变结果；全部失效才需重查。
+            if (valid.length === 0) continue;
           }
         }
         const seen = new Set(combined.map((row) => row.id));
@@ -103,6 +109,12 @@ export function useCollection(api: OutfitApi, pageSize = 20) {
       searchTimer = setTimeout(() => void load(), 250);
     } else void load();
   }
+  function toggleScene(label: string) {
+    const selected = filters.value.scene ?? [];
+    const scene = label ? toggle(selected, label) : [];
+    if (label || selected.length > 0)
+      filter({ scene: scene.length > 0 ? scene : undefined });
+  }
   function more() {
     if (pending.value || failure.value || !hasMore.value) return;
     void load(page.value + 1);
@@ -127,10 +139,10 @@ export function useCollection(api: OutfitApi, pageSize = 20) {
       !page.value ||
       f.keyword ||
       f.season?.length ||
-      f.scene ||
+      f.scene?.length ||
       f.sort ||
       f.itemId ||
-      (old?.scene && old.scene !== row.scene)
+      (hasMore.value && old?.scene.some((s) => !row.scene.includes(s)))
     ) {
       void refresh();
       return;
@@ -140,11 +152,10 @@ export function useCollection(api: OutfitApi, pageSize = 20) {
       page.value * pageSize,
     );
     if (!old) total.value++;
-    if (row.scene)
-      scenes.value = [
-        row.scene,
-        ...scenes.value.filter((s) => s !== row.scene),
-      ];
+    const labels = hasMore.value
+      ? [...row.scene, ...scenes.value]
+      : rows.value.flatMap((p) => p.scene);
+    scenes.value = [...new Set(labels)];
   }
   async function remove(row: Look) {
     if (removing.value.includes(row.id)) return;
@@ -160,12 +171,13 @@ export function useCollection(api: OutfitApi, pageSize = 20) {
         pending.value ||
         failure.value ||
         !visible ||
+        filters.value.scene?.length ||
         total.value > rows.value.length
       ) {
         await refresh();
-      } else if (row.scene && !rows.value.some((p) => p.scene === row.scene)) {
-        scenes.value = scenes.value.filter((s) => s !== row.scene);
-        if (filters.value.scene === row.scene) filter({ scene: undefined });
+      } else {
+        const used = new Set(rows.value.flatMap((p) => p.scene));
+        scenes.value = scenes.value.filter((s) => used.has(s));
       }
     } finally {
       if (run === owner)
@@ -184,6 +196,7 @@ export function useCollection(api: OutfitApi, pageSize = 20) {
     hasMore,
     load,
     filter,
+    toggleScene,
     more,
     retry,
     refresh,

@@ -916,7 +916,7 @@ export interface NotificationPreferenceUpdateReq_Item {
 
 export interface OutfitCreateReq {
   name?: null | string;
-  scene?: null | string;
+  scene?: Array<string> | null;
   season?: Array<string> | null;
   displayMode?: string;
   rating?: number;
@@ -926,7 +926,7 @@ export interface OutfitCreateReq {
 
 export interface OutfitFields {
   name?: null | string;
-  scene?: null | string;
+  scene?: Array<string> | null;
   season?: Array<string> | null;
   displayMode?: string;
   rating?: number;
@@ -958,7 +958,7 @@ export interface OutfitLayoutReq {
 
 export interface OutfitUpdateReq {
   name?: null | string;
-  scene?: null | string;
+  scene?: Array<string> | null;
   season?: Array<string> | null;
   displayMode?: string;
   rating?: number;
@@ -6988,7 +6988,7 @@ export interface WardrobeOutfitPageVO {
 export interface WardrobeOutfitVO {
   id: null | string;
   name: null | string;
-  scene: null | string;
+  scene: Array<string> | null;
   season: Array<string> | null;
   displayMode: null | string;
   rating: number;
