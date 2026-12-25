@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type {
   ScheduledJobLogVO,
+  ScheduledJobUpdateRequest,
   ScheduledJobVO,
 } from '#/api/core/scheduled-job';
 
@@ -26,6 +27,7 @@ import {
   Button,
   Empty,
   Input,
+  InputNumber,
   message,
   Pagination,
   Popconfirm,
@@ -37,6 +39,7 @@ import {
 } from 'ant-design-vue';
 
 import {
+  previewScheduledJob,
   queryScheduledJobLogs,
   queryScheduledJobs,
   runScheduledJob,
@@ -46,6 +49,7 @@ import { AppModal } from '#/components/app-modal';
 
 const jobs = ref<ScheduledJobVO[]>([]);
 const loading = ref(false);
+let refreshing = false;
 const loaded = ref(false);
 const loadFailed = ref(false);
 const busy = ref<Record<string, boolean>>({});
@@ -53,7 +57,37 @@ const toggling = shallowReactive(new Map<string, ScheduledJobVO>());
 const editing = ref<null | ScheduledJobVO>(null);
 const editOpen = ref(false);
 const saving = ref(false);
-const mode = ref<'cron' | 'daily'>('daily');
+const mode = ref<'daily' | ScheduledJobVO['scheduleType']>('daily');
+const intervalMode = computed(
+  () => mode.value === 'FIXED_DELAY' || mode.value === 'FIXED_RATE',
+);
+const units = [
+  { label: '秒', value: 1000 },
+  { label: '分钟', value: 60_000 },
+  { label: '小时', value: 3_600_000 },
+];
+function duration(ms: number) {
+  const unit =
+    ms > 0 && ms % 3_600_000 === 0
+      ? units[2]!
+      : ms > 0 && ms % 60_000 === 0
+        ? units[1]!
+        : units[0]!;
+  return { amount: ms / unit.value, unit: unit.value, label: unit.label };
+}
+function rule(job: ScheduledJobVO) {
+  if (job.scheduleType === 'CRON') return job.cron;
+  const period = duration(job.intervalMs!);
+  const time = `${period.amount} ${period.label}`;
+  return job.scheduleType === 'FIXED_DELAY'
+    ? `完成后等待 ${time}`
+    : `每 ${time}一次`;
+}
+const interval = ref(duration(60_000));
+const initial = ref(duration(0));
+const preview = ref('');
+const previewing = ref(false);
+let previewVersion = 0;
 const dailyTime = ref('07:00');
 const cron = ref('0 0 7 * * ?');
 const formError = ref('');
@@ -70,7 +104,7 @@ let logVersion = 0;
 let poll: ReturnType<typeof setInterval> | undefined;
 let active = true;
 const effectiveCron = computed(() => {
-  if (mode.value === 'cron') return cron.value.trim();
+  if (mode.value === 'CRON') return cron.value.trim();
   const [hours, minutes] = dailyTime.value.split(':');
   return `0 ${Number(minutes)} ${Number(hours)} * * ?`;
 });
@@ -89,9 +123,10 @@ const statusColors = {
   SUCCESS: 'success',
 };
 
-async function loadJobs() {
+async function loadJobs(background = false) {
   const version = ++listVersion;
-  loading.value = true;
+  refreshing = true;
+  loading.value = !background;
   try {
     const result = await queryScheduledJobs();
     if (version !== listVersion) return;
@@ -101,11 +136,15 @@ async function loadJobs() {
   } catch {
     if (version === listVersion) loadFailed.value = true;
   } finally {
-    if (version === listVersion) loading.value = false;
+    if (version === listVersion) {
+      loading.value = false;
+      refreshing = false;
+    }
   }
 }
 function replaceJob(updated: ScheduledJobVO) {
   ++listVersion;
+  refreshing = false;
   loading.value = false;
   jobs.value = jobs.value.map((job) => (job.id === updated.id ? updated : job));
 }
@@ -118,7 +157,10 @@ async function toggle(job: ScheduledJobVO) {
   try {
     replaceJob(
       await updateScheduledJob(job.id, {
+        scheduleType: job.scheduleType,
         cron: job.cron,
+        intervalMs: job.intervalMs,
+        initialDelayMs: job.initialDelayMs,
         isEnabled,
         revision: job.revision,
       }),
@@ -132,17 +174,55 @@ async function toggle(job: ScheduledJobVO) {
 function edit(job: ScheduledJobVO) {
   if (toggling.has(job.id)) return;
   editing.value = { ...job };
-  cron.value = job.cron;
+  cron.value = job.cron ?? '0 0 7 * * ?';
+  interval.value = duration(job.intervalMs ?? 60_000);
+  initial.value = duration(job.initialDelayMs ?? 0);
   formError.value = '';
-  const daily = /^0 (\d{1,2}) (\d{1,2}) \* \* [*?]$/.exec(job.cron);
-  mode.value = daily ? 'daily' : 'cron';
+  const daily = /^0 (\d{1,2}) (\d{1,2}) \* \* [*?]$/.exec(job.cron ?? '');
+  mode.value = daily ? 'daily' : job.scheduleType;
   dailyTime.value = daily
     ? `${daily[2]!.padStart(2, '0')}:${daily[1]!.padStart(2, '0')}`
     : '07:00';
   editOpen.value = true;
 }
-async function save() {
-  if (!editing.value || saving.value) return;
+watch(
+  [editing, mode, dailyTime, cron, interval, initial],
+  () => {
+    ++previewVersion;
+    preview.value = '';
+    formError.value = '';
+    previewing.value = false;
+  },
+  { deep: true },
+);
+
+function milliseconds(input: ReturnType<typeof duration>) {
+  if (input.amount == null) return Number.NaN;
+  const value = input.amount * input.unit;
+  return Math.abs(value - Math.round(value)) < 0.000_001 &&
+    value <= 2_147_483_647
+    ? Math.round(value)
+    : Number.NaN;
+}
+
+function schedule(job: ScheduledJobVO): ScheduledJobUpdateRequest | undefined {
+  const common = { isEnabled: job.isEnabled, revision: job.revision };
+  if (intervalMode.value) {
+    const intervalMs = milliseconds(interval.value);
+    const initialDelayMs = milliseconds(initial.value);
+    if (!(intervalMs >= 1000 && initialDelayMs >= 0)) {
+      formError.value =
+        '间隔至少 1 秒，首次延迟可为 0。请填写有效时长，最长约 596 小时。';
+      return;
+    }
+    return {
+      ...common,
+      scheduleType: mode.value,
+      intervalMs,
+      initialDelayMs,
+      cron: null,
+    };
+  }
   if (
     (mode.value === 'daily' && !/^\d{2}:\d{2}$/.test(dailyTime.value)) ||
     !effectiveCron.value
@@ -150,15 +230,36 @@ async function save() {
     formError.value = '请填写执行时间';
     return;
   }
+  return {
+    ...common,
+    scheduleType: 'CRON',
+    cron: effectiveCron.value,
+    intervalMs: null,
+    initialDelayMs: null,
+  };
+}
+async function previewTime() {
+  if (!editing.value || previewing.value) return;
+  const data = schedule(editing.value);
+  if (!data) return;
+  const version = ++previewVersion;
+  previewing.value = true;
+  try {
+    const time = await previewScheduledJob(data);
+    if (version === previewVersion) preview.value = time;
+  } catch {
+    /* 请求拦截器提示。 */
+  } finally {
+    if (version === previewVersion) previewing.value = false;
+  }
+}
+async function save() {
+  if (!editing.value || saving.value) return;
+  const data = schedule(editing.value);
+  if (!data) return;
   saving.value = true;
   try {
-    replaceJob(
-      await updateScheduledJob(editing.value.id, {
-        cron: effectiveCron.value,
-        isEnabled: editing.value.isEnabled,
-        revision: editing.value.revision,
-      }),
-    );
+    replaceJob(await updateScheduledJob(editing.value.id, data));
     editOpen.value = false;
     message.success('已保存');
   } catch {
@@ -236,14 +337,38 @@ watch(logOpen, (open) => {
     stopPoll();
   }
 });
-onMounted(() => void loadJobs());
+// 固定延迟的实际完成时间由服务端决定，只在计划到期后读取新排期。
+let schedulePoll: ReturnType<typeof setInterval>;
+onMounted(() => {
+  void loadJobs();
+  schedulePoll = setInterval(() => {
+    if (
+      !active ||
+      document.visibilityState !== 'visible' ||
+      refreshing ||
+      loadFailed.value ||
+      editOpen.value ||
+      logOpen.value ||
+      toggling.size > 0
+    )
+      return;
+    const due = jobs.value.some(
+      ({ nextExecutionTime }) =>
+        nextExecutionTime &&
+        Date.parse(`${nextExecutionTime.replace(' ', 'T')}+08:00`) <=
+          Date.now(),
+    );
+    if (due) void loadJobs(true);
+  }, 5000);
+});
 onActivated(() => {
   active = true;
-  if (!loading.value) void loadJobs();
+  if (!refreshing) void loadJobs();
   startPoll();
 });
 onDeactivated(() => {
   active = false;
+  refreshing = false;
   ++listVersion;
   ++logVersion;
   loading.value = false;
@@ -251,6 +376,7 @@ onDeactivated(() => {
   stopPoll();
 });
 onBeforeUnmount(() => {
+  clearInterval(schedulePoll);
   ++listVersion;
   ++logVersion;
   stopPoll();
@@ -261,7 +387,7 @@ onBeforeUnmount(() => {
   <div class="min-h-full bg-background/50 p-4 lg:p-6">
     <div class="mb-4 flex items-center justify-between gap-3">
       <h2 class="text-xl font-bold text-card-foreground">定时任务</h2>
-      <Button aria-label="刷新任务" :loading="loading" @click="loadJobs">
+      <Button aria-label="刷新任务" :loading="loading" @click="loadJobs()">
         <ReloadOutlined />
       </Button>
     </div>
@@ -307,7 +433,7 @@ onBeforeUnmount(() => {
         <dl class="space-y-2 text-sm">
           <div class="flex flex-wrap justify-between gap-x-4 gap-y-1">
             <dt class="text-muted-foreground">执行规则</dt>
-            <dd class="break-all font-mono">{{ job.cron }}</dd>
+            <dd class="break-all font-mono">{{ rule(job) }}</dd>
           </div>
           <div class="flex flex-wrap justify-between gap-x-4 gap-y-1">
             <dt class="text-muted-foreground">下次执行</dt>
@@ -372,14 +498,16 @@ onBeforeUnmount(() => {
             aria-label="执行方式"
             :options="[
               { label: '每天', value: 'daily' },
-              { label: '自定义 Cron', value: 'cron' },
+              { label: '自定义 Cron', value: 'CRON' },
+              { label: '固定延迟', value: 'FIXED_DELAY' },
+              { label: '固定频率', value: 'FIXED_RATE' },
             ]"
         /></label>
         <label v-if="mode === 'daily'" class="block space-y-2"
           ><span>执行时间（北京时间）</span
           ><Input v-model:value="dailyTime" type="time" aria-label="执行时间"
         /></label>
-        <label v-else class="block space-y-2"
+        <label v-else-if="mode === 'CRON'" class="block space-y-2"
           ><span>Cron（秒 分 时 日 月 周）</span
           ><Input
             v-model:value="cron"
@@ -390,6 +518,49 @@ onBeforeUnmount(() => {
             >秒填写 0～59 的单个整数，每分钟最多一次。</span
           ></label
         >
+        <template v-else>
+          <p class="text-sm text-muted-foreground">
+            {{
+              mode === 'FIXED_DELAY'
+                ? '本次执行结束后，等待指定间隔再执行。'
+                : '按固定间隔触发，跳过执行期间错过的时点。'
+            }}
+          </p>
+          <div
+            v-for="field in [
+              { label: '执行间隔', input: interval },
+              { label: '首次延迟', input: initial },
+            ]"
+            :key="field.label"
+            class="space-y-2"
+          >
+            <span>{{ field.label }}</span>
+            <div class="flex gap-2">
+              <InputNumber
+                v-model:value="field.input.amount"
+                class="min-w-0 flex-1"
+                :aria-label="field.label"
+              />
+              <Select
+                v-model:value="field.input.unit"
+                class="w-24"
+                :aria-label="`${field.label}单位`"
+                :options="units"
+              />
+            </div>
+          </div>
+          <p class="text-sm text-muted-foreground">
+            首次延迟为 0 时，启用或保存已启用的任务将立即触发。
+          </p>
+        </template>
+        <div class="flex flex-wrap items-center gap-2 text-sm">
+          <Button :loading="previewing" @click="previewTime">
+            预览首次执行
+          </Button>
+          <span aria-live="polite">{{
+            preview ? `${preview}（北京时间）` : '按现在启用计算'
+          }}</span>
+        </div>
         <Alert v-if="formError" type="error" :message="formError" />
       </div>
     </AppModal>
@@ -400,6 +571,12 @@ onBeforeUnmount(() => {
       :footer="null"
       :submit-on-enter="false"
     >
+      <p
+        v-if="logJob?.intervalMs && logJob.intervalMs <= 60000"
+        class="text-sm text-muted-foreground"
+      >
+        间隔不超过 1 分钟的自动任务只记录失败，手动执行照常记录。
+      </p>
       <div class="mb-3 flex justify-end">
         <Button aria-label="刷新日志" :loading="logsLoading" @click="retryLogs">
           <ReloadOutlined />

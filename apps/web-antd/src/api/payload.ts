@@ -1131,7 +1131,10 @@ export interface SaveSecondaryLockMenusReq {
 }
 
 export interface ScheduledJobUpdateReq {
-  cron: string;
+  scheduleType: string;
+  intervalMs?: null | number;
+  initialDelayMs?: null | number;
+  cron?: null | string;
   isEnabled: number;
   revision: number;
 }
@@ -2916,6 +2919,9 @@ const fields: Record<string, Record<string, null | string>> = {
     secondaryPassword: null,
   },
   ScheduledJobUpdateReq: {
+    scheduleType: null,
+    intervalMs: null,
+    initialDelayMs: null,
     cron: null,
     isEnabled: null,
     revision: null,
@@ -4578,6 +4584,12 @@ const requestModels: Array<{
     method: 'PUT',
     path: '/relationships/{id}',
     model: 'RelationshipUpdateReq',
+    list: false,
+  },
+  {
+    method: 'POST',
+    path: '/system/scheduled-jobs/preview',
+    model: 'ScheduledJobUpdateReq',
     list: false,
   },
   {
@@ -6486,6 +6498,9 @@ export interface ScheduledJobVO {
   id: null | string;
   jobCode: null | string;
   name: null | string;
+  scheduleType: null | string;
+  intervalMs: null | number;
+  initialDelayMs: null | number;
   cron: null | string;
   isEnabled: null | number;
   revision: null | number;

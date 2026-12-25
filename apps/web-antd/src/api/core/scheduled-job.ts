@@ -7,7 +7,10 @@ export interface ScheduledJobVO {
   id: string;
   jobCode: string;
   name: string;
-  cron: string;
+  scheduleType: 'CRON' | 'FIXED_DELAY' | 'FIXED_RATE';
+  intervalMs: null | number;
+  initialDelayMs: null | number;
+  cron: null | string;
   isEnabled: number;
   revision: number;
   schedulerEnabled: boolean;
@@ -31,6 +34,13 @@ export type ScheduledJobUpdateRequest = ScheduledJobUpdateReq;
 
 export async function queryScheduledJobs() {
   return await requestClient.get<ScheduledJobVO[]>('/system/scheduled-jobs');
+}
+
+export async function previewScheduledJob(data: ScheduledJobUpdateRequest) {
+  return await requestClient.post<string>(
+    '/system/scheduled-jobs/preview',
+    pickPayload('ScheduledJobUpdateReq', data),
+  );
 }
 
 export async function updateScheduledJob(

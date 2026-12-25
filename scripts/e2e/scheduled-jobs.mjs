@@ -9,9 +9,11 @@ const preferencesModule = `/@fs${new URL('../../packages/@core/preferences/src/i
 const id = '9223372036854775806';
 const secondId = '9223372036854775805';
 const seed = [
-  { id, jobCode: 'life.home-card-reminder', name: '首页卡片提醒', cron: '0 30 23 * * ?', isEnabled: 1, revision: 0, schedulerEnabled: true, nextExecutionTime: '2026-10-26 23:30:00' },
-  { id: secondId, jobCode: 'life.weekly-analysis', name: '一周生活分析', cron: '0 0 8 ? * MON', isEnabled: 1, revision: 0, schedulerEnabled: true, nextExecutionTime: '2026-10-26 08:00:00' },
+  { id, jobCode: 'life.home-card-reminder', name: '首页卡片提醒', scheduleType: 'CRON', intervalMs: null, initialDelayMs: null, cron: '0 30 23 * * ?', isEnabled: 1, revision: 0, schedulerEnabled: true, nextExecutionTime: '2026-10-26 23:30:00' },
+  { id: secondId, jobCode: 'life.weekly-analysis', name: '一周生活分析', scheduleType: 'CRON', intervalMs: null, initialDelayMs: null, cron: '0 0 8 ? * MON', isEnabled: 1, revision: 0, schedulerEnabled: true, nextExecutionTime: '2001-01-01 08:00:00' },
+  { id: '9223372036854775804', jobCode: 'life.video-cover', name: '视频封面导入', scheduleType: 'FIXED_DELAY', intervalMs: 5000, initialDelayMs: 15000, cron: null, isEnabled: 1, revision: 0, schedulerEnabled: true, nextExecutionTime: '2026-10-26 08:01:00' },
 ];
+const previews = [];
 let jobs = structuredClone(seed);
 let delay = 0;
 let listGate;
@@ -47,6 +49,7 @@ try {
     let data = [];
     let failure = false;
     if (path === '/system/scheduled-jobs') { data = structuredClone(jobs); failure = failList; if (listGate) await listGate; }
+    else if (path.endsWith('/preview')) { previews.push(route.request().postDataJSON()); data = '2026-10-26 12:30:00'; }
     else if (path.endsWith('/logs')) { logReads.push(Object.fromEntries(url.searchParams)); data = { items: structuredClone(logRows), total: logTotal }; failure = failLogs; }
     else if (path.endsWith('/run')) { runs.push(path); data = null; }
     else if (route.request().method() === 'PUT' && path.startsWith('/system/scheduled-jobs/')) {
@@ -79,7 +82,7 @@ try {
   releaseWrite(); writeGate = undefined;
   await expect(toggle).toBeEnabled();
   assert.equal(writes.at(-1).path, `/system/scheduled-jobs/${id}`);
-  assert.deepEqual(writes.at(-1).body, { cron: '0 30 23 * * ?', isEnabled: 0, revision: 0 });
+  assert.deepEqual(writes.at(-1).body, { scheduleType: 'CRON', intervalMs: null, initialDelayMs: null, cron: '0 30 23 * * ?', isEnabled: 0, revision: 0 });
   failSave = true; await toggle.click();
   await expect.poll(() => writes.length).toBe(2);
   await expect(page.getByText('模拟请求失败').first()).toBeVisible();
@@ -113,6 +116,43 @@ try {
   await expect(main).toBeVisible(); failList = false;
   await page.getByRole('button', { name: '刷新任务' }).click();
   await expect(page.getByText('任务加载失败，请刷新重试')).not.toBeVisible();
+  const video = page.getByRole('region', { name: seed[2].name });
+  await expect(video.getByText('完成后等待 5 秒')).toBeVisible();
+  await video.getByRole('button', { name: '编辑视频封面导入' }).click();
+  const amount = dialog.getByLabel('执行间隔', { exact: true });
+  const initial = dialog.getByLabel('首次延迟', { exact: true });
+  await expect(amount).toHaveValue(/^5(\.0+)?$/);
+  await expect(initial).toHaveValue(/^15(\.0+)?$/);
+  await amount.fill('0');
+  await dialog.getByRole('button', { name: /保\s*存/ }).click();
+  await expect(dialog.getByText(/间隔至少/)).toBeVisible();
+  await amount.fill('3');
+  await initial.fill('0');
+  async function choose(index, label) {
+    await dialog.locator('.ant-select-selector').nth(index).click();
+    await page.locator('.ant-select-dropdown:visible .ant-select-item-option-content').filter({ hasText: label }).first().click();
+  }
+  await choose(1, '分钟');
+  await choose(0, '固定频率');
+  await dialog.getByRole('button', { name: '预览首次执行' }).click();
+  await expect(dialog.getByText(/2026-10-26 12:30:00/)).toBeVisible();
+  assert.deepEqual(previews.at(-1), { scheduleType: 'FIXED_RATE', intervalMs: 180000, initialDelayMs: 0, cron: null, isEnabled: 1, revision: 0 });
+  await dialog.getByRole('button', { name: /保\s*存/ }).click();
+  await expect(dialog).not.toBeVisible();
+  await expect(video.getByText('每 3 分钟一次')).toBeVisible();
+  assert.deepEqual(writes.at(-1).body, previews.at(-1));
+  await video.getByRole('switch').click();
+  await expect(video.getByText('已暂停')).toBeVisible();
+  await expect(video.getByRole('switch')).not.toHaveAttribute('aria-disabled', 'true');
+  assert.deepEqual(writes.at(-1).body, { ...previews.at(-1), isEnabled: 0, revision: 1 });
+  await video.getByRole('button', { name: '编辑视频封面导入' }).click();
+  await choose(0, '自定义 Cron');
+  await dialog.getByLabel('Cron表达式').fill('0 0 8 ? * MON');
+  await dialog.getByRole('button', { name: /保\s*存/ }).click();
+  await expect(video.getByText('0 0 8 ? * MON')).toBeVisible();
+  assert.deepEqual(writes.at(-1).body, { scheduleType: 'CRON', intervalMs: null, initialDelayMs: null, cron: '0 0 8 ? * MON', isEnabled: 0, revision: 2 });
+  jobs[2].isEnabled = 1; jobs[2].nextExecutionTime = '2099-12-31 08:00:00';
+  await expect(video.getByText('2099-12-31 08:00:00')).toBeVisible({ timeout: 8000 });
   const heights = [];
   for (const width of [390, 820, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
@@ -124,14 +164,14 @@ try {
       await expect(page.getByLabel('加载任务')).toBeVisible({ timeout: 20000 });
       const skeletonBox = await page.getByLabel('加载任务').locator(':scope > div').first().boundingBox();
       releaseList(); listGate = undefined;
-      await expect(page.getByRole('region')).toHaveCount(2);
+      await expect(page.getByRole('region')).toHaveCount(seed.length);
       await page.evaluate(async ({ module, theme }) => { const { updatePreferences } = await import(module); updatePreferences({ theme: { mode: theme } }); }, { module: preferencesModule, theme });
       await expect.poll(() => page.evaluate(() => document.documentElement.classList.contains('dark'))).toBe(theme === 'dark');
       const loadedBox = await main.boundingBox();
       assert(Math.abs(skeletonBox.height - loadedBox.height) <= 35, 'initial loading height mismatch');
       delay = 0;
       await page.getByRole('button', { name: '刷新任务' }).click();
-      await expect(page.getByRole('region')).toHaveCount(2);
+      await expect(page.getByRole('region')).toHaveCount(seed.length);
       const before = await main.boundingBox();
       delay = 700;
       await page.getByRole('button', { name: '刷新任务' }).click();
@@ -141,7 +181,7 @@ try {
       await expect(page.getByRole('button', { name: '刷新任务' })).not.toHaveClass(/ant-btn-loading/); delay = 0;
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `${width}/${theme} overflow`);
       await page.screenshot({ path: `${output}/${width}-${theme}.png`, fullPage: true });
-      await main.getByRole('button', { name: `编辑${seed[0].name}` }).click();
+      await video.getByRole('button', { name: '编辑视频封面导入' }).click();
       const editDialog = page.getByRole('dialog');
       await page.screenshot({ path: `${output}/${width}-${theme}-edit.png`, fullPage: true, animations: 'disabled' });
       const box = await page.locator('.app-modal .ant-modal-content').boundingBox();
