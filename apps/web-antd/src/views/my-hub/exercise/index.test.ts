@@ -47,7 +47,7 @@ vi.mock('#/utils/dict-icon', () => ({
 }));
 vi.mock('#/adapter/modal-dialog', () => ({ appDialog: { confirm: vi.fn() } }));
 vi.mock('#/components/app-modal', () => ({
-  AppModal: { template: '<div />' },
+  AppModal: { template: '<div><slot /></div>' },
 }));
 vi.mock('#/components/global-float-btn/index.vue', () => ({
   default: { template: '<div />' },
@@ -303,4 +303,54 @@ it('类型较多时按次数降序分页展示图例，保留停用项名称并�
   );
   expect(JSON.stringify(pie)).not.toContain(missingId);
   expectExerciseTotals(2, 40);
+});
+
+it('运动日历按类型分行，五个图标后显示剩余类型数，按运动量排序且保留完整明细', async () => {
+  const categories = Array.from({ length: 7 }, (_, i) => ({
+    id: String(90 + i),
+    dictLabel: `模拟运动${i}`,
+    icon: `mdi:fixture-${i}`,
+    isEnabled: 1,
+  }));
+  const points = categories.flatMap((_, i) =>
+    categories.slice(0, i + 1).map((item, j) => ({
+      exerciseDate: `2023-01-0${i + 1}`,
+      exerciseTypeId: item.id,
+      exerciseCount: j,
+      recordCount: j === 0 ? 2 : 1,
+    })),
+  );
+  mocks.dictionary.mockResolvedValueOnce({ items: categories, total: 7 });
+  mocks.summary.mockResolvedValueOnce(points);
+  await wrapper
+    .findComponent({ name: 'RangePicker' })
+    .vm.$emit('update:value', [dayjs('2022-12-01'), dayjs('2023-01-01')]);
+  await queryPage();
+  await flushPromises();
+  const calendar = wrapper.get('.exercise-calendar');
+  expect(calendar.text()).toContain('运动 7 天');
+  const days = calendar.findAll('.calendar-dates button');
+  const layouts = [[1], [2], [3], [2, 2], [3, 2], [3, 2], [3, 2]];
+  for (const [i, layout] of layouts.entries()) {
+    const rows = days[i]!.findAll('.icon-row');
+    expect(rows.map((row) => row.findAll('i').length)).toEqual(layout);
+    expect(days[i]!.text()).toBe(i < 5 ? String(i + 1) : `${i + 1}+${i - 4}`);
+  }
+  expect(days[6]!.get('i').attributes('data-icon')).toBe('mdi:fixture-6');
+  expect(days[6]!.attributes('aria-label')).toContain('8 条运动记录');
+  await days[6]!.trigger('click');
+  expect(days[6]!.attributes('aria-expanded')).toBe('true');
+  expect(calendar.text()).toContain('7 种运动');
+  expect(calendar.text()).toContain('模拟运动0');
+  await calendar.get('[aria-label="关闭运动明细"]').trigger('click');
+  expect(
+    calendar.get('[aria-label="运动日历下个月"]').attributes('disabled'),
+  ).toBeDefined();
+  await calendar.get('[aria-label="运动日历上个月"]').trigger('click');
+  expect(calendar.text()).toContain('2022年12月');
+  expect(calendar.text()).toContain('运动 0 天');
+  expect(
+    calendar.get('[aria-label="运动日历上个月"]').attributes('disabled'),
+  ).toBeDefined();
+  expect(mocks.summary).toHaveBeenCalledTimes(1);
 });

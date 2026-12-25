@@ -48,6 +48,7 @@ import { AppModal as Modal } from '#/components/app-modal';
 import GlobalFloatBtn from '#/components/global-float-btn/index.vue';
 import { getCategoryIcon } from '#/utils/dict-icon';
 
+import ExerciseCalendar from './components/ExerciseCalendar.vue';
 import FormDrawerDemo from './form-drawer.vue';
 
 interface RowType {
@@ -106,6 +107,7 @@ const statisticsLoading = ref(false);
 const statisticsError = ref(false);
 let statisticsGeneration = 0;
 let statisticsKey = '';
+const calendarRange = ref<{ endDate?: string; startDate?: string }>();
 let dailyTypeInitialized = false;
 let typesRequest: Promise<void> | undefined;
 
@@ -595,6 +597,10 @@ const reloadStatsData = async (formValues: any, force = true) => {
     if (current !== statisticsGeneration) return;
     statisticsData.value = result;
     statisticsKey = key;
+    calendarRange.value = {
+      startDate: condition.startDate,
+      endDate: condition.endDate,
+    };
     if (!dailyTypeInitialized) {
       const firstType =
         result[0]?.exerciseTypeId ?? dictOptions.value[0]?.value;
@@ -1069,20 +1075,29 @@ const tableReload = () => {
           </Card>
         </div>
 
-        <!-- 按天统计图表 -->
-        <Card class="daily-chart-card mb-3" title="每日运动统计">
-          <template #extra>
-            <Select
-              v-model:value="selectedExerciseType"
-              placeholder="全部运动类型"
-              allow-clear
-              class="w-full sm:w-[180px]"
-              :options="dictOptions"
-              :field-names="{ label: 'label', value: 'value' }"
-            />
-          </template>
-          <EchartsUI ref="dailyChartRef" style="width: 100%; height: 300px" />
-        </Card>
+        <div class="daily-section">
+          <ExerciseCalendar
+            :points="statisticsData"
+            :types="typesById"
+            :start="calendarRange?.startDate"
+            :end="calendarRange?.endDate"
+            :ready="calendarRange !== undefined"
+          />
+          <!-- 按天统计图表 -->
+          <Card class="daily-chart-card mb-3" title="每日运动统计">
+            <template #extra>
+              <Select
+                v-model:value="selectedExerciseType"
+                placeholder="全部运动类型"
+                allow-clear
+                class="w-full sm:w-[180px]"
+                :options="dictOptions"
+                :field-names="{ label: 'label', value: 'value' }"
+              />
+            </template>
+            <EchartsUI ref="dailyChartRef" style="width: 100%; height: 300px" />
+          </Card>
+        </div>
       </div>
     </Spin>
     <!-- 表格区域 -->
@@ -1202,6 +1217,18 @@ const tableReload = () => {
 </template>
 
 <style scoped>
+.daily-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: 12px;
+}
+
+@media (min-width: 1201px) {
+  .daily-section {
+    grid-template-columns: minmax(340px, 400px) minmax(0, 1fr);
+  }
+}
+
 @media (max-width: 1200px) {
   .chart-container {
     grid-template-columns: 1fr;
