@@ -7,6 +7,7 @@ import { itemRating } from '#/constants/item-rating';
 
 import RatingHeart from './RatingHeart.vue';
 
+defineProps<{ disabled?: boolean; ratingOnly?: boolean }>();
 const rating = defineModel<number>('rating', { default: itemRating.unrated });
 const isPinned = defineModel<number>('isPinned', { default: 0 });
 const change = ref<null | { from: number; to: number }>(null);
@@ -95,7 +96,9 @@ function finishMotion(value: number) {
         type="button"
         :aria-label="`${itemRating.label} ${heart.value} 颗红心`"
         :aria-pressed="rating === heart.value"
-        class="relative flex h-11 w-8 items-center justify-center overflow-visible rounded-md hover:bg-muted"
+        :disabled="disabled"
+        :class="ratingOnly ? 'w-11' : 'w-8'"
+        class="relative flex h-11 items-center justify-center overflow-visible rounded-md hover:bg-muted"
         @click="rate(heart.value)"
       >
         <RatingHeart
@@ -136,10 +139,11 @@ function finishMotion(value: number) {
         </span>
       </button>
     </div>
-    <div class="flex min-h-11 items-center gap-2">
+    <div v-if="!ratingOnly" class="flex min-h-11 items-center gap-2">
       固定到首页
       <Switch
         :checked="isPinned === 1"
+        :disabled="disabled"
         aria-label="固定到首页"
         @update:checked="isPinned = $event ? 1 : 0"
       />

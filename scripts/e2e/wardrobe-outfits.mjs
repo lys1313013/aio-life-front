@@ -166,7 +166,7 @@ await page.route(`${origin}/api/**`, async (route) => {
       (row) =>
         (!p.get('itemId') ||
           row.items.some((i) => i.item.id === p.get('itemId'))) &&
-        (!p.get('keyword') || row.name.includes(p.get('keyword'))) &&
+        (!p.get('keyword') || row.name?.includes(p.get('keyword'))) &&
         (!p.has('season') ||
           p.getAll('season').some((s) => row.season?.includes(s))),
     );
@@ -267,6 +267,8 @@ try {
   await button(page, '搭配：深蓝外套').click();
   await page.getByText('用它搭配', { exact: true }).click();
   await expect(button(board, rows[0].name)).toBeVisible();
+  await expect(button(page, '自由平铺')).toHaveAttribute('aria-pressed', 'true');
+  await button(page, '穿着排列').click();
   await expect(stock.locator('.choice')).toHaveCount(rows.length);
   await expect(page.getByText('本地照片')).toHaveCount(0);
   const tabs = stock.getByRole('group', { name: '衣物类型' });
@@ -333,13 +335,25 @@ try {
   await expect(board.locator('.piece')).toHaveCount(8);
   await button(page, '自由平铺').click();
   await button(page, '保存').click();
-  await modal.getByPlaceholder('未命名搭配').fill('珍珠通勤');
+  await modal.getByRole('textbox', { name: '名称', exact: true }).fill('珍珠通勤');
+  const rating = button(modal, '喜爱度 5 颗红心');
+  await expect(rating).toBeInViewport();
+  await expect(modal.getByRole('switch', { name: '固定到首页' })).toHaveCount(
+    0,
+  );
+  await rating.click();
+  await expect(rating).toHaveAttribute('aria-pressed', 'true');
   await button(modal, '秋').click();
   await button(modal, '其他').click();
   await modal.getByPlaceholder('输入场景').fill(' 朋友聚会 ');
   await viewport(1440, 940, 'dark', 'save');
   await modal.locator('[data-modal-confirm]').click();
   await expect(button(page, '打开搭配珍珠通勤')).toBeVisible();
+  const card = button(page, '打开搭配珍珠通勤');
+  await expect(
+    card.getByRole('img', { name: '喜爱度 5 颗红心' }),
+  ).toBeVisible();
+  assert.equal(writes[0].rating, 5);
   assert.equal(writes.length, 1);
   assert.equal(writes[0].scene, '朋友聚会');
   assert.deepEqual(writes[0].season, ['秋']);
@@ -359,17 +373,21 @@ try {
   await expect(board.locator('.piece')).toHaveCount(8);
   await button(page, '保存').click();
   await button(modal, '其他').click();
+  await expect(rating).toHaveAttribute('aria-pressed', 'true');
+  await rating.click();
   conflict = true;
   await modal.locator('[data-modal-confirm]').click();
   await expect(
     page.getByText('搭配已更新或不存在，请重新打开', { exact: true }).first(),
   ).toBeVisible();
   await expect(modal).toHaveCount(1);
+  await expect(rating).toHaveAttribute('aria-pressed', 'false');
   conflict = false;
   await modal.locator('[data-modal-confirm]').click();
   await expect(button(page, '打开搭配珍珠通勤')).toBeVisible();
   await expect(page.locator('.scenes')).toHaveCount(0);
-  assert.deepEqual(writes.at(-1), { version: 1, scene: null });
+  assert.deepEqual(writes.at(-1), { version: 1, scene: null, rating: 0 });
+  await expect(card.getByRole('img', { name: /喜爱度/ })).toHaveCount(0);
   await button(page, '衣物').click();
   await button(page, '搭配：深蓝外套').click();
   await page.getByText('相关搭配', { exact: true }).click();
@@ -385,6 +403,26 @@ try {
   await page.locator('.ant-popconfirm:visible .ant-btn-primary').click();
   await expect(button(page, '打开搭配珍珠通勤 副本')).toHaveCount(0);
   assert.equal(looks.length, 1);
+  await card.click();
+  await expect(board.locator('.piece')).toHaveCount(8);
+  await button(page, '保存').click();
+  await modal.getByRole('textbox', { name: '名称', exact: true }).fill('');
+  await modal.locator('[data-modal-confirm]').click();
+  const unnamed = button(page, '打开搭配');
+  await expect(unnamed).toBeVisible();
+  await expect(unnamed.locator('strong')).toHaveCount(0);
+  await expect(unnamed).toContainText('8 件');
+  assert.deepEqual(writes.at(-1), { version: 2, name: null });
+  await viewport(1440, 940, 'light', 'unnamed');
+  await button(page, '搭配更多操作').click();
+  await page.getByText('复制为新搭配', { exact: true }).click();
+  await expect(board.locator('.piece')).toHaveCount(8);
+  await expect(button(page, '修改搭配名称')).toHaveText('');
+  await button(page, '保存').click();
+  await expect(modal.getByRole('textbox', { name: '名称', exact: true })).toHaveValue('');
+  await modal.locator('[data-modal-confirm]').click();
+  await expect(unnamed).toHaveCount(2);
+  assert.equal(writes.at(-1).name, null);
   assert.deepEqual(errors, []);
   console.log(`PASS wardrobe outfits, writes=${writes.length}`);
 } catch (error) {

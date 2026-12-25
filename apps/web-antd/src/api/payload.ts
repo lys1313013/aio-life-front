@@ -915,7 +915,7 @@ export interface NotificationPreferenceUpdateReq_Item {
 }
 
 export interface OutfitCreateReq {
-  name?: string;
+  name?: null | string;
   scene?: null | string;
   season?: Array<string> | null;
   displayMode?: string;
@@ -925,7 +925,7 @@ export interface OutfitCreateReq {
 }
 
 export interface OutfitFields {
-  name?: string;
+  name?: null | string;
   scene?: null | string;
   season?: Array<string> | null;
   displayMode?: string;
@@ -957,7 +957,7 @@ export interface OutfitLayoutReq {
 }
 
 export interface OutfitUpdateReq {
-  name?: string;
+  name?: null | string;
   scene?: null | string;
   season?: Array<string> | null;
   displayMode?: string;

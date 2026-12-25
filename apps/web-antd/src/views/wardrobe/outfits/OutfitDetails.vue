@@ -6,7 +6,7 @@ import type { WardrobeOutfitVO } from '#/api/payload';
 import { ref } from 'vue';
 
 import { AppModal } from '#/components/app-modal';
-import RatingHeart from '#/components/RatingHeart.vue';
+import ItemPreferences from '#/components/ItemPreferences.vue';
 
 import { useDetails } from './engine/editor';
 import { seasonNames, suggestions, toggle } from './engine/model';
@@ -20,7 +20,7 @@ const emit = defineEmits<{
 }>();
 const error = ref('');
 const { form, custom, chooseScene } = useDetails(props.editor);
-const more = ref(!!form.remark || !!form.rating);
+const showRemark = ref(!!form.remark);
 const neutral = {
   type: 'default' as const,
   style: {
@@ -61,8 +61,13 @@ async function save() {
         >名称<input
           v-model="form.name"
           maxlength="100"
-          placeholder="未命名搭配"
+          placeholder="选填"
       /></label>
+      <ItemPreferences
+        v-model:rating="form.rating"
+        rating-only
+        :disabled="editor.saving"
+      />
       <div>
         <span>适用季节</span>
         <div class="choices">
@@ -112,33 +117,20 @@ async function save() {
       <button
         class="more"
         type="button"
-        :aria-expanded="more"
-        @click="more = !more"
+        :aria-expanded="showRemark"
+        :disabled="editor.saving"
+        @click="showRemark = !showRemark"
       >
-        {{ more ? '收起' : '喜爱度与备注' }}
+        {{ showRemark ? '收起备注' : '添加备注' }}
       </button>
-      <template v-if="more">
-        <div class="flex items-center gap-2">
-          喜爱度
-          <button
-            v-for="n in 5"
-            :key="n"
-            type="button"
-            :aria-label="`${n} 颗心`"
-            :aria-pressed="form.rating === n"
-            @click="form.rating = form.rating === n ? 0 : n"
-          >
-            <RatingHeart class="size-5" :filled="form.rating >= n" />
-          </button>
-        </div>
-        <textarea
-          v-model="form.remark"
-          maxlength="500"
-          rows="2"
-          aria-label="备注"
-          placeholder="备注"
-        ></textarea>
-      </template>
+      <textarea
+        v-if="showRemark"
+        v-model="form.remark"
+        maxlength="500"
+        rows="2"
+        aria-label="备注"
+        placeholder="备注"
+      ></textarea>
       <div v-if="error" role="alert" class="text-destructive">{{ error }}</div>
     </div>
   </AppModal>

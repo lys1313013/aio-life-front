@@ -17,6 +17,9 @@ import {
   Spin,
 } from 'ant-design-vue';
 
+import ItemPreferenceStatus from '#/components/ItemPreferenceStatus.vue';
+import { itemRating } from '#/constants/item-rating';
+
 import { seasonNames, summary, toggle } from './engine/model';
 import OutfitBoard from './OutfitBoard.vue';
 
@@ -115,16 +118,24 @@ async function remove(row: Look) {
             type="button"
             class="open"
             :aria-label="`打开搭配${row.name}`"
+            :aria-description="
+              row.rating > 0
+                ? `${itemRating.label} ${row.rating} 颗红心`
+                : undefined
+            "
             :disabled="shelf.removing.includes(row.id)"
             @click="emit('open', { id: row.id })"
           >
             <OutfitBoard :look="row" />
-            <strong>{{ row.name }}</strong>
-            <span>{{ summary(row) }}</span>
+            <strong v-if="row.name">{{ row.name }}</strong>
+            <span class="summary" :class="{ 'mt-3': !row.name }">{{
+              summary(row)
+            }}</span>
+            <ItemPreferenceStatus :rating="row.rating" />
           </button>
           <Popconfirm
             :open="confirming === row.id"
-            :title="`删除「${row.name}」？`"
+            :title="row.name ? `删除「${row.name}」？` : '删除这套搭配？'"
             ok-text="删除"
             cancel-text="取消"
             @cancel="confirming = ''"
@@ -135,7 +146,7 @@ async function remove(row: Look) {
               <button
                 type="button"
                 class="more"
-                :aria-label="`${row.name}更多操作`"
+                :aria-label="`${row.name || '搭配'}更多操作`"
                 :disabled="shelf.removing.includes(row.id)"
               >
                 <Spin
@@ -270,7 +281,7 @@ async function remove(row: Look) {
   display: block;
 }
 .open strong,
-.open span {
+.open .summary {
   display: block;
   padding-left: 3px;
   padding-right: 34px;
@@ -281,7 +292,7 @@ async function remove(row: Look) {
 .open strong {
   margin: 11px 0 3px;
 }
-.open span {
+.open .summary {
   font-size: 12px;
   color: hsl(var(--muted-foreground));
 }

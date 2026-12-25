@@ -119,8 +119,8 @@ defineExpose({ reload: load });
         :disabled="editor.busy || !!editor.error"
         @click="rename"
       >
-        <strong>{{ editor.look.name || '新建搭配' }}</strong
-        ><EditOutlined />
+        <strong v-if="editor.look.name">{{ editor.look.name }}</strong>
+        <EditOutlined />
       </button>
       <Popover trigger="click" placement="bottomRight">
         <template #content>
@@ -293,7 +293,7 @@ defineExpose({ reload: load });
         v-model="name"
         aria-label="名称"
         maxlength="100"
-        placeholder="未命名搭配"
+        placeholder="选填"
         class="w-full rounded-lg border bg-transparent p-2"
       />
     </AppModal>
