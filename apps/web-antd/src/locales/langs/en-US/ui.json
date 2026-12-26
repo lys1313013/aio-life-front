@@ -1,4 +1,5 @@
 {
+  "startupFailure": "The page could not load. Refresh to try again.",
   "placeholder": {
     "upload": "Upload",
     "select": "Please select",

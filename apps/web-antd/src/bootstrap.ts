@@ -4,6 +4,7 @@ import { registerAccessDirective } from '@vben/access';
 import { registerLoadingDirective } from '@vben/common-ui/es/loading';
 import { preferences } from '@vben/preferences';
 import { initStores } from '@vben/stores';
+import { stopProgress } from '@vben/utils';
 
 import { useTitle } from '@vueuse/core';
 
@@ -12,7 +13,7 @@ import { $t, setupI18n } from '#/locales';
 import { initComponentAdapter } from './adapter/component';
 import { initSetupVbenForm } from './adapter/form';
 import App from './app.vue';
-import { router } from './router';
+import { initialNavigationFailed, router } from './router';
 import { installBindingNavigation } from './router/binding-navigation';
 
 async function bootstrap(namespace: string) {
@@ -47,6 +48,13 @@ async function bootstrap(namespace: string) {
   });
 
   app.mount('#app');
+  try {
+    await router.isReady();
+  } catch {
+    // 首次守卫抛错不会执行 afterEach。接口错误已由请求拦截器提示。
+    initialNavigationFailed.value = true;
+    if (preferences.transition.progress) await stopProgress();
+  }
 }
 
 export { bootstrap };

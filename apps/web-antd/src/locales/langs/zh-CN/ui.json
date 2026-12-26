@@ -1,4 +1,5 @@
 {
+  "startupFailure": "页面加载失败，请刷新后重试。",
   "placeholder": {
     "upload": "上传",
     "select": "请选择",

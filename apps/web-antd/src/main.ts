@@ -26,10 +26,12 @@ async function initApplication() {
   // 启动应用并挂载
   // vue应用主要逻辑及视图
   const { bootstrap } = await import('./bootstrap');
-  await bootstrap(namespace);
-
-  // 移除并销毁loading
-  unmountGlobalLoading();
+  try {
+    await bootstrap(namespace);
+  } finally {
+    // 首次路由解析完成后再移除遮罩，导航失败也不能遮挡错误提示。
+    unmountGlobalLoading();
+  }
 }
 
 initApplication();

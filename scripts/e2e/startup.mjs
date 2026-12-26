@@ -179,6 +179,58 @@ try {
     await page.goto(origin);
     return page;
   }
+  async function checkMenuRecovery(state) {
+    const failure = '模拟菜单读取失败';
+    let releaseMenu;
+    const gate = new Promise((resolve) => {
+      releaseMenu = resolve;
+    });
+    let menuCalls = 0;
+    let homeCalls = 0;
+    const page = await open(state, dist, async (page) => {
+      await page.addInitScript(() => {
+        window.rejections = [];
+        window.addEventListener('unhandledrejection', (event) => {
+          window.rejections.push(event.reason?.message ?? String(event.reason));
+        });
+      });
+      page.on('request', (request) => {
+        if (new URL(request.url()).pathname === '/api/home/cards') homeCalls++;
+      });
+      await page.route(`${origin}/api/menu/all*`, async (route) => {
+        menuCalls++;
+        if (menuCalls > 1) return route.continue();
+        await gate;
+        await route.fulfill({ json: { code: 1, message: failure } });
+      });
+    });
+    const mask = page.locator('#__app-loading__');
+    await expect.poll(() => menuCalls).toBe(1);
+    // 慢菜单响应期间不允许提前卸载首屏遮罩。
+    await page.waitForTimeout(320);
+    assert.ok(await mask.isVisible());
+    releaseMenu();
+    const notice = page.getByText(failure, { exact: true });
+    await notice.waitFor();
+    await mask.waitFor({ state: 'detached' });
+    assert.equal(await page.locator('.ant-message-notice').count(), 1);
+    await notice.waitFor({ state: 'detached' });
+    assert.deepEqual(await page.evaluate(() => window.rejections), []);
+    assert.equal(await page.locator('#nprogress').count(), 0);
+    const refresh = page.getByRole('button', { name: '刷新', exact: true });
+    assert.equal(homeCalls, 0);
+    assert.equal(menuCalls, 1);
+    await refresh.click();
+    await page.getByText('首屏测试闪念', { exact: true }).waitFor();
+    await mask.waitFor({ state: 'detached' });
+    assert.equal(menuCalls, 2);
+    assert.ok(homeCalls > 0);
+    assert.deepEqual(await page.evaluate(() => window.rejections), []);
+    await page.context().close();
+    console.log(
+      '菜单失败仅提示一次，遮罩清除，无未处理拒绝，刷新后重新鉴权进入首页',
+    );
+  }
   async function measure(page, phase) {
     await page.waitForLoadState('networkidle');
     const resources = await page.evaluate(() =>
@@ -247,6 +299,7 @@ try {
   await restored.goBack();
   await restored.getByText('首屏测试闪念', { exact: true }).waitFor();
   await restored.close();
+  if (process.env.STARTUP_BASELINE !== '1') await checkMenuRecovery(state);
   const plainCards = fixtures['/home/cards'];
   fixtures['/home/cards'] = [
     ...plainCards,

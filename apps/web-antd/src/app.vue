@@ -1,12 +1,14 @@
 <script lang="ts" setup>
 import { computed } from 'vue';
 
+import { Fallback } from '@vben/common-ui';
 import { useAntdDesignTokens } from '@vben/hooks';
 import { preferences, usePreferences } from '@vben/preferences';
 
 import { App, ConfigProvider, theme } from 'ant-design-vue';
 
-import { antdLocale } from '#/locales';
+import { $t, antdLocale } from '#/locales';
+import { initialNavigationFailed } from '#/router';
 
 defineOptions({ name: 'App' });
 
@@ -33,7 +35,12 @@ const tokenTheme = computed(() => {
 <template>
   <ConfigProvider :locale="antdLocale" :theme="tokenTheme">
     <App>
-      <RouterView />
+      <Fallback
+        v-if="initialNavigationFailed && $route.matched.length === 0"
+        status="500"
+        :description="$t('ui.startupFailure')"
+      />
+      <RouterView v-else />
     </App>
   </ConfigProvider>
 </template>
