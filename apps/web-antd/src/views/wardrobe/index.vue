@@ -75,6 +75,7 @@ const loading = ref(false);
 const items = ref<WardrobeItemVO[]>([]);
 const categories = ref<CategoryVO[]>([]);
 const stats = ref<null | Omit<WardrobeItemPage, 'items'>>(null);
+const usedCategoryIds = ref<string[]>([]);
 const sort = ref<WardrobeSort>();
 const pageSize = 30;
 const page = ref(1);
@@ -99,6 +100,7 @@ const updatedItems = new Map<
 >();
 let targetPage = 1;
 let itemsRevision = 0;
+let categoryRevision = 0;
 let itemChangeRevision = 0;
 
 watch([selectedCategoryId, selectedSeason, keyword, sort], () => loadItems(1));
@@ -131,12 +133,30 @@ async function loadItems(target = targetPage): Promise<void> {
         const saved = updatedItems.get(item.id);
         return saved && saved.revision > startedAfter ? saved.item : item;
       });
+    if (summary.usedCategoryIds) {
+      categoryRevision++;
+      usedCategoryIds.value = summary.usedCategoryIds;
+    }
     stats.value = summary;
     page.value = target;
   } catch {
     if (request === itemsRevision) failedPage.value = target;
   } finally {
     if (request === itemsRevision) pagePending.value = false;
+  }
+}
+
+// 只有第一页返回已用分类。后续页改分类或删除时保留当前页，单独同步标签。
+async function refreshUsedCategories() {
+  if (targetPage === 1) return;
+  const revision = ++categoryRevision;
+  try {
+    const result = await getWardrobeItems({ page: 1, pageSize: 1 });
+    if (revision === categoryRevision && result.usedCategoryIds) {
+      usedCategoryIds.value = result.usedCategoryIds;
+    }
+  } catch {
+    // 请求客户端已提示，保留已有标签。
   }
 }
 
@@ -194,6 +214,7 @@ const handleDelete = async (id: string) => {
     updatedItems.delete(id);
     items.value = items.value.filter((item) => item.id !== id);
     message.success('删除成功');
+    void refreshUsedCategories();
     // 删除会移动分页边界，补齐当前页并同步总数。
     void loadItems();
   } catch {
@@ -225,11 +246,16 @@ const handleSave = async (data: WardrobeItemSaveReq, id?: string) => {
       'purchasePrice' in data ||
       'season' in data ||
       (sort.value?.startsWith('RATING') && 'rating' in data) ||
-      (selectedCategoryId.value && 'categoryId' in data) ||
+      ('categoryId' in data &&
+        (targetPage === 1 || selectedCategoryId.value)) ||
       (keyword.value && ['name', 'color', 'brand'].some((key) => key in data));
-    if (!id) void loadItems(1);
-    else if (affectsPage) void loadItems();
-    else void reloadItem(id);
+    if (id) {
+      if ('categoryId' in data) void refreshUsedCategories();
+      if (affectsPage) void loadItems();
+      else void reloadItem(id);
+    } else {
+      void loadItems(1);
+    }
   } catch {
     // 请求客户端已提示。
   } finally {
@@ -324,6 +350,7 @@ onMounted(async () => {
             v-model:keyword="keyword"
             v-model:sort="sort"
             :categories="categories"
+            :used-category-ids="usedCategoryIds"
           />
 
           <div class="wardrobe-grid" :aria-busy="pagePending">

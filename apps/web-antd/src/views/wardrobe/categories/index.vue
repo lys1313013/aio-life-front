@@ -150,12 +150,13 @@ onBeforeUnmount(() => {
       role="status"
       aria-label="正在加载衣橱分类"
     >
-      <div v-for="n in (width >= 700 ? 8 : 4)" :key="n" class="category-card flex min-h-36 items-center gap-3">
-        <span class="size-12 animate-pulse rounded-xl bg-muted"></span>
-        <div class="flex-1 space-y-3">
+      <div v-for="n in (width >= 700 ? 8 : 4)" :key="n" class="category-card">
+        <div class="flex min-h-[60px] items-center gap-2">
+          <span class="size-11 animate-pulse rounded-xl bg-muted"></span>
           <div class="h-5 w-1/3 animate-pulse rounded bg-muted"></div>
-          <div class="h-6 w-full animate-pulse rounded bg-muted"></div>
-          <div class="h-6 w-3/4 animate-pulse rounded bg-muted"></div>
+        </div>
+        <div class="ml-[52px] flex min-h-11 flex-wrap gap-2">
+          <span v-for="tag in 4" :key="tag" class="h-8 w-11 animate-pulse rounded-lg bg-muted"></span>
         </div>
       </div>
     </div>
@@ -175,17 +176,17 @@ onBeforeUnmount(() => {
             v-for="row in entries"
             :key="row.id"
             class="flex items-center gap-1"
-            :class="row.parentId ? 'min-h-12 pl-5' : 'min-h-14'"
+            :class="row.parentId ? 'ml-[52px] min-h-12' : 'min-h-[60px]'"
           >
             <button
               type="button"
-              class="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-lg text-left hover:text-primary"
+              class="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg text-left hover:text-primary"
               :aria-label="`查看分类${row.name}`"
               :aria-expanded="row.parentId ? undefined : open"
               :disabled="deleting.has(row.id)"
               @click="view(row)"
             >
-              <CategoryArt :row="row" :class="row.parentId ? 'size-8' : 'size-12'" />
+              <CategoryArt :row="row" :class="row.parentId ? 'size-8' : 'size-11'" />
               <span class="min-w-0 flex-1 break-all" :class="{ 'text-base font-semibold': !row.parentId }">
                 {{ row.name }}
               </span>
@@ -221,24 +222,24 @@ onBeforeUnmount(() => {
           <button
             v-if="open"
             type="button"
-            class="flex min-h-11 w-full items-center gap-2 pl-6 text-primary"
+            class="ml-[52px] flex min-h-12 items-center gap-2 font-medium text-primary"
             :disabled="deleting.has(root.id)"
             :aria-label="`为${root.name}新增子分类`"
             @click="openEditor(undefined, root.id)"
           >
             <PlusOutlined />新增子分类
           </button>
-          <div v-else-if="children.length > 0" class="flex flex-wrap gap-x-2 pb-1">
+          <div v-else-if="children.length > 0" class="flex flex-wrap gap-x-2" :class="{ 'ml-[52px]': root.icon || root.preset }">
             <button
               v-for="child in children"
               :key="child.id"
               type="button"
-              class="min-h-10 max-w-full py-1"
+              class="min-h-11 min-w-11 max-w-full pb-2"
               :aria-label="`查看分类${child.name}`"
               :disabled="deleting.has(child.id)"
               @click="openEditor(child)"
             >
-              <span class="block break-all rounded-lg bg-card px-2.5 py-1 text-sm hover:text-primary">{{ child.name }}</span>
+              <span class="block break-all rounded-lg bg-muted px-2 py-1 text-sm hover:text-primary">{{ child.name }}</span>
             </button>
           </div>
         </section>
@@ -257,8 +258,9 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .category-card {
-  padding: 8px 12px;
-  background: hsl(var(--muted) / 45%);
+  padding: 4px 12px;
+  background: hsl(var(--card));
+  box-shadow: 0 1px 5px hsl(var(--foreground) / 8%);
   border-radius: 16px;
 }
 </style>

@@ -57,6 +57,23 @@ const categories = [
     ],
   },
 ];
+const shirts = [
+  ['T恤', 'shirt'], ['衬衫', 'shirt'], ['卫衣', 'shirt'],
+  ['Polo衫', 'lucide-lab:shirt-folded-buttons'], ['打底衫', 'lucide-lab:shirt-long-sleeve'],
+  ['背心', 'lucide-lab:vest'], ['吊带衫', 'lucide-lab:vest'],
+  ['薄针织衫', 'lucide-lab:sweater'], ['开衫', 'icon-park-outline:clothes-cardigan'],
+];
+const bags = ['icon-park-outline:backpack', 'lucide-lab:bag-hand', 'lucide-lab:bag-hand',
+  'lucide-lab:bag-hand', 'lucide:shopping-bag', 'lucide-lab:bag-hand', 'lucide-lab:bag-hand'];
+for (const [index, group] of categories.entries()) {
+  Object.assign(group, { parentId: null, sortOrder: index, preset: index !== 11,
+    icon: index === 0 ? 'shirt' : index === 12 ? 'lucide-lab:bag-hand' : null });
+  group.children.forEach((child, i) => {
+    if (index === 0 && shirts[i]) child.name = shirts[i][0];
+    Object.assign(child, { children: [], preset: group.preset, sortOrder: i,
+      icon: index === 0 ? shirts[i]?.[1] ?? null : index === 12 ? bags[i] : null });
+  });
+}
 const menu = {
   name: 'WardrobeCategoryAdmin',
   path,
@@ -131,6 +148,22 @@ let rows = [
   sortOrder: i,
   parentId: [1, 2, 10, 11].includes(i) ? root : null,
 }));
+const bottoms = [
+  ['裙子', 'skirt'],
+  ['短裤', 'lucide-lab:shorts'],
+  ['西裤', 'lucide-lab:trousers'],
+  ['卫裤', 'icon-park-outline:clothes-pants-sweat'],
+  ['工装裤', 'lucide-lab:trousers'],
+  ['打底裤', 'lucide-lab:trousers'],
+  ['阔腿裤', 'lucide-lab:trousers'],
+  ['背带裤', 'lucide-lab:trousers'],
+  ['裙裤', 'lucide-lab:skirt'],
+  ['九分裤', 'lucide-lab:trousers'],
+];
+rows.push({ id: '20', name: '下装', icon: 'pants', parentId: null, sortOrder: 1 });
+bottoms.forEach(([name, icon], index) => {
+  rows.push({ id: String(203 + index), name, icon, parentId: '20', sortOrder: index + 3 });
+});
 const errors = [];
 const writes = [];
 const savedItems = [];
@@ -150,6 +183,15 @@ await page.route(`${origin}/api/**`, async (route) => {
     savedItems.push(req.postDataJSON());
     return ok(null);
   }
+  if (key === '/wardrobe/items/81') {
+    const last = fixtures['/wardrobe/items'].at(-1);
+    if (req.method() === 'GET') return ok(last);
+    if (req.method() === 'PUT') {
+      savedItems.push(req.postDataJSON());
+      Object.assign(last, savedItems.at(-1));
+      return ok(null);
+    }
+  }
   if (key === '/wardrobe/items') {
     const params = new URL(req.url()).searchParams;
     const category = params.get('categoryId');
@@ -157,8 +199,12 @@ await page.route(`${origin}/api/**`, async (route) => {
     if (params.get('sort') === 'RATING_DESC') items.sort((a, b) => b.rating - a.rating);
     if (params.get('sort') === 'PRICE_ASC') items.sort((a, b) => a.purchasePrice - b.purchasePrice);
     const totalValue = items.reduce((sum, item) => sum + item.purchasePrice, 0);
-    const usedCategoryIds = params.get('page') === '1' ? fixtures[key].map(row => row.categoryId) : null;
-    return ok({ items, usedCategoryIds, total: items.length, totalValue, seasonCount: { 春: 0, 夏: 0, 秋: 0, 冬: 0 } });
+    const usedCategoryIds = params.get('page') === '1'
+      ? [...new Set(fixtures[key].map(row => row.categoryId))] : null;
+    const size = Number(params.get('pageSize'));
+    const start = (Number(params.get('page')) - 1) * size;
+    return ok({ items: items.slice(start, start + size), usedCategoryIds,
+      total: items.length, totalValue, seasonCount: { 春: 0, 夏: 0, 秋: 0, 冬: 0 } });
   }
   if (Object.hasOwn(fixtures, key)) return ok(fixtures[key]);
   if (key === path || key.startsWith(`${path}/`)) {
@@ -217,39 +263,79 @@ async function checkCategorySelection(shot) {
   await sort.click();
   await tree.getByText('价格从低到高', { exact: true }).click();
   await expect(names).toHaveText(['通勤背包', '旅行背包']);
-  await filter.click();
-  await expect(tree.getByText('上衣', { exact: true })).toBeVisible();
-  await expect(tree.getByText('上衣 / 模拟子类1', { exact: true })).toHaveCount(
-    0,
-  );
-  await filter.getByRole('combobox').fill('双肩包');
-  await expect(tree.getByText('通勤 / 双肩包', { exact: true })).toBeVisible();
-  await expect(tree.getByText('包袋 / 双肩包', { exact: true })).toBeInViewport(
-    { ratio: 1 },
-  );
+  const tabs = page.getByRole('group', { name: '衣物类型筛选' });
+  const tab = (name) => tabs.getByRole('button', { name, exact: true });
+  await expect(tabs.getByRole('button')).toHaveText(['全部', '通勤 / 双肩包', '包袋 / 双肩包']);
+  await tab('通勤 / 双肩包').click();
+  await expect(names).toHaveText(['通勤背包']);
+  await expect(filter).toContainText('通勤 / 双肩包');
+  await tab('全部').click();
+  await expect(names).toHaveText(['通勤背包', '旅行背包']);
+  await shot('tabs');
+  const picker = page.getByRole('dialog', { name: '选择衣物分类' });
+  const option = (name) => picker.getByRole('button', { name, exact: true });
+  const nav = picker.getByRole('navigation', { name: '衣物分类导航' });
+  const search = picker.getByPlaceholder('搜索分类');
+  await button('全部分类').click();
+  await expect(option('上衣 / 衬衫').locator('img')).toBeInViewport();
   await shot('filter');
-  await tree.getByText('包袋 / 双肩包', { exact: true }).click();
+  await nav.getByText('包袋', { exact: true }).click();
+  await expect(option('包袋 / 双肩包')).toBeInViewport({ ratio: 1 });
+  await expect(nav.getByText('包袋', { exact: true })).toHaveAttribute('aria-current', 'true');
+  await option('包袋 / 双肩包').click();
   await expect(filter).toContainText('包袋 / 双肩包');
   await expect(names).toHaveText(['旅行背包']);
-  await filter.hover();
-  await filter.locator('.ant-select-clear').click();
+  await expect(tab('包袋 / 双肩包')).toHaveAttribute('aria-pressed', 'true');
+  await button('全部分类').click();
+  await expect(option('包袋 / 双肩包')).toHaveAttribute('aria-pressed', 'true');
+  await expect(option('包袋 / 双肩包')).toBeInViewport({ ratio: 1 });
+  await search.fill('不存在的分类');
+  await expect(picker.getByText('没有匹配的分类')).toBeVisible();
+  await search.fill('上衣');
+  await option('上衣').click();
+  await expect(page.getByText('暂无衣物')).toBeVisible();
+  await expect(tab('上衣')).toHaveAttribute('aria-pressed', 'true');
+  await button('清除分类').click();
+  await expect(tab('上衣')).toHaveCount(0);
   await expect(names).toHaveText(['通勤背包', '旅行背包']);
   await button('新增').click();
   await modal.locator('input').first().fill('模拟背包');
-  const field = modal.getByLabel('请选择分类');
+  const field = button('请选择分类');
   await field.click();
-  await field.getByRole('combobox').fill('双肩包');
-  await expect(tree.getByText('包袋 / 双肩包', { exact: true })).toBeInViewport(
-    { ratio: 1 },
-  );
+  await search.fill('双肩包');
+  await expect(option('通勤 / 双肩包')).toBeVisible();
+  await expect(option('包袋 / 双肩包')).toBeInViewport({ ratio: 1 });
   await shot('picker');
-  await tree.getByText('包袋 / 双肩包', { exact: true }).click();
+  await option('包袋 / 双肩包').click();
   await expect(field.getByTitle('包袋 / 双肩包')).toBeVisible();
   const count = savedItems.length;
   await modal.locator('[data-modal-confirm]').click();
   await modal.waitFor({ state: 'hidden' });
   assert.equal(savedItems.length, count + 1);
   assert.equal(savedItems.at(-1).categoryId, bagId);
+}
+async function checkSecondPage() {
+  const items = fixtures['/wardrobe/items'];
+  for (let i = 53; i <= 81; i++) {
+    items.push({ id: String(i), name: '衣物' + i, purchasePrice: i + 100,
+      categoryId: i === 81 ? '9001' : bagId, rating: 2, isPinned: 0, status: '1' });
+  }
+  await page.reload();
+  const tabs = page.getByRole('group', { name: '衣物类型筛选' });
+  await page.locator('.ant-pagination-item-2').click();
+  await button('编辑衣物：衣物81').click();
+  await expect(tabs.getByText('衬衫')).toBeVisible();
+  await button('请选择分类').click();
+  const picker = page.getByRole('dialog', { name: '选择衣物分类' });
+  await expect(picker.getByRole('button', { name: '上衣 / 衬衫' })).toHaveAttribute('aria-pressed', 'true');
+  await picker.getByRole('button', { name: '上衣 / 卫衣' }).click();
+  await modal.locator('[data-modal-confirm]').click();
+  await modal.waitFor({ state: 'hidden' });
+  await expect(tabs.getByText('卫衣')).toBeVisible();
+  await expect(tabs.getByText('衬衫')).toHaveCount(0);
+  await expect(page.locator('.ant-pagination-item-active')).toHaveText('2');
+  await expect(button('编辑衣物：衣物81')).toBeEnabled();
+  assert.deepEqual(savedItems.at(-1), { categoryId: '9002' });
 }
 try {
   await page.goto(`${origin}/auth/login`);
@@ -267,6 +353,30 @@ try {
     for (const mode of ['light', 'dark']) {
       await checkCategorySelection(await setupViewport(width, mode));
     }
+  await checkSecondPage();
+  await page.goto(`${origin}/profile?tab=categories`);
+  const personal = page.getByRole('region', { name: '衣橱分类', exact: true });
+  const shirtsGroup = personal.getByRole('region', { name: '上衣', exact: true });
+  const head = button('查看分类上衣');
+  const shirt = button('查看分类衬衫');
+  await head.waitFor();
+  for (const width of [390, 820, 1440])
+    for (const mode of ['light', 'dark']) {
+      const shot = await setupViewport(width, mode);
+      await expect(head).toHaveAttribute('aria-expanded', 'false');
+      await expect(shirt.locator('img')).toHaveCount(0);
+      await shot('personal');
+      await head.click();
+      await expect(shirt.locator('img')).toBeVisible();
+      await expect(shirtsGroup.getByRole('button', { name: '为上衣新增子分类' })).toBeVisible();
+      assert.equal(await personal.evaluate(el => el.scrollWidth > el.clientWidth), false);
+      await shot('expanded');
+      await head.click();
+    }
+  await shirt.click();
+  await expect(modal.getByText('系统预设')).toBeVisible();
+  await modal.getByRole('button', { name: /关\s*闭/ }).click();
+  await modal.waitFor({ state: 'hidden' });
   await page.goto(`${origin}/profile?tab=admin-categories`);
   const nav = page.getByRole('navigation', { name: '分类管理（管理员）' });
   await expect(nav.getByRole('button')).toHaveText(['衣橱分类']);
@@ -276,12 +386,30 @@ try {
   failRead = false;
   await button('重试').click();
   await button('编辑上衣').waitFor();
+  const rowFor = (name) => page.locator('li').filter({ has: button(`编辑${name}`) });
+  await expect(rowFor('上衣').locator('img')).toHaveCount(0);
+  await expect(rowFor('下装').locator('img')).toBeVisible();
+  const drawings = new Set();
+  for (const [name] of bottoms) {
+    const art = rowFor(name).locator('img');
+    await expect(art).toBeVisible();
+    await expect.poll(() => art.evaluate(img => img.naturalWidth)).toBeGreaterThan(0);
+    drawings.add(await art.getAttribute('src'));
+  }
+  assert.equal(drawings.size, bottoms.length);
+  await button('编辑裙子').click();
+  await expect(modal.locator('img')).toHaveAttribute('src', await rowFor('裙子').locator('img').getAttribute('src'));
+  await modal.getByRole('button', { name: /取\s*消/ }).click();
+  await modal.waitFor({ state: 'hidden' });
   await page
     .getByText('登录成功', { exact: true })
     .waitFor({ state: 'hidden' });
   for (const width of [390, 820, 1440])
     for (const mode of ['light', 'dark']) {
       const shot = await setupViewport(width, mode);
+      await rowFor('下装').evaluate(el => el.scrollIntoView({ block: 'start' }));
+      await shot('bottoms');
+      await button('编辑上衣').scrollIntoViewIfNeeded();
       await shot('list');
       assert.equal(
         await page.evaluate(

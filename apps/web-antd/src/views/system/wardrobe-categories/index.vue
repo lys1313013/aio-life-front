@@ -25,6 +25,7 @@ import {
 } from '#/api/system/wardrobe-categories';
 import { AppModal } from '#/components/app-modal';
 import GlobalFloatBtn from '#/components/global-float-btn/index.vue';
+import CategoryArt from '#/views/wardrobe/categories/CategoryArt.vue';
 
 defineOptions({ name: 'WardrobeCategoryAdmin' });
 
@@ -213,7 +214,7 @@ async function remove(id: string) {
       </header>
       <div v-if="!loaded && loading" role="status" aria-label="加载中">
         <div v-for="i in 12" :key="i" class="flex h-12 items-center gap-3">
-          <span class="h-5 w-5 animate-pulse rounded bg-muted"></span>
+          <span class="size-8 animate-pulse rounded bg-muted"></span>
           <span class="h-4 w-28 animate-pulse rounded bg-muted"></span>
         </div>
       </div>
@@ -233,10 +234,10 @@ async function remove(id: string) {
             row.parentId ? 'pl-6' : 'rounded-lg bg-muted/50 pl-2 font-medium'
           "
         >
-          <IconifyIcon
-            v-if="row.icon?.includes(':')"
-            class="shrink-0 text-lg text-muted-foreground"
-            :icon="row.icon"
+          <CategoryArt
+            v-if="row.icon"
+            :row="{ ...row, preset: true }"
+            :class="row.parentId ? 'size-8' : 'size-10'"
           />
           <span class="min-w-0 flex-1 break-all">{{ row.name }}</span>
           <span
@@ -316,7 +317,18 @@ async function remove(id: string) {
         </FormItem>
         <div class="grid grid-cols-2 gap-3">
           <FormItem label="图标" name="icon">
-            <Select v-model:value="draft.icon" :options="iconOptions" />
+            <div class="flex items-center gap-2">
+              <CategoryArt
+                v-if="draft.icon"
+                :row="{ ...draft, preset: true }"
+                class="size-8"
+              />
+              <Select
+                v-model:value="draft.icon"
+                class="min-w-0 flex-1"
+                :options="iconOptions"
+              />
+            </div>
           </FormItem>
           <FormItem label="排序" name="sortOrder">
             <InputNumber

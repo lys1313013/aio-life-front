@@ -8,7 +8,9 @@ import { IconifyIcon } from '@vben/icons';
 import { categoryIcon } from './category-icons';
 import { garmentPreview } from './garment-art';
 
-const props = defineProps<{ row: CategoryVO }>();
+const props = defineProps<{
+  row: Pick<CategoryVO, 'icon' | 'name' | 'parentId' | 'preset'>;
+}>();
 const preview = computed(() => {
   const { icon, name, parentId, preset } = props.row;
   return preset ? garmentPreview(name, icon, !parentId) : '';
