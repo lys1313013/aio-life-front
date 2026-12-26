@@ -1,17 +1,13 @@
 import type { IconifyIconStructure } from '@vben-core/icons';
 
-import { addIcon } from '@vben-core/icons';
+import { addIcon, localIconLoaders } from '@vben-core/icons';
 
 import keypadBackspaceSvg from './icons/keypad-backspace.svg?raw';
 import keypadConfirmSvg from './icons/keypad-confirm.svg?raw';
 import pecDeckSvg from './icons/pec-deck.svg?raw';
 import wereadSvg from './icons/weread.svg?raw';
 
-let loaded = false;
-if (!loaded) {
-  loadSvgIcons();
-  loaded = true;
-}
+loadSvgIcons();
 
 function parseSvg(svgData: string): IconifyIconStructure {
   const parser = new DOMParser();
@@ -61,30 +57,34 @@ function parseSvg(svgData: string): IconifyIconStructure {
  * @example ./svg/avatar.svg
  * <Icon icon="svg:avatar"></Icon>
  */
-async function loadSvgIcons() {
+function loadSvgIcons() {
   // 显式依赖保证新增品牌图标在开发服务器的 glob 缓存中也能加载。
   addIcon('svg:weread', parseSvg(wereadSvg));
   addIcon('svg:keypad-backspace', parseSvg(keypadBackspaceSvg));
   addIcon('svg:keypad-confirm', parseSvg(keypadConfirmSvg));
   addIcon('svg:pec-deck', parseSvg(pecDeckSvg));
 
-  // 包含健身房动作 SVG；统一注册 svg:*，与移动端生成目录使用相同名称。
-  const svgEagers = import.meta.glob('./icons/*.svg', {
-    eager: true,
+  // 头像仅在工作台等视图出现，按需下载和解析。业务图标仍同步注册。
+  const avatars = import.meta.glob<string>('./icons/avatar-*.svg', {
+    import: 'default',
     query: '?raw',
   });
+  for (const [path, load] of Object.entries(avatars)) {
+    const icon = `svg:${path.slice('./icons/'.length, -4)}`;
+    localIconLoaders.set(icon, async () => {
+      addIcon(icon, parseSvg(await load()));
+    });
+  }
 
-  await Promise.all(
-    Object.entries(svgEagers).map((svg) => {
-      const [key, body] = svg as [string, string | { default: string }];
-
-      // ./icons/xxxx.svg => xxxxxx
-      const start = key.lastIndexOf('/') + 1;
-      const end = key.lastIndexOf('.');
-      const iconName = key.slice(start, end);
-
-      const icon = parseSvg(typeof body === 'object' ? body.default : body);
-      return addIcon(`svg:${iconName}`, icon);
-    }),
+  const icons = import.meta.glob<string>(
+    [
+      './icons/*.svg',
+      '!./icons/avatar-*.svg',
+      '!./icons/{keypad-backspace,keypad-confirm,pec-deck,weread}.svg',
+    ],
+    { eager: true, import: 'default', query: '?raw' },
   );
+  for (const [path, svg] of Object.entries(icons)) {
+    addIcon(`svg:${path.slice('./icons/'.length, -4)}`, parseSvg(svg));
+  }
 }

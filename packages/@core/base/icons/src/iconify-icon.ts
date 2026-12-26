@@ -6,7 +6,11 @@ import { defineComponent, h, ref, watch } from 'vue';
 
 import { Icon, iconLoaded } from '@iconify/vue';
 
-import { hasLocalIconCollection, loadLocalIconCollection } from './local-icons';
+import {
+  hasLocalIconCollection,
+  loadLocalIconCollection,
+  localIconLoaders,
+} from './local-icons';
 
 /** Covers saved icons rendered directly, without first opening the picker. */
 export default defineComponent({
@@ -30,10 +34,11 @@ export default defineComponent({
         });
         const prefix =
           typeof icon === 'string' ? icon.split(':')[0] : undefined;
+        const load = typeof icon === 'string' && localIconLoaders.get(icon);
         if (
           typeof icon !== 'string' ||
           !prefix ||
-          (!props.localOnly && !hasLocalIconCollection(prefix)) ||
+          (!load && !props.localOnly && !hasLocalIconCollection(prefix)) ||
           iconLoaded(icon)
         ) {
           ready.value = true;
@@ -41,7 +46,8 @@ export default defineComponent({
         }
         ready.value = false;
         try {
-          await loadLocalIconCollection(prefix);
+          if (load) await load();
+          else await loadLocalIconCollection(prefix);
           if (!stale) ready.value = iconLoaded(icon);
         } catch (error) {
           console.error(`Failed to load local icon ${icon}:`, error);

@@ -9,6 +9,9 @@ type IconCollection = Parameters<typeof addCollection>[0];
 for (const collection of base as unknown as IconCollection[])
   addCollection(collection);
 
+// 应用自带的单个图标按全名注册，避免请求远端或展开整个图标集。
+export const localIconLoaders = new Map<string, () => Promise<void>>();
+
 const loaded = new Map<string, string[]>();
 const pending = new Map<string, Promise<string[]>>();
 
