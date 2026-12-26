@@ -24,17 +24,19 @@ import {
   watch,
 } from 'vue';
 
-import { ApiComponent, globalShareState, IconPicker } from '@vben/common-ui';
+import { ApiComponent, globalShareState } from '@vben/common-ui';
 import { IconifyIcon } from '@vben/icons';
 import { $t } from '@vben/locales';
 import { isEmpty } from '@vben/utils';
 
-import { notification } from 'ant-design-vue';
+import { Button, notification } from 'ant-design-vue';
 
 const AutoComplete = defineAsyncComponent(
   () => import('ant-design-vue/es/auto-complete'),
 );
-const Button = defineAsyncComponent(() => import('ant-design-vue/es/button'));
+const IconPicker = defineAsyncComponent(() =>
+  import('@vben/common-ui/es/icon-picker').then(({ IconPicker }) => IconPicker),
+);
 const Checkbox = defineAsyncComponent(
   () => import('ant-design-vue/es/checkbox'),
 );
@@ -442,7 +444,7 @@ export type ComponentType =
   | 'Upload'
   | BaseFormComponentType;
 
-async function initComponentAdapter() {
+function initComponentAdapter() {
   const components: Partial<Record<ComponentType, Component>> = {
     // 如果你的组件体积比较大，可以使用异步加载
     // Button: () =>

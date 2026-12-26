@@ -1,7 +1,11 @@
 import { initPreferences } from '@vben/preferences';
+import '@vben/styles';
+import '@vben/styles/antd';
 import { unmountGlobalLoading } from '@vben/utils';
 
 import { overridesPreferences } from './preferences';
+
+import './assets/image-loading.css';
 
 /**
  * 应用初始化完成之后再进行页面加载渲染

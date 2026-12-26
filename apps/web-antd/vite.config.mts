@@ -3,6 +3,7 @@ import { ServerResponse } from 'node:http';
 import { defineConfig } from '@vben/vite-config';
 
 export default defineConfig(async () => {
+  const groups = new Map<string, string | undefined>();
   return {
     application: {
       compress: true,
@@ -102,30 +103,60 @@ export default defineConfig(async () => {
           external: (id) =>
             /[\\/]jiti[\\/]/.test(id) || /[\\/]@nuxt[\\/]kit[\\/]/.test(id),
           output: {
-            manualChunks: {
-              'ant-design-vue': ['ant-design-vue', '@ant-design/icons-vue'],
-              'vendor-core': [
-                'vue',
-                'vue-router',
-                'pinia',
-                '@vueuse/core',
-                'dayjs',
-              ],
-              'vendor-vben': [
-                '@vben/access',
-                '@vben/common-ui',
-                '@vben/constants',
-                '@vben/hooks',
-                '@vben/icons',
-                '@vben/layouts',
-                '@vben/locales',
-                '@vben/preferences',
-                '@vben/request',
-                '@vben/stores',
-                '@vben/styles',
-                '@vben/types',
-                '@vben/utils',
-              ],
+            // 不把共享依赖一并吸入手工分块，避免入口被迫加载完整表单。
+            onlyExplicitManualChunks: true,
+            manualChunks(id, { getModuleInfo, getModuleIds }) {
+              const locale = id.match(
+                /\/(?:locales\/src|src\/locales)\/langs\/([^/]+)\//,
+              );
+              if (locale) return `locale-${locale[1]}`;
+              if (groups.size === 0) {
+                // 仅沿静态依赖合并。先保留启动时已有的 Ant 依赖，再收集表单控件和配套图标。
+                const ant =
+                  /\/(?:ant-design-vue|@ant-design\/icons-(?:vue|svg))\//;
+                const home = '/src/views/dashboard/home/';
+                function collect(file: string, group?: string) {
+                  if (groups.has(file)) return;
+                  const info = getModuleInfo(file);
+                  if (!info) return;
+                  if (group === 'home-cards') {
+                    if (
+                      !file.includes(home) ||
+                      info.importers.some((parent) => !parent.includes(home))
+                    )
+                      return;
+                  } else if (!ant.test(file)) return;
+                  groups.set(file, group);
+                  for (const dependency of info.importedIds)
+                    collect(dependency, group);
+                }
+                const modules = [...getModuleIds()];
+                const components = modules.filter((file) =>
+                  file.includes('/ant-design-vue/es/'),
+                );
+                for (const file of components) {
+                  if (
+                    /\/es\/(?:app|config-provider|locale|theme|modal|notification|message|button)\//.test(
+                      file,
+                    )
+                  )
+                    collect(file);
+                }
+                for (const file of components) {
+                  if (
+                    /\/es\/(?:form|input|select|date-picker|tree|radio|checkbox|input-number)\/index\.js$/.test(
+                      file,
+                    )
+                  )
+                    collect(file, 'antd-fields');
+                }
+                // 路由 glob 会将每个子组件视为动态入口。合并首页私有组件，保留图表的动态边界。
+                for (const file of modules) {
+                  if (file.endsWith(`${home}home-content.vue`))
+                    collect(file, 'home-cards');
+                }
+              }
+              return groups.get(id);
             },
           },
         },

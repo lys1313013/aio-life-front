@@ -4,8 +4,6 @@ import { registerAccessDirective } from '@vben/access';
 import { registerLoadingDirective } from '@vben/common-ui/es/loading';
 import { preferences } from '@vben/preferences';
 import { initStores } from '@vben/stores';
-import '@vben/styles';
-import '@vben/styles/antd';
 
 import { useTitle } from '@vueuse/core';
 
@@ -17,23 +15,10 @@ import App from './app.vue';
 import { router } from './router';
 import { installBindingNavigation } from './router/binding-navigation';
 
-import './assets/image-loading.css';
-
 async function bootstrap(namespace: string) {
-  // 初始化组件适配器
-  await initComponentAdapter();
-
-  // 初始化表单组件
-  await initSetupVbenForm();
-
-  // // 设置弹窗的默认配置
-  // setDefaultModalProps({
-  //   fullscreenButton: false,
-  // });
-  // // 设置抽屉的默认配置
-  // setDefaultDrawerProps({
-  //   zIndex: 1020,
-  // });
+  // 表单初始化会读取已注册的组件和 v-model 绑定规则。
+  initComponentAdapter();
+  initSetupVbenForm();
 
   const app = createApp(App);
 
@@ -43,26 +28,13 @@ async function bootstrap(namespace: string) {
     spinning: 'spinning',
   });
 
-  // 国际化 i18n 配置
-  await setupI18n(app);
-
-  // 配置 pinia-tore
-  await initStores(app, { namespace });
-
-  // 安装权限指令
+  // 路由守卫和首个视图都依赖已恢复的登录状态和语言包。
+  await Promise.all([setupI18n(app), initStores(app, { namespace })]);
   registerAccessDirective(app);
-
-  // 初始化 tippy
-  const { initTippy } = await import('@vben/common-ui/es/tippy');
-  initTippy(app);
 
   // 配置路由及路由守卫
   installBindingNavigation(router);
   app.use(router);
-
-  // 配置Motion插件
-  const { MotionPlugin } = await import('@vben/plugins/motion');
-  app.use(MotionPlugin);
 
   // 动态更新标题
   watchEffect(() => {

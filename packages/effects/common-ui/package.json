@@ -18,6 +18,10 @@
       "types": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./es/icon-picker": {
+      "types": "./src/components/icon-picker/index.ts",
+      "default": "./src/components/icon-picker/index.ts"
+    },
     "./es/tippy": {
       "types": "./src/components/tippy/index.ts",
       "default": "./src/components/tippy/index.ts"

@@ -6,11 +6,14 @@ import type { Task } from '#/api/core/todo';
 
 import {
   computed,
+  defineAsyncComponent,
+  h,
   onActivated,
   onDeactivated,
   onMounted,
   onUnmounted,
   ref,
+  shallowRef,
   watch,
 } from 'vue';
 import { useRouter } from 'vue-router';
@@ -48,7 +51,6 @@ import ExerciseAddModal from '../../my-hub/exercise/components/ExerciseAddModal.
 import ThinkModal from '../../my-hub/think/ThinkModal.vue';
 import TaskEditModal from '../../task-center/todo/task-edit-modal.vue';
 import TimeTrackerModal from '../../time/time-tracker/components/TimeTrackerModal.vue';
-import AnalyticsTimeTracker from './analytics-time-tracker.vue';
 import AnalysisCard from './components/analysis-card.vue';
 import BusinessCards from './components/BusinessCards.vue';
 import BusinessCardSkeleton from './components/BusinessCardSkeleton.vue';
@@ -57,9 +59,50 @@ import GithubRecentCommits from './components/GithubRecentCommits.vue';
 import HomeCardSortGrid from './components/HomeCardSortGrid.vue';
 import QuickNavSection from './components/QuickNavSection.vue';
 import SummaryHomeCard from './components/SummaryHomeCard.vue';
-import WereadRecentCard from './components/WereadRecentCard.vue';
-import WereadStatsCard from './components/WereadStatsCard.vue';
 import { useHomeRequest } from './utils/useHomeRequest';
+
+// 仅在启用相关卡片时下载图表。时迹已有固定高度的外框，阅读卡片自行占位。
+function chartCard<T extends Component>(
+  load: () => Promise<{ default: T }>,
+  insideCard = false,
+) {
+  const retry = shallowRef<() => void>();
+  const classes = [
+    'flex items-center justify-center text-sm text-muted-foreground',
+    insideCard
+      ? 'size-full'
+      : 'h-[240px] rounded-xl border border-border bg-card sm:h-[250px] lg:h-[280px]',
+  ];
+  return defineAsyncComponent<T>({
+    loader: () => load().then((module) => module.default),
+    delay: 0,
+    loadingComponent: () =>
+      retry.value
+        ? h(
+            'button',
+            { type: 'button', class: classes, onClick: retry.value },
+            '加载失败，重试',
+          )
+        : h('div', { class: classes, role: 'status' }, '加载中'),
+    onError(_error, reload) {
+      retry.value = () => {
+        retry.value = undefined;
+        reload();
+      };
+    },
+  });
+}
+
+const AnalyticsTimeTracker = chartCard(
+  () => import('./analytics-time-tracker.vue'),
+  true,
+);
+const WereadRecentCard = chartCard(
+  () => import('./components/WereadRecentCard.vue'),
+);
+const WereadStatsCard = chartCard(
+  () => import('./components/WereadStatsCard.vue'),
+);
 
 interface OverviewItem {
   cardKey: string;
