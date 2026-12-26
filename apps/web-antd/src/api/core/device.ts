@@ -1,4 +1,4 @@
-import type { ApiRequests } from '#/api/payload';
+import type { ApiRequests, DeviceStatisticsVO, DeviceVO } from '#/api/payload';
 
 import { pickPayload } from '#/api/payload';
 import { getQuery } from '#/api/query';
@@ -7,18 +7,27 @@ import { afterHomeSectionWrite } from '#/utils/home-section-change';
 
 import { ATTACHMENT_BIZ_TYPE, uploadFile } from './common';
 
-/**
- * 查询
- */
-export async function query(data: any) {
-  return await getQuery('/device/query', data);
+export type DeviceRecord = DeviceVO & { id: string; name: string };
+
+export async function query(data: {
+  condition?: { name?: string };
+  page: number;
+  pageSize: number;
+  type?: string;
+}) {
+  return getQuery<{ items: DeviceRecord[]; total: number }>(
+    '/device/query',
+    data,
+  );
 }
 
-/** Read a single owned device without depending on the list's page or type filter. */
+/** 一次返回全部设备及各分类统计，与当前明细页无关。 */
+export async function getDeviceStatistics() {
+  return getQuery<DeviceStatisticsVO[]>('/device/statistics');
+}
+
 export async function getDevice(id: string) {
-  return requestClient.get<
-    (ApiRequests['DeviceUpdateReq'] & { id: string }) | null
-  >(`/device/${id}`);
+  return requestClient.get<DeviceRecord | null>(`/device/${id}`);
 }
 
 /**
@@ -34,10 +43,7 @@ export async function add(data: ApiRequests['DeviceCreateReq']) {
 /**
  * 更新
  */
-export async function update(
-  id: string,
-  data: ApiRequests['DeviceUpdateReq'],
-) {
+export async function update(id: string, data: ApiRequests['DeviceUpdateReq']) {
   return afterHomeSectionWrite(
     'device',
     requestClient.put(`/device/${id}`, pickPayload('DeviceUpdateReq', data)),

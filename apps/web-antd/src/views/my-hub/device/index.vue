@@ -1,276 +1,115 @@
-<script>
+<script setup lang="ts">
+import type { DeviceRecord } from '#/api/core/device';
+
+import { computed, nextTick, ref, watch } from 'vue';
+
 import { VbenIcon } from '@vben/common-ui';
 
 import {
   DeleteOutlined,
+  ReloadOutlined,
   VerticalAlignTopOutlined,
 } from '@ant-design/icons-vue';
-import { Button, Card, FloatButton, Popconfirm, Spin } from 'ant-design-vue';
-import dayjs from 'dayjs';
+import {
+  Button as AButton,
+  Card as ACard,
+  Empty as AEmpty,
+  Pagination as APagination,
+  Popconfirm as APopconfirm,
+  Spin as ASpin,
+  FloatButton,
+} from 'ant-design-vue';
 
-import { getByDictType } from '#/api/core/common';
-import { deleteData, getDevice, query } from '#/api/core/device';
-import { getByDictType as getUserDictType } from '#/api/core/userDictType';
-import { fetchAllPages } from '#/api/pagination';
-import { AppModal as Modal } from '#/components/app-modal';
+import { getDevice } from '#/api/core/device';
+import { AppModal as AModal } from '#/components/app-modal';
 import GlobalFloatBtn from '#/components/global-float-btn/index.vue';
 import ItemPreferenceStatus from '#/components/ItemPreferenceStatus.vue';
 import { deviceTypeVisual } from '#/utils/device-type-visual';
-import { fetchAuthImageUrl } from '#/utils/file';
 
 import { useRecordDeepLink } from '../composables/useRecordDeepLink';
+import DeviceCover from './DeviceCover.vue';
+import { useDeviceCovers } from './deviceCovers';
 import DeviceEditorModal from './DeviceEditorModal.vue';
+import { useDeviceList } from './useDeviceList';
 
-function sumKnownCosts(items, field) {
-  const known = items.filter((item) => item[field] != null);
-  if (items.length && !known.length) return '—';
-  return known.reduce((sum, item) => sum + Number(item[field]), 0).toFixed(2);
+const AFloatButtonBackTop = FloatButton.BackTop;
+const {
+  electronics,
+  summary,
+  total,
+  tabKey,
+  tabList,
+  typeOptions,
+  pageSize,
+  page,
+  listLoading,
+  showSkeleton,
+  loadFailed,
+  isDeleting,
+  onTabChange,
+  onPageChange,
+  refresh,
+  retry,
+  handleDelete,
+} = useDeviceList();
+const covers = useDeviceCovers();
+const container = ref<HTMLElement>();
+const visible = ref(false);
+const selectedDevice = ref<DeviceRecord>();
+const {
+  deepLinkLoading,
+  deepLinkError,
+  deepLinkResetVersion,
+  deepLinkRecord,
+  cancelDeepLink,
+  retryDeepLink,
+} = useRecordDeepLink('/my-hub/device', getDevice);
+
+function showModal(item?: DeviceRecord) {
+  if (item && isDeleting(item.id)) return;
+  selectedDevice.value = item;
+  visible.value = true;
 }
+function handleCancel() {
+  visible.value = false;
+  selectedDevice.value = undefined;
+}
+watch(deepLinkResetVersion, handleCancel, { flush: 'sync' });
+watch(deepLinkRecord, (record) => {
+  if (record) showModal(record);
+  else handleCancel();
+});
 
-export default {
-  components: {
-    AButton: Button,
-    AModal: Modal,
-    APopconfirm: Popconfirm,
-    ASpin: Spin,
-    ACard: Card,
-    AFloatButtonBackTop: FloatButton.BackTop,
-    DeleteOutlined,
-    VerticalAlignTopOutlined,
-    GlobalFloatBtn,
-    ItemPreferenceStatus,
-    DeviceEditorModal,
-    VbenIcon,
-  },
-  setup() {
-    return useRecordDeepLink('/my-hub/device', getDevice);
-  },
-  data() {
-    return {
-      visible: false,
-      typeOptions: [], // 设备类型选项
-      statusOptions: [], // 设备状态选项
-      selectedDevice: null,
-      allDevices: [],
-      tabKey: '', // 当前选中的页签
-      previewVisible: false, // 图片预览弹窗
-      previewImage: '', // 预览图片地址
-      authImageUrls: {}, // 认证后的图片 blob URL 缓存
-      listLoading: false,
-      deletingDeviceIds: new Set(),
-      deletedDeviceIds: new Set(),
-      queryRevision: 0,
-    };
-  },
-  computed: {
-    // 分类始终基于完整列表，避免切换分类后其他页签消失。
-    tabList() {
-      const usedTypes = new Set(this.allDevices.map((item) => item.type));
-      return [
-        { key: '', tab: '全部' },
-        ...this.typeOptions
-          .filter((item) => usedTypes.has(item.value))
-          .map((item) => ({ key: item.value, tab: item.label })),
-      ];
-    },
-    electronics() {
-      return this.allDevices.filter(
-        (item) => !this.tabKey || item.type === this.tabKey,
-      );
-    },
-    totalAmt() {
-      return sumKnownCosts(this.electronics, 'purchasePrice');
-    },
-    totalCount() {
-      return this.electronics.length;
-    },
-    totalDailyCost() {
-      return sumKnownCosts(this.electronics, 'dailyCost');
-    },
-    statusCount() {
-      const counts = { using: 0, damaged: 0, given: 0, idle: 0 };
-      this.electronics.forEach((item) => {
-        const key = { 1: 'using', 2: 'damaged', 3: 'given', 4: 'idle' }[
-          item.status
-        ];
-        if (key) counts[key]++;
-      });
-      return counts;
-    },
-    deviceTypeVisuals() {
-      return Object.fromEntries(
-        this.typeOptions.map((type) => [
-          type.value,
-          deviceTypeVisual(type.icon, type.color),
-        ]),
-      );
-    },
-  },
-  watch: {
-    deepLinkResetVersion: {
-      flush: 'sync',
-      handler() {
-        this.handleCancel();
-      },
-    },
-    deepLinkRecord(record) {
-      if (record) this.showEditModal(record);
-      else this.handleCancel();
-    },
-  },
-  async mounted() {
-    this.listLoading = true;
-    try {
-      // 获取状态枚举值 (优先请求 device_type)
-      await this.getDeviceTypeOptions();
-      await this.query({ showLoading: false });
-      await this.getDeviceStatusOptions();
-    } finally {
-      this.listLoading = false;
-    }
-  },
-  methods: {
-    deviceVisual(type) {
-      return this.deviceTypeVisuals[type] || deviceTypeVisual();
-    },
-    onImageError(fileId) {
-      if (fileId in this.authImageUrls) {
-        this.authImageUrls[fileId] = '';
-      }
-    },
-    async query({ showLoading = true } = {}) {
-      const request = ++this.queryRevision;
-      if (showLoading) this.listLoading = true;
-      try {
-        const result = await fetchAllPages((params) => query(params));
-        if (this.queryRevision !== request) return;
-        const items = result.filter(
-          (item) => !this.deletedDeviceIds.has(item.id),
-        );
-        this.allDevices = items.map((item) => {
-          const days = this.getUsageDays(item.purchaseDate, item.endDate);
-          return {
-            ...item,
-            usaDay: days,
-            dailyCost: item.purchasePrice == null || days == null
-              ? null
-              : Number(item.purchasePrice) / days,
-          };
-        });
-        if (!this.tabList.some((tab) => tab.key === this.tabKey))
-          this.tabKey = '';
-        // 主动触发认证图片 URL 的加载
-        items.forEach((item) => {
-          if (item.fileId && !(item.fileId in this.authImageUrls)) {
-            this.authImageUrls[item.fileId] = null;
-            fetchAuthImageUrl(item.fileId)
-              .then((url) => {
-                this.authImageUrls[item.fileId] = url;
-              })
-              .catch(() => {
-                this.authImageUrls[item.fileId] = '';
-              });
-          }
-        });
-      } finally {
-        if (this.queryRevision === request) this.listLoading = false;
-      }
-    },
-
-    showModal() {
-      this.selectedDevice = null;
-      this.visible = true;
-    },
-    showEditModal(item) {
-      if (this.isDeleting(item.id)) return;
-      this.selectedDevice = item;
-      this.visible = true;
-    },
-    handleCancel() {
-      this.visible = false;
-      this.selectedDevice = null;
-    },
-    getUsageDays(purchaseDate, endDate) {
-      if (!purchaseDate) return null;
-      const end = endDate ? dayjs(endDate) : dayjs().startOf('day');
-      return Math.max(1, end.diff(dayjs(purchaseDate), 'day'));
-    },
-
-    getStatusClass(status) {
-      return (
-        {
-          1: 'status-using',
-          2: 'status-damaged',
-          3: 'status-processed',
-          4: 'status-idle',
-        }[status] || 'status-using'
-      );
-    },
-
-    getStatusText(status) {
-      return (
-        {
-          1: '使用中',
-          2: '已损坏',
-          3: '已送人',
-          4: '吃灰中',
-        }[status] || '使用中'
-      );
-    },
-    // 切换页签
-    onTabChange(value) {
-      if (this.listLoading) return;
-      this.tabKey = value;
-    },
-    async getDeviceTypeOptions() {
-      // 获取设备类型字典
-      const res = await getUserDictType('device_type');
-      if (res && res.dictDetailList) {
-        this.typeOptions = res.dictDetailList.map((item) => ({
-          ...item,
-          label: item.dictLabel || item.label,
-          value: String(item.id),
-        }));
-      }
-    },
-    async getDeviceStatusOptions() {
-      // 获取设备状态字典
-      const res = await getByDictType('device_status');
-      if (res && res.dictDetailList) {
-        this.statusOptions = res.dictDetailList;
-      }
-    },
-    handlePreview(file) {
-      this.previewImage =
-        file.url || file.response?.fileUrl || file.imageUrl || '';
-      this.previewVisible = true;
-    },
-
-    async handleDelete(item) {
-      if (this.isDeleting(item.id)) return false;
-      this.deletingDeviceIds.add(item.id);
-      try {
-        await deleteData(item.id);
-        this.deletedDeviceIds.add(item.id);
-        this.allDevices = this.allDevices.filter(
-          (device) => device.id !== item.id,
-        );
-        if (!this.tabList.some((tab) => tab.key === this.tabKey))
-          this.tabKey = '';
-        return true;
-      } catch (error) {
-        // 全局拦截器已提示
-        console.error('删除失败:', error);
-        return false;
-      } finally {
-        this.deletingDeviceIds.delete(item.id);
-      }
-    },
-    isDeleting(id) {
-      return this.deletingDeviceIds.has(id);
-    },
-  },
+const visuals = computed(
+  () =>
+    new Map(
+      typeOptions.value.map((item) => [
+        item.id,
+        deviceTypeVisual(item.icon, item.color),
+      ]),
+    ),
+);
+function deviceVisual(type?: string) {
+  return visuals.value.get(type ?? '') ?? deviceTypeVisual();
+}
+const statuses: Record<string, { class: string; label: string }> = {
+  1: { label: '使用中', class: 'status-using' },
+  2: { label: '已损坏', class: 'status-damaged' },
+  3: { label: '已送人', class: 'status-processed' },
+  4: { label: '吃灰中', class: 'status-idle' },
 };
+function status(value?: string) {
+  return statuses[value ?? '1'] ?? statuses[1]!;
+}
+function amount(value?: null | number | string) {
+  return value == null ? '—' : Number(value).toFixed(2);
+}
+async function changePage(value: number) {
+  await onPageChange(value);
+  await nextTick();
+  if (page.value === value && !listLoading.value)
+    container.value?.scrollIntoView({ block: 'start' });
+}
 </script>
 
 <template>
@@ -281,6 +120,17 @@ export default {
     :active-tab-key="tabKey"
     @tab-change="onTabChange"
   >
+    <template #tabBarExtraContent>
+      <AButton
+        v-if="loadFailed"
+        type="text"
+        aria-label="重试加载设备"
+        @click="retry"
+      >
+        <ReloadOutlined />
+      </AButton>
+      <ASpin v-else-if="listLoading" size="small" aria-label="加载中" />
+    </template>
     <AModal
       :open="deepLinkLoading || deepLinkError"
       :footer="null"
@@ -292,95 +142,92 @@ export default {
         <AButton v-else @click="retryDeepLink">重新加载详情</AButton>
       </div>
     </AModal>
-    <div class="electronics-container">
+    <div ref="container" class="electronics-container">
       <DeviceEditorModal
         v-if="visible"
         v-model:open="visible"
         :record="selectedDevice"
         :initial-type="tabKey"
-        @saved="query({ showLoading: false })"
-        @deleted="query({ showLoading: false })"
+        @saved="refresh()"
+        @deleted="refresh"
       />
 
-      <!-- 图片预览弹窗 -->
-      <AModal
-        v-model:open="previewVisible"
-        :footer="null"
-        :width="520"
-        centered
-        @cancel="previewVisible = false"
-      >
-        <div class="preview-image-wrap">
-          <img :src="previewImage" alt="preview" />
-        </div>
-      </AModal>
-
-      <div
-        v-if="listLoading"
-        class="device-list-loading"
-        role="status"
-        aria-label="加载中"
-      >
-        <ASpin />
-      </div>
       <div class="stats-row">
         <div class="stat-card">
           <div class="stat-label">总资产</div>
-          <div class="stat-value accent">¥ {{ totalAmt }}</div>
+          <div class="stat-value accent">¥ {{ amount(summary?.amount) }}</div>
         </div>
         <div class="stat-card">
           <div class="stat-label">资产数量</div>
-          <div class="stat-value">{{ totalCount }} 个</div>
+          <div class="stat-value">{{ summary?.count ?? '—' }} 个</div>
         </div>
         <div class="stat-card">
           <div class="stat-label">每日成本</div>
-          <div class="stat-value">¥ {{ totalDailyCost }}</div>
+          <div class="stat-value">¥ {{ amount(summary?.dailyCost) }}</div>
         </div>
         <div class="stat-card status-card">
           <div class="stat-label">设备状态</div>
           <div class="status-tags">
-            <span class="status-tag using">使用中 {{ statusCount.using }}</span>
-            <span class="status-tag idle">吃灰中 {{ statusCount.idle }}</span>
-            <span class="status-tag damaged"
-              >已损坏 {{ statusCount.damaged }}</span
+            <span class="status-tag using"
+              >使用中 {{ summary?.usingCount ?? '—' }}</span
             >
-            <span class="status-tag given">已送人 {{ statusCount.given }}</span>
+            <span class="status-tag idle"
+              >吃灰中 {{ summary?.idleCount ?? '—' }}</span
+            >
+            <span class="status-tag damaged"
+              >已损坏 {{ summary?.damagedCount ?? '—' }}</span
+            >
+            <span class="status-tag given"
+              >已送人 {{ summary?.givenCount ?? '—' }}</span
+            >
           </div>
         </div>
       </div>
-      <!-- 设备列表 -->
-      <div class="electronics-grid" :aria-busy="listLoading">
+      <AEmpty v-if="showSkeleton && !listLoading" description="设备加载失败" />
+      <div
+        v-else-if="showSkeleton"
+        class="electronics-grid"
+        :aria-busy="listLoading"
+      >
+        <div
+          v-for="n in 10"
+          :key="n"
+          class="electronics-card skeleton-card"
+          aria-hidden="true"
+        >
+          <div class="card-image image-loading-shimmer bg-secondary"></div>
+          <div class="card-content">
+            <div class="mb-4 h-5 w-3/4 rounded bg-secondary"></div>
+            <div
+              v-for="line in 4"
+              :key="line"
+              class="mb-3 h-4 rounded bg-secondary"
+            ></div>
+          </div>
+        </div>
+      </div>
+      <AEmpty v-else-if="electronics.length === 0" description="暂无设备" />
+      <div v-else class="electronics-grid" :aria-busy="listLoading">
         <div
           v-for="item in electronics"
           :key="item.id"
           class="electronics-card"
-          @click="showEditModal(item)"
+          @click="showModal(item)"
         >
           <div class="card-image">
-            <!-- 上传图片优先；无图或加载失败时使用分类图标。 -->
-            <div
-              v-if="
-                item.fileId &&
-                (!(item.fileId in authImageUrls) ||
-                  authImageUrls[item.fileId] === null)
-              "
-              class="image-loading-shimmer absolute inset-0 bg-secondary"
-              aria-label="loading"
-            ></div>
-            <img
-              v-else-if="item.fileId && authImageUrls[item.fileId]"
-              :src="authImageUrls[item.fileId]"
-              :alt="item.name"
-              class="device-img"
-              @error="onImageError(item.fileId)"
-            />
-            <div v-else class="default-icon" aria-hidden="true">
-              <VbenIcon
-                :icon="deviceVisual(item.type).icon"
-                :style="{ color: deviceVisual(item.type).color }"
-                class="device-type-icon"
-              />
-            </div>
+            <DeviceCover
+              :file-id="item.fileId"
+              :name="item.name"
+              :covers="covers"
+            >
+              <div class="default-icon" aria-hidden="true">
+                <VbenIcon
+                  :icon="deviceVisual(item.type).icon"
+                  :style="{ color: deviceVisual(item.type).color }"
+                  class="device-type-icon"
+                />
+              </div>
+            </DeviceCover>
             <APopconfirm
               title="确定要删除这个设备吗？"
               ok-text="确定"
@@ -410,19 +257,32 @@ export default {
             </div>
             <p v-if="item.spec" class="spec">{{ item.spec }}</p>
             <p class="price">价格: {{ item.purchasePrice ?? '—' }}</p>
-            <p class="purchase-date">购买时间: {{ item.purchaseDate ?? '—' }}</p>
+            <p class="purchase-date">
+              购买时间: {{ item.purchaseDate ?? '—' }}
+            </p>
             <p class="usage-days">已使用: {{ item.usaDay ?? '—' }} 天</p>
             <div class="card-footer">
-              <p class="avg-cost">日均: {{ item.dailyCost?.toFixed(2) ?? '—' }} 元/天</p>
-              <span class="status-badge" :class="getStatusClass(item.status)">
-                {{ getStatusText(item.status) }}
+              <p class="avg-cost">
+                日均: {{ item.dailyCost?.toFixed(2) ?? '—' }} 元/天
+              </p>
+              <span class="status-badge" :class="status(item.status).class">
+                {{ status(item.status).label }}
               </span>
             </div>
           </div>
         </div>
       </div>
-      <!-- 新增可拖动悬浮球 -> 全局 FloatButton 替换 -->
-      <GlobalFloatBtn @click="showModal" />
+      <APagination
+        v-if="!showSkeleton && total > pageSize"
+        class="mt-5 flex flex-wrap justify-center"
+        :current="page"
+        :page-size="pageSize"
+        :total="total"
+        :show-size-changer="false"
+        responsive
+        @change="changePage"
+      />
+      <GlobalFloatBtn @click="showModal()" />
 
       <AFloatButtonBackTop :visibility-height="400" class="global-backtop-btn">
         <template #icon>
@@ -439,29 +299,10 @@ export default {
   border-bottom: 0;
 }
 
-.header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 20px;
-}
-
 .electronics-container {
   position: relative;
   padding: 10px;
   margin: 0 auto;
-}
-
-.device-list-loading {
-  position: absolute;
-  inset: 0;
-  z-index: 3;
-  display: grid;
-  place-items: start center;
-  padding-top: 120px;
-  cursor: progress;
-  background: hsl(var(--card) / 72%);
-  border-radius: 8px;
 }
 
 .electronics-grid {
@@ -497,7 +338,7 @@ export default {
   overflow: hidden;
 }
 
-.card-image .device-img {
+.card-image :deep(.device-img) {
   position: absolute;
   top: 0;
   left: 0;
@@ -561,9 +402,11 @@ export default {
 .card-content h3 {
   margin: 0 0 5px;
   font-size: 16px;
+  overflow-wrap: anywhere;
 }
 
 .spec {
+  overflow-wrap: anywhere;
   margin: 0 0 5px;
   font-size: 12px;
   color: #888;
@@ -673,6 +516,7 @@ export default {
 }
 
 .stat-card .stat-value {
+  overflow-wrap: anywhere;
   font-size: 22px;
   font-weight: 600;
   color: hsl(var(--foreground));
@@ -700,69 +544,6 @@ export default {
   white-space: nowrap;
 }
 
-.image-preview-box {
-  position: relative;
-  display: inline-block;
-  width: 104px;
-  height: 104px;
-  border: 1px solid #d9d9d9;
-  border-radius: 4px;
-  overflow: hidden;
-}
-
-.image-preview-box img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  cursor: zoom-in;
-  background: #f5f5f5;
-}
-
-.image-remove-btn {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  background: rgb(255 255 255 / 85%);
-  border-radius: 50%;
-  box-shadow: 0 1px 4px rgb(0 0 0 / 15%);
-}
-
-.image-upload-box {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.image-upload-hint {
-  color: #999;
-  font-size: 12px;
-}
-
-.preview-image-wrap {
-  position: relative;
-  width: 100%;
-  padding-top: 100%;
-  overflow: hidden;
-  background: #f5f5f5;
-  border-radius: 4px;
-}
-
-.preview-image-wrap img {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
-
 @media screen and (max-width: 1024px) {
   .electronics-grid {
     grid-template-columns: repeat(auto-fill, minmax(160px, 190px));
@@ -784,6 +565,10 @@ export default {
   :deep(.ant-tabs-tab) {
     padding: 8px 0 !important;
     margin: 0 12px 0 0 !important;
+  }
+
+  .skeleton-card:nth-child(n + 5) {
+    display: none;
   }
 
   .electronics-grid {

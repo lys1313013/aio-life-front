@@ -1,0 +1,286 @@
+import assert from 'node:assert/strict';
+
+import { chromium, expect } from '@playwright/test';
+
+const origin = process.env.DEVICE_WEB_ORIGIN || 'http://127.0.0.1:5666';
+const preferencesModule = `/@fs${new URL('../../packages/@core/preferences/src/index.ts', import.meta.url).pathname}`;
+const path = '/my-hub/device';
+const fixtures = {
+  '/auth/login': { accessToken: 'device-fixture' },
+  '/user/info': {
+    userId: '9007199254740993',
+    id: '9007199254740993',
+    username: 'fixture',
+    realName: '测试用户',
+    roles: ['user'],
+    homePath: path,
+  },
+  '/menu/all': [
+    {
+      name: 'Fixture',
+      path: '/fixture',
+      component: 'BasicLayout',
+      meta: { title: '生活' },
+      children: [
+        {
+          name: 'Device',
+          path,
+          component: '/my-hub/device/index',
+          meta: { title: '设备', menuId: 'device-menu', keepAlive: true },
+        },
+      ],
+    },
+  ],
+  '/menu/visuals': { menus: [], cards: {} },
+  '/message/unread-count': { count: 0 },
+  '/menu/preferences': { menus: [], hiddenMenuIds: [] },
+  '/auth/wechat/web/capabilities': { enabled: false },
+  '/userDictType/getByDictType': {
+    dictDetailList: [
+      { id: '81', dictLabel: '电脑' },
+      { id: '82', dictLabel: '手机' },
+    ],
+  },
+  '/sysDictType/getByDictType': {
+    dictDetailList: [{ value: '1', label: '使用中' }],
+  },
+};
+const browser = await chromium.launch();
+try {
+  const page = await browser.newPage({
+    viewport: { width: 1440, height: 900 },
+    serviceWorkers: 'block',
+  });
+  page.setDefaultTimeout(90_000);
+  const errors = [];
+  page.on('pageerror', (e) => {
+    errors.push(e.message);
+    console.log(e.message);
+  });
+  let calls = [];
+  let failImage = '';
+  let failPage = false;
+  let rows = [];
+  let saved;
+  const images = () => calls.filter((key) => key.startsWith('/file/preview/'));
+  const count = (key) => calls.filter((path) => path === key).length;
+  await page.route('**/*', async (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin !== origin) return route.abort();
+    if (!url.pathname.startsWith('/api/')) return route.continue();
+    const key = url.pathname.slice(4);
+    calls.push(key);
+    if (key === failImage) {
+      failImage = '';
+      return route.fulfill({ status: 503, body: '' });
+    }
+    if (key.startsWith('/file/preview/'))
+      return route.fulfill({
+        contentType: 'image/svg+xml',
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><circle cx="32" cy="32" r="32" fill="teal"/></svg>',
+      });
+    let data = fixtures[key] ?? [];
+    if (key === '/device' && route.request().method() === 'POST') {
+      rows.unshift({
+        ...route.request().postDataJSON(),
+        id: '9100000000000000000',
+      });
+      data = true;
+    }
+    if (key.startsWith('/device/') && route.request().method() === 'DELETE') {
+      rows = rows.filter((row) => key !== `/device/${row.id}`);
+      data = true;
+    }
+    if (route.request().method() === 'PUT' && key.startsWith('/device/')) {
+      saved = route.request().postDataJSON();
+      Object.assign(
+        rows.find((item) => key === `/device/${item.id}`),
+        saved,
+      );
+      data = true;
+    }
+    if (key === '/device/query') {
+      if (failPage) {
+        failPage = false;
+        return route.fulfill({ json: { code: 1, message: '模拟失败' } });
+      }
+      const { page, pageSize, type } = Object.fromEntries(url.searchParams);
+      const items = rows.filter((row) => !type || row.type === type);
+      data = {
+        items: items.slice((page - 1) * pageSize, page * pageSize),
+        total: items.length,
+      };
+    }
+    if (key === '/device/statistics') {
+      data = ['', '81', '82']
+        .map((type) => {
+          const count = rows.filter((row) => !type || row.type === type).length;
+          return {
+            type,
+            count,
+            usingCount: count,
+            idleCount: 0,
+            damagedCount: 0,
+            givenCount: 0,
+            amount: count * 100,
+            dailyCost: count * 50,
+          };
+        })
+        .filter((row) => !row.type || row.count > 0);
+    }
+    return route.fulfill({ json: { code: 0, data } });
+  });
+  await page.goto(`${origin}/auth/login`);
+  await page.locator('input:not([type="password"])').first().fill('fixture');
+  await page.locator('input[type="password"]').fill('fixture-password');
+  await page
+    .locator('button')
+    .filter({ hasText: /^登录$/ })
+    .click();
+  const cards = page.locator('.electronics-card');
+  for (const size of [0, 30, 201, 1000]) {
+    rows = Array.from({ length: size }, (_, i) => ({
+      id: String(9_223_372_036_854_775_807n - BigInt(i)),
+      name: `设备${i}`,
+      type: i === size - 1 ? '82' : '81',
+      status: '1',
+      purchasePrice: 100,
+      purchaseDate: '2026-10-01',
+      endDate: '2026-10-03',
+      fileId: `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`,
+    }));
+    if (size > 0) {
+      calls = [];
+      await page.reload();
+    }
+    await expect(page.locator('.device-page'))
+      .toBeVisible({ timeout: 30_000 })
+      .catch(async (error) => {
+        console.error(
+          calls,
+          page.url(),
+          await page.locator('body').innerText(),
+        );
+        throw error;
+      });
+    await expect(
+      page.locator('.electronics-grid[aria-busy="true"]'),
+    ).toHaveCount(0, { timeout: 30_000 });
+    await expect(cards).toHaveCount(Math.min(size, 30), { timeout: 30_000 });
+    await expect(page.locator('.stat-value').nth(1)).toHaveText(`${size} 个`);
+    if (size > 0) {
+      const visible = await page.locator('.card-image').evaluateAll(
+        (elements) =>
+          elements.filter((el) => {
+            const rect = el.getBoundingClientRect();
+            return rect.top < window.innerHeight && rect.bottom > 0;
+          }).length,
+      );
+      assert.ok(visible > 0 && visible < 30);
+      await expect(page.locator('.device-img')).toHaveCount(visible);
+      assert.equal(images().length, visible);
+    } else assert.equal(images().length, 0);
+    assert.equal(count('/device/query'), 1);
+    assert.equal(count('/device/statistics'), 1);
+    console.log({
+      size,
+      pages: count('/device/query'),
+      stats: count('/device/statistics'),
+      images: images().length,
+      cards: await cards.count(),
+      dict: calls.filter((k) => k.includes('getByDictType')).length,
+    });
+  }
+  const device = page.locator('.device-page');
+  const tab = (name) => device.getByRole('tab', { name, exact: true });
+  await tab('手机').click();
+  await expect(cards).toHaveCount(1);
+  await expect(cards.first()).toContainText('设备999');
+  await expect(device.locator('.stat-value')).toHaveText([
+    '¥ 100.00',
+    '1 个',
+    '¥ 50.00',
+  ]);
+  await device.getByRole('button', { name: '新增' }).click();
+  const create = page.getByRole('dialog', { name: '新增设备' });
+  await create.getByLabel('设备名称').fill('新增手机');
+  await create.getByRole('button', { name: /保\s*存/ }).click();
+  await expect(cards).toHaveCount(2);
+  await expect(cards.first()).toContainText('新增手机');
+  await expect(device.locator('.stat-value').nth(1)).toHaveText('2 个');
+  await cards.first().locator('h3').click();
+  await page
+    .getByRole('dialog', { name: '编辑设备' })
+    .getByRole('button', { name: /删\s*除/ })
+    .click();
+  await page
+    .locator('.ant-popover')
+    .getByRole('button', { name: /删\s*除/ })
+    .click();
+  await expect(cards).toHaveCount(1);
+  await expect(device.locator('.stat-value').nth(1)).toHaveText('1 个');
+  await tab('全部').click();
+  await expect(cards).toHaveCount(30);
+  await expect(device.locator('.stat-value')).toHaveText([
+    '¥ 100000.00',
+    '1000 个',
+    '¥ 50000.00',
+  ]);
+  assert.equal(count('/device/statistics'), 3);
+  assert.equal(count(`/file/preview/${rows[0].fileId}`), 1);
+  failPage = true;
+  await device.locator('.ant-pagination-item-2').click();
+  const retry = device.getByRole('button', { name: '重试加载设备' });
+  await expect(retry).toBeVisible();
+  await expect(cards.first()).toContainText('设备0');
+  rows[31].fileId = rows[30].fileId;
+  failImage = `/file/preview/${rows[30].fileId}`;
+  await retry.click();
+  await expect(cards.first()).toContainText('设备30');
+  const retryImage = device
+    .getByRole('button', { name: '重试设备图片' })
+    .first();
+  await expect(cards.first()).toBeInViewport();
+  await expect(retryImage).toBeVisible();
+  await retryImage.click();
+  await expect(retryImage).toHaveCount(0);
+  await expect(cards.first().locator('img')).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  assert.equal(count(`/file/preview/${rows[30].fileId}`), 2);
+  await cards.first().locator('h3').click();
+  const editor = page.getByRole('dialog', { name: '编辑设备' });
+  await editor.getByLabel('设备名称').fill('编辑后');
+  await editor.getByRole('button', { name: /保\s*存/ }).click();
+  await expect(editor).toBeHidden();
+  await expect(cards.first()).toContainText('编辑后');
+  assert.deepEqual(saved, { name: '编辑后' });
+  assert.equal(count('/device/statistics'), 4);
+  await expect(device.locator('.ant-pagination-item-active')).toHaveText('2');
+  console.log('PASS 分类往返、新增与删除、明细及封面重试、编辑后保留页码');
+  rows.at(-1).name = '长设备名称与配置'.repeat(16);
+  for (const width of [390, 820, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const dark of [false, true]) {
+      await page.evaluate(
+        async ({ dark, module }) => {
+          const { updatePreferences } = await import(module);
+          updatePreferences({ theme: { mode: dark ? 'dark' : 'light' } });
+        },
+        { dark, module: preferencesModule },
+      );
+      await tab('手机').click();
+      await expect(cards).toHaveCount(1);
+      await expect(cards.first().locator('img')).toBeVisible();
+      await tab('全部').click();
+      await expect(cards).toHaveCount(30);
+      await expect(cards.first().locator('img')).toBeVisible();
+      assert.ok(
+        await device.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+      );
+      console.log('PASS', width, dark ? 'dark' : 'light');
+    }
+  }
+  assert.deepEqual(errors, []);
+} finally {
+  await browser.close();
+}
