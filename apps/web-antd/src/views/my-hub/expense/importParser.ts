@@ -1,4 +1,10 @@
+import type { CsvRecord } from './importCsv';
+
 import * as XLSX from 'xlsx';
+
+import { BillImportError, readAlipayCsv } from './importCsv';
+
+export { splitCsvLine } from './importCsv';
 
 /**
  * 账单导入解析模块（纯函数，不依赖 Vue 响应式，便于单元测试）
@@ -10,6 +16,7 @@ import * as XLSX from 'xlsx';
  */
 
 export interface Transaction {
+  sourceLine: number;
   transactionId: string;
   merchantOrderNo: string;
   createdTime: string;
@@ -29,7 +36,7 @@ export interface Transaction {
   remark: string;
   fundStatus: string;
   expenseTypeId?: string; // 支出类型字段
-  transactionAmount?: number; // 交易金额字段
+  transactionAmount: number; // 交易金额字段
   payTypeId: string; // 支付类型ID，关联字典表
 }
 
@@ -60,6 +67,33 @@ export interface ParseContext {
   payTypeOptions: DictOption[];
   /** 默认支出类型ID（未匹配到时使用） */
   defaultExpTypeId: string;
+}
+
+// 支出表金额为 numeric(10,2)。先校验整个单元格，不能截断后缀或四舍五入非法小数。
+export function parseAmount(raw: unknown, signed = false): number | undefined {
+  const text = String(raw ?? '')
+    .trim()
+    .replace(/^[¥￥][ \t]*/, '');
+  if (!signed && text.startsWith('-')) return;
+  if (!/^-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(text)) return;
+  const value = Number(text.replaceAll(',', ''));
+  if (Math.abs(value) < 100_000_000) return value;
+}
+
+function readAmount(raw: unknown, line: number, label: string) {
+  const amount = parseAmount(raw);
+  if (amount === undefined) {
+    throw new BillImportError(
+      `第 ${line} 行${label}格式有误，请检查金额范围和小数位数`,
+    );
+  }
+  return amount;
+}
+
+function netAmount(gross: number, refund: number, line: number) {
+  if (refund > gross)
+    throw new BillImportError(`第 ${line} 行退款金额超过交易金额`);
+  return round2(gross - refund);
 }
 
 /** 分精度保留两位小数，避免浮点误差（如 99 - 72.6 = 26.400000000000006） */
@@ -155,26 +189,44 @@ function applyRefundRemark(t: Transaction): void {
 function applyMobileRefunds(
   transactions: Transaction[],
   refundRows: Transaction[],
-  allRowsByOriginalId: Map<string, Transaction>,
+  originals: Map<string, null | Transaction>,
 ): void {
-  for (const refund of refundRows) {
-    const originalId = (refund.transactionId.split('_')[0] || '').trim();
-    const refundAmt = round2(refund.bookkeepingAmount);
-    if (!originalId || refundAmt <= 0) continue;
-
-    const target = transactions.find((t) => t.transactionId === originalId);
-    if (target) {
-      // 部分退款：原交易仍计入支出，扣减退款金额
-      target.successfulRefund = round2(target.successfulRefund + refundAmt);
-      const gross = target.transactionAmount ?? target.bookkeepingAmount;
-      target.bookkeepingAmount = round2(
-        Math.max(0, gross - target.successfulRefund),
+  // 在折叠前以完整退款单号核对全账单，避免相同批次重复扣款，也覆盖跨月和关闭交易。
+  const seen = new Map<string, number>();
+  for (const { transactionId: id, sourceLine: line } of refundRows) {
+    const previous = seen.get(id);
+    if (previous !== undefined) {
+      throw new BillImportError(
+        `第 ${line} 行退款单号重复，首次出现于第 ${previous} 行`,
       );
-      continue;
     }
-
-    if (allRowsByOriginalId.has(originalId)) {
-      // 原交易在本账单中但已被过滤（全额退款→交易关闭），无需处理
+    if (originals.has(id))
+      throw new BillImportError(`第 ${line} 行退款单号与交易号冲突`);
+    if (!id || id.startsWith('_'))
+      throw new BillImportError(`第 ${line} 行退款缺少原交易号`);
+    if (!/^[^_\s]+_[^_\s]\S*$/.test(id))
+      throw new BillImportError(
+        `第 ${line} 行退款单号格式有误，请检查退款批次`,
+      );
+    seen.set(id, line);
+  }
+  for (const refund of refundRows) {
+    const line = refund.sourceLine;
+    const originalId = refund.transactionId.split('_')[0]!;
+    const refundAmt = refund.bookkeepingAmount;
+    if (refundAmt === 0) continue;
+    const target = originals.get(originalId);
+    if (target === null)
+      throw new BillImportError(`第 ${line} 行退款匹配到重复交易号`);
+    if (target) {
+      // 关闭交易的全额退款不计入支出。
+      if (!isExpenseRow(target.flow, target.transactionStatus)) continue;
+      target.successfulRefund = round2(target.successfulRefund + refundAmt);
+      target.bookkeepingAmount = netAmount(
+        target.transactionAmount,
+        target.successfulRefund,
+        line,
+      );
       continue;
     }
 
@@ -202,231 +254,169 @@ function applyMobileRefunds(
  *     交易对方,商品名称,金额（元）,收/支,交易状态,服务费（元）,成功退款（元）,备注,资金状态
  */
 export function parseCSV(csvText: string, ctx: ParseContext): ParseResult {
-  const lines = csvText.split('\n');
-  const transactions: Transaction[] = [];
-  const validTimes: Date[] = [];
+  return parseAlipayCsv(csvText, ctx, 'desktop');
+}
 
-  const alipayTypeId = findPayTypeId(ctx.payTypeOptions, '1', '支付宝');
+export function parseMobileCSV(
+  csvText: string,
+  ctx: ParseContext,
+): ParseResult {
+  return parseAlipayCsv(csvText, ctx, 'mobile');
+}
 
-  // 查找数据行开始位置（跳过标题和元数据）
-  let dataStartIndex = 0;
-  for (const [i, line] of lines.entries()) {
-    if (line.includes('交易号')) {
-      dataStartIndex = i + 1;
-      break;
-    }
+export function parseAlipayCsv(
+  csvText: string,
+  ctx: ParseContext,
+  expected?: 'desktop' | 'mobile',
+): ParseResult {
+  const { format, rows } = readAlipayCsv(csvText);
+  if (expected && format !== expected)
+    throw new BillImportError('支付宝账单表头不匹配');
+  return format === 'mobile'
+    ? parseMobileRows(rows, ctx)
+    : parseDesktopRows(rows, ctx);
+}
+
+type BillRows = ReturnType<typeof readAlipayCsv>['rows'];
+
+/**
+ * 电脑端尾列依次是服务费、退款、备注和可选的资金状态。表头已限定列数，
+ * 只有尾部空列还可能被当成分隔符时，才检查合并一个逗号后的另一种解释。
+ * 不自动合并，避免把正常相邻的两个数当成一个金额。
+ */
+function checkDesktopTail(
+  { columns, quotedFields, line }: CsvRecord,
+  gross: number,
+) {
+  if (columns.length < 16 || columns.at(-1) !== '' || quotedFields.at(-1))
+    return;
+  // 末尾分隔符前已明确给出资金状态，数字备注、退款和服务费均有独立列。
+  if (/^(?:已支出|已支付|已付款|已转出)$/.test(columns[15]!)) return;
+
+  function groupedAmount(index: number) {
+    if (quotedFields[index] || quotedFields[index + 1]) return;
+    const first = columns[index]!;
+    // 正常的千分位首组不会是 0，例如零退款后的 123 是数字备注。
+    if (!/^[¥￥]?\s*[1-9]\d{0,2}$/.test(first)) return;
+    return parseAmount(`${first},${columns[index + 1]}`);
   }
 
-  // 解析数据行
-  for (let i = dataStartIndex; i < lines.length; i++) {
-    const lineStr = lines[i];
-    const line = lineStr ? lineStr.trim() : '';
+  // 若前两列实际为一笔服务费，原备注列就必须能作为退款金额。
+  const candidateRefund = columns[14] ? parseAmount(columns[14]) : 0;
+  const splitFee =
+    groupedAmount(12) !== undefined &&
+    candidateRefund !== undefined &&
+    candidateRefund <= gross;
+  const splitRefund = groupedAmount(13);
+  if (splitFee || (splitRefund !== undefined && splitRefund <= gross)) {
+    const label = splitFee ? '服务费' : '退款金额';
+    throw new BillImportError(
+      `第 ${line} 行${label}列可能错位，请用双引号包裹含逗号的字段`,
+    );
+  }
+}
 
-    // 跳过空行和汇总行
-    if (
-      !line ||
-      line.startsWith('共') ||
-      line.includes('导出时间') ||
-      line.includes('----')
-    ) {
-      continue;
-    }
+function parseDesktopRows(rows: BillRows, ctx: ParseContext): ParseResult {
+  const transactions: Transaction[] = [];
+  const validTimes: Date[] = [];
+  const alipayTypeId = findPayTypeId(ctx.payTypeOptions, '1', '支付宝');
 
-    // 简单的CSV解析
-    const columns = line.split(',').map((col) => col.trim());
+  for (const row of rows) {
+    const { columns, line } = row;
+    const createdTime = columns[2] || '';
+    const expenseTime = columns[3] || createdTime;
+    pushValidTime(expenseTime, validTimes);
+    if (columns[10] !== '支出' || columns[11] !== '交易成功') continue;
+    const grossAmt = readAmount(columns[9], line, '交易金额');
+    checkDesktopTail(row, grossAmt);
+    const successfulRefund = columns[13]
+      ? readAmount(columns[13], line, '退款金额')
+      : 0;
 
-    if (columns.length >= 15) {
-      // 收集所有记录的时间（包含收入和支出）
-      const createdTime = columns[2] || '';
-      const expenseTime = columns[3] || '';
-      pushValidTime(expenseTime || createdTime, validTimes);
+    const transaction: Transaction = {
+      sourceLine: line,
+      transactionId: columns[0] || '', // 交易号
+      merchantOrderNo: columns[1] || '', // 商户订单号
+      createdTime,
+      expenseTime,
+      lastModifiedTime: columns[4] || '',
+      source: columns[5] || '',
+      type: columns[6] || '',
+      counterparty: columns[7] || '',
+      counterpartyAcct: '', // 电脑端CSV没有对方账号字段，设为空
+      expenseDesc: columns[8] || '',
+      transactionAmount: grossAmt, // 交易金额（原始金额）
+      // 记账金额 = 原始金额 - 成功退款（部分退款时原交易仍是"交易成功"）
+      bookkeepingAmount: netAmount(grossAmt, successfulRefund, line),
+      flow: columns[10] || '', // 收支方向
+      transactionStatus: columns[11] || '',
+      serviceFee: columns[12] ? readAmount(columns[12], line, '服务费') : 0,
+      successfulRefund,
+      remark: columns[14] || '',
+      fundStatus: columns[15] ? columns[15] : '',
+      expenseTypeId: ctx.defaultExpTypeId, // 初始化支出类型字段
+      payTypeId: alipayTypeId, // 支付宝支付类型
+    };
 
-      const grossAmt = Number.parseFloat(columns[9] || '0') || 0;
-      const successfulRefund = Number.parseFloat(columns[13] || '0') || 0;
-
-      const transaction: Transaction = {
-        transactionId: columns[0] || '', // 交易号
-        merchantOrderNo: columns[1] || '', // 商户订单号
-        createdTime,
-        expenseTime,
-        lastModifiedTime: columns[4] || '',
-        source: columns[5] || '',
-        type: columns[6] || '',
-        counterparty: columns[7] || '',
-        counterpartyAcct: '', // 电脑端CSV没有对方账号字段，设为空
-        expenseDesc: columns[8] || '',
-        transactionAmount: grossAmt, // 交易金额（原始金额）
-        // 记账金额 = 原始金额 - 成功退款（部分退款时原交易仍是"交易成功"）
-        bookkeepingAmount: round2(Math.max(0, grossAmt - successfulRefund)),
-        flow: columns[10] || '', // 收支方向
-        transactionStatus: columns[11] || '',
-        serviceFee: Number.parseFloat(columns[12] || '0') || 0,
-        successfulRefund,
-        remark: columns[14] || '',
-        fundStatus: columns[15] ? columns[15] : '',
-        expenseTypeId: ctx.defaultExpTypeId, // 初始化支出类型字段
-        payTypeId: alipayTypeId, // 支付宝支付类型
-      };
-
-      // 只保留"支出"的数据，收入数据不处理（"不计收支"，"收入"不处理）
-      // 过滤出状态为"成功"的支出记录
-      if (
-        transaction.flow === '支出' &&
-        transaction.transactionStatus === '交易成功'
-      ) {
-        applyRefundRemark(transaction);
-        transactions.push(transaction);
-      }
-    }
+    applyRefundRemark(transaction);
+    transactions.push(transaction);
   }
 
   return { transactions, ...computeDateRange(validTimes) };
 }
 
-/**
- * 解析带引号的 CSV 行（引号内的逗号不算分隔符）。
- * 末列即使为空也会保留，保证列数稳定。
- */
-export function splitCsvLine(line: string): string[] {
-  const columns: string[] = [];
-  let currentColumn = '';
-  let inQuotes = false;
-
-  for (const char of line) {
-    if (char === '"') {
-      inQuotes = !inQuotes;
-    } else if (char === ',' && !inQuotes) {
-      columns.push(currentColumn.trim());
-      currentColumn = '';
-    } else {
-      currentColumn += char;
-    }
-  }
-  columns.push(currentColumn.trim());
-  return columns;
-}
-
-/**
- * 解析支付宝手机端 CSV。
- * 列：交易时间,交易分类,交易对方,对方账号,商品说明,收/支,金额,收/付款方式,
- *     交易状态,交易订单号,商家订单号,备注
- *
- * 退款是独立行（收/支=不计收支，交易状态=退款成功），由 applyMobileRefunds 处理。
- */
-export function parseMobileCSV(
-  csvText: string,
-  ctx: ParseContext,
-): ParseResult {
-  const lines = csvText.split('\n');
+// 手机端退款是独立行，收支方向可能是收入或不计收支。
+function parseMobileRows(rows: BillRows, ctx: ParseContext): ParseResult {
   const transactions: Transaction[] = [];
   const refundRows: Transaction[] = [];
-  const allRowsByOriginalId = new Map<string, Transaction>();
+  const originals = new Map<string, null | Transaction>();
   const validTimes: Date[] = [];
-
   const alipayTypeId = findPayTypeId(ctx.payTypeOptions, '1', '支付宝');
 
-  // 查找数据行开始位置（跳过标题和元数据）
-  let dataStartIndex = 0;
-  let headerFound = false;
+  for (const { columns, line } of rows) {
+    pushValidTime(columns[0] || '', validTimes);
+    const transactionType = columns[1] || '';
+    const refund = columns[8] === '退款成功';
+    const expense = isExpenseRow(columns[5]!, columns[8]!);
+    const amount =
+      refund || expense
+        ? readAmount(columns[6], line, refund ? '退款金额' : '交易金额')
+        : 0;
 
-  for (const [i, line] of lines.entries()) {
-    // 查找数据表头行
-    if (
-      line.includes(
-        '交易时间,交易分类,交易对方,对方账号,商品说明,收/支,金额,收/付款方式,交易状态,交易订单号,商家订单号,备注',
-      )
-    ) {
-      dataStartIndex = i + 1;
-      headerFound = true;
-      break;
-    }
-  }
+    const transaction: Transaction = {
+      sourceLine: line,
+      transactionId: columns[9] || '', // 交易订单号
+      merchantOrderNo: columns[10] || '', // 商家订单号
+      createdTime: columns[0] || '', // 交易时间
+      expenseTime: columns[0] || '', // 交易时间作为支出时间
+      lastModifiedTime: columns[0] || '', // 交易时间作为最后修改时间
+      source: '支付宝手机端',
+      type: transactionType, // 交易分类
+      transactionType, // 交易分类
+      counterparty: columns[2] || '', // 交易对方
+      counterpartyAcct: columns[3] || '', // 对方账号
+      expenseDesc: columns[4] || '', // 商品说明
+      transactionAmount: amount, // 交易金额（原始金额）
+      bookkeepingAmount: amount, // 记账金额（退款扣减在 applyMobileRefunds 中处理）
+      flow: columns[5] || '', // 收/支
+      transactionStatus: columns[8] || '', // 交易状态
+      serviceFee: 0, // 手机端没有服务费字段
+      successfulRefund: 0,
+      remark: columns[11] || '', // 备注
+      fundStatus: columns[7] || '', // 收/付款方式作为资金状态
+      expenseTypeId: matchExpTypeId(transactionType, ctx), // 根据交易分类匹配的支出类型ID
+      payTypeId: alipayTypeId, // 支付宝支付类型
+    };
 
-  // 如果没有找到标准表头，尝试查找其他可能的表头格式
-  if (!headerFound) {
-    for (const [i, line] of lines.entries()) {
-      if (
-        line.includes('交易时间') &&
-        line.includes('交易分类') &&
-        line.includes('交易对方')
-      ) {
-        dataStartIndex = i + 1;
-        break;
-      }
-    }
-  }
-
-  // 解析数据行
-  for (let i = dataStartIndex; i < lines.length; i++) {
-    const lineStr = lines[i];
-    const line = lineStr ? lineStr.trim() : '';
-
-    // 跳过空行和汇总行
-    if (
-      !line ||
-      line.startsWith('共') ||
-      line.includes('导出时间') ||
-      line.includes('----') ||
-      line.includes('支付宝支付科技有限公司') ||
-      line.includes('特别提示')
-    ) {
+    if (refund) {
+      refundRows.push(transaction);
       continue;
     }
-
-    const columns = splitCsvLine(line);
-
-    // 手机端CSV格式：交易时间,交易分类,交易对方,对方账号,商品说明,收/支,金额,收/付款方式,交易状态,交易订单号,商家订单号,备注
-    if (columns.length >= 12) {
-      // 收集所有记录的时间（包含收入和支出）
-      pushValidTime(columns[0] || '', validTimes);
-
-      // 获取交易分类
-      const transactionType = columns[1] || '';
-      const amount = Number.parseFloat(columns[6] || '0') || 0;
-
-      const transaction: Transaction = {
-        transactionId: columns[9] || '', // 交易订单号
-        merchantOrderNo: columns[10] || '', // 商家订单号
-        createdTime: columns[0] || '', // 交易时间
-        expenseTime: columns[0] || '', // 交易时间作为支出时间
-        lastModifiedTime: columns[0] || '', // 交易时间作为最后修改时间
-        source: '支付宝手机端',
-        type: transactionType, // 交易分类
-        transactionType, // 交易分类
-        counterparty: columns[2] || '', // 交易对方
-        counterpartyAcct: columns[3] || '', // 对方账号
-        expenseDesc: columns[4] || '', // 商品说明
-        transactionAmount: amount, // 交易金额（原始金额）
-        bookkeepingAmount: amount, // 记账金额（退款扣减在 applyMobileRefunds 中处理）
-        flow: columns[5] || '', // 收/支
-        transactionStatus: columns[8] || '', // 交易状态
-        serviceFee: 0, // 手机端没有服务费字段
-        successfulRefund: 0,
-        remark: columns[11] || '', // 备注
-        fundStatus: columns[7] || '', // 收/付款方式作为资金状态
-        expenseTypeId: matchExpTypeId(transactionType, ctx), // 根据交易分类匹配的支出类型ID
-        payTypeId: alipayTypeId, // 支付宝支付类型
-      };
-
-      // 所有行都登记到原始交易索引，供退款行匹配
-      // （包括会被过滤掉的"交易关闭"行——全额退款的原交易）
-      if (transaction.transactionId) {
-        allRowsByOriginalId.set(transaction.transactionId, transaction);
-      }
-
-      if (transaction.transactionStatus === '退款成功') {
-        refundRows.push(transaction);
-        continue;
-      }
-
-      // 只保留"支出"且交易成功的数据，排除"交易关闭"等无效记录
-      if (isExpenseRow(transaction.flow, transaction.transactionStatus)) {
-        transactions.push(transaction);
-      }
-    }
+    const id = transaction.transactionId;
+    if (id) originals.set(id, originals.has(id) ? null : transaction);
+    if (expense) transactions.push(transaction);
   }
-
-  applyMobileRefunds(transactions, refundRows, allRowsByOriginalId);
+  applyMobileRefunds(transactions, refundRows, originals);
 
   return { transactions, ...computeDateRange(validTimes) };
 }
@@ -456,7 +446,12 @@ export function excelDateToString(excelDate: any): string {
  */
 
 /** 微信部分退款状态中的金额提取，兼容 已退款(￥X) 与 已退款￥X 两种格式 */
-const WECHAT_PARTIAL_REFUND_RE = /已退款[（(]?￥?([\d.]+)/;
+function wechatRefund(status: string, line: number) {
+  if (!status.startsWith('已退款')) return 0;
+  const text = status.slice(3).trim();
+  const wrapped = /^\((.*)\)$|^（(.*)）$/.exec(text);
+  return readAmount(wrapped?.[1] ?? wrapped?.[2] ?? text, line, '退款金额');
+}
 
 /** 微信全额退款/退回状态（支出不应计入） */
 const WECHAT_FULL_REFUND_STATUSES = new Set(['对方已退还', '已全额退款']);
@@ -480,12 +475,12 @@ export function parseWechatExcel(
   // 解析Excel文件
   const workbook = XLSX.read(arrayBuffer);
   if (workbook.SheetNames.length === 0) {
-    throw new Error('Excel文件中未找到工作表');
+    throw new BillImportError('Excel文件中未找到工作表');
   }
   const firstSheetName = workbook.SheetNames[0] as string;
   const worksheet = workbook.Sheets[firstSheetName];
   if (!worksheet) {
-    throw new Error('Excel文件中未找到工作表数据');
+    throw new BillImportError('Excel文件中未找到工作表数据');
   }
 
   // 将工作表转换为JSON数据
@@ -504,7 +499,7 @@ export function parseWechatExcel(
   }
 
   if (dataStartIndex === -1) {
-    throw new Error('未找到微信账单数据行');
+    throw new BillImportError('未找到微信账单数据行');
   }
 
   // 建立列索引映射，增强健壮性
@@ -521,6 +516,16 @@ export function parseWechatExcel(
     merchantOrderNo: headerRow.findIndex((h) => h.includes('商户单号')),
     remark: headerRow.findIndex((h) => h.includes('备注')),
   };
+
+  if (
+    [
+      columnIndex.amount,
+      columnIndex.flow,
+      columnIndex.transactionStatus,
+    ].includes(-1)
+  ) {
+    throw new BillImportError('微信账单表头缺少收支、金额或当前状态');
+  }
 
   // 辅助函数：安全获取行值
   const getRowValue = (row: any[], index: number): any => {
@@ -566,14 +571,14 @@ export function parseWechatExcel(
       getRowValue(row, columnIndex.counterparty) || '',
     );
     const goods = String(getRowValue(row, columnIndex.goods) || '');
-    const flow = String(getRowValue(row, columnIndex.flow) || '');
-    const amountStr = String(getRowValue(row, columnIndex.amount) || '');
+    const flow = String(getRowValue(row, columnIndex.flow) || '').trim();
+    const rawAmount = getRowValue(row, columnIndex.amount);
     const paymentMethod = String(
       getRowValue(row, columnIndex.paymentMethod) || '',
     );
     const transactionStatus = String(
       getRowValue(row, columnIndex.transactionStatus) || '',
-    );
+    ).trim();
     const transactionId = String(
       getRowValue(row, columnIndex.transactionId) || '',
     );
@@ -582,25 +587,19 @@ export function parseWechatExcel(
     );
     const remark = String(getRowValue(row, columnIndex.remark) || '');
 
-    // 处理金额，去除¥符号和其他非数字字符
-    const amount =
-      Number.parseFloat(amountStr.replaceAll(/[^0-9.-]/g, '')) || 0;
-
-    // 只处理支出记录
-    if (flow === '支出') {
-      // 全额退款/转账退回：钱已全部退回，不计入支出
-      if (WECHAT_FULL_REFUND_STATUSES.has(transactionStatus)) {
-        continue;
-      }
-
-      // 部分退款：状态形如 已退款(￥18.00) / 已退款￥11.73，从金额中扣减
-      const refundMatch = WECHAT_PARTIAL_REFUND_RE.exec(transactionStatus);
-      const successfulRefund = refundMatch
-        ? Number.parseFloat(refundMatch[1] || '0') || 0
-        : 0;
+    if (!flow || (flow === '支出' && !transactionStatus)) {
+      throw new BillImportError(`第 ${i + 1} 行缺少收支方向或当前状态`);
+    }
+    if (
+      flow === '支出' &&
+      !WECHAT_FULL_REFUND_STATUSES.has(transactionStatus)
+    ) {
+      const amount = readAmount(rawAmount, i + 1, '交易金额');
+      const successfulRefund = wechatRefund(transactionStatus, i + 1);
 
       const transaction: Transaction = {
-        transactionId: transactionId || '',
+        sourceLine: i + 1,
+        transactionId: transactionId.trim(),
         merchantOrderNo: merchantOrderNo || '',
         createdTime: transactionTime || '',
         expenseTime: transactionTime || '',
@@ -612,7 +611,7 @@ export function parseWechatExcel(
         counterpartyAcct: '',
         expenseDesc: goods || '',
         transactionAmount: amount,
-        bookkeepingAmount: round2(Math.max(0, amount - successfulRefund)),
+        bookkeepingAmount: netAmount(amount, successfulRefund, i + 1),
         flow: flow || '',
         transactionStatus: transactionStatus || '',
         serviceFee: 0,

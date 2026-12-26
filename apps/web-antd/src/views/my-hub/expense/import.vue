@@ -3,38 +3,44 @@ import type { EchartsUIType } from '@vben/plugins/echarts';
 
 import type { ParseContext, Transaction } from './importParser';
 
-import type { VxeGridProps } from '#/adapter/vxe-table';
+import type { VxeTableGridOptions } from '#/adapter/vxe-table';
 import type { UserDictDataEntity } from '#/api/core/userDictType';
 
-import { computed, ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 
 import { EchartsUI, useEcharts } from '@vben/plugins/echarts';
 
 import { DeleteOutlined } from '@ant-design/icons-vue';
 import { Button, Card, message, Popconfirm, Select } from 'ant-design-vue';
-import JSZip from 'jszip';
 
 import { useVbenVxeGrid } from '#/adapter/vxe-table';
 import { saveBatch } from '#/api/core/expense';
 import { getByDictType } from '#/api/core/userDictType';
 import { getImportRules } from '#/api/system/wechat-bill-rules';
 
-import {
-  matchExpTypeId,
-  parseCSV,
-  parseMobileCSV,
-  parseWechatExcel,
-} from './importParser';
+import { BillImportError } from './importCsv';
+import { parseBillFile } from './importFile';
+import { parseAmount } from './importParser';
 
-// 表格行类型
-type RowType = Transaction;
+type RowType = Transaction & {
+  amountInput: number | string;
+  previewKey: string;
+};
+let batch = 0;
 
 const uploadAreaRef = ref<HTMLElement>();
 const fileInputRef = ref<HTMLInputElement>();
 const loading = ref(false);
 const submitLoading = ref(false);
 const resultsVisible = ref(false);
-const transactions = ref<Transaction[]>([]);
+const transactions = ref<RowType[]>([]);
+const busy = computed(() => loading.value || submitLoading.value);
+const canWrite = computed(() => !busy.value && transactions.value.length > 0);
+const invalidAmount = computed(() =>
+  transactions.value.some(
+    (row) => parseAmount(row.amountInput, true) === undefined,
+  ),
+);
 
 // 添加选中的类型过滤
 const selectedCategory = ref<null | string>(null);
@@ -43,10 +49,7 @@ const selectedCategory = ref<null | string>(null);
 const monthlyChartRef = ref<EchartsUIType>();
 const categoryChartRef = ref<EchartsUIType>();
 const { renderEcharts: renderMonthlyChart } = useEcharts(monthlyChartRef);
-const {
-  renderEcharts: renderCategoryChart,
-  getChartInstance: getCategoryChartInstance,
-} = useEcharts(categoryChartRef);
+const { renderEcharts: renderCategoryChart } = useEcharts(categoryChartRef);
 
 // 统计信息
 const stats = ref({
@@ -77,13 +80,13 @@ const handleDrop = (e: DragEvent) => {
 
 // 点击上传区域
 const handleUploadAreaClick = () => {
-  fileInputRef.value?.click();
+  if (!busy.value) fileInputRef.value?.click();
 };
 
 // 浏览按钮点击
 const handleBrowseClick = (e: Event) => {
   e.stopPropagation();
-  fileInputRef.value?.click();
+  if (!busy.value) fileInputRef.value?.click();
 };
 
 // 文件选择变化
@@ -97,22 +100,17 @@ const handleFileChange = (e: Event) => {
 
 // 处理上传的文件
 const handleFile = async (file: File) => {
-  if (loading.value || submitLoading.value) return;
-  // 检查文件类型
-  if (
-    !file.name.endsWith('.zip') &&
-    !file.name.endsWith('.csv') &&
-    !file.name.endsWith('.xlsx')
-  ) {
+  if (busy.value) return;
+  resetPreview();
+  if (!/\.(?:zip|csv|xlsx)$/i.test(file.name)) {
     message.warning('请上传ZIP文件、CSV文件或Excel文件');
     return;
   }
-
   loading.value = true;
   let wechatRules: ParseContext['wechatRules'];
   try {
     const [rules, expense, payment] = await Promise.all([
-      file.name.endsWith('.xlsx') ? getImportRules() : undefined,
+      /\.xlsx$/i.test(file.name) ? getImportRules() : undefined,
       getByDictType('exp_type'),
       getByDictType('pay_type'),
     ]);
@@ -122,151 +120,45 @@ const handleFile = async (file: File) => {
     loading.value = false;
     return;
   }
-  selectedCategory.value = null;
-  resultsVisible.value = false;
-
   try {
-    let parsedTransactions: Transaction[] = [];
-    let fileMinDate: Date | undefined;
-    let fileMaxDate: Date | undefined;
-
-    if (file.name.endsWith('.zip')) {
-      // 处理ZIP文件
-      const arrayBuffer = await readFileAsArrayBuffer(file);
-      const zip = await JSZip.loadAsync(arrayBuffer);
-
-      // 查找ZIP中的CSV文件
-      const csvFilename = Object.keys(zip.files).find((name) =>
-        name.endsWith('.csv'),
-      );
-
-      if (!csvFilename) {
-        throw new Error('ZIP文件中未找到CSV文件');
-      }
-
-      // 读取CSV文件为ArrayBuffer
-      const csvFile = zip.file(csvFilename);
-      if (!csvFile) {
-        throw new Error('ZIP文件中未找到CSV文件');
-      }
-      const csvArrayBuffer = await csvFile.async('arraybuffer');
-
-      // 解决中文乱码问题 - 支付宝CSV通常使用GBK编码
-      try {
-        // 尝试使用GBK解码
-        const decoder = new TextDecoder('gbk');
-        const csvText = decoder.decode(csvArrayBuffer);
-        // 检测文件类型并解析CSV内容
-        const isMobileCSV = file.name.includes('支付宝交易明细');
-        const result = isMobileCSV
-          ? parseMobileCSV(csvText, getParseContext())
-          : parseCSV(csvText, getParseContext());
-        parsedTransactions = result.transactions;
-        fileMinDate = result.minDate;
-        fileMaxDate = result.maxDate;
-      } catch {
-        // 如果GBK解码失败，尝试使用UTF-8
-        const decoder = new TextDecoder('utf-8');
-        const csvText = decoder.decode(csvArrayBuffer);
-        // 检测文件类型并解析CSV内容
-        const isMobileCSV = file.name.includes('支付宝交易明细');
-        const result = isMobileCSV
-          ? parseMobileCSV(csvText, getParseContext())
-          : parseCSV(csvText, getParseContext());
-        parsedTransactions = result.transactions;
-        fileMinDate = result.minDate;
-        fileMaxDate = result.maxDate;
-      }
-    } else if (file.name.endsWith('.csv')) {
-      // 处理CSV文件
-      const arrayBuffer = await readFileAsArrayBuffer(file);
-
-      // 解决中文乱码问题
-      try {
-        // 尝试使用GBK解码
-        const decoder = new TextDecoder('gbk');
-        const csvText = decoder.decode(arrayBuffer);
-        // 检测文件类型并解析CSV内容
-        const isMobileCSV = file.name.includes('支付宝交易明细');
-        const result = isMobileCSV
-          ? parseMobileCSV(csvText, getParseContext())
-          : parseCSV(csvText, getParseContext());
-        parsedTransactions = result.transactions;
-        fileMinDate = result.minDate;
-        fileMaxDate = result.maxDate;
-      } catch {
-        // 如果GBK解码失败，尝试使用UTF-8
-        const decoder = new TextDecoder('utf-8');
-        const csvText = decoder.decode(arrayBuffer);
-        // 检测文件类型并解析CSV内容
-        const isMobileCSV = file.name.includes('支付宝交易明细');
-        const result = isMobileCSV
-          ? parseMobileCSV(csvText, getParseContext())
-          : parseCSV(csvText, getParseContext());
-        parsedTransactions = result.transactions;
-        fileMinDate = result.minDate;
-        fileMaxDate = result.maxDate;
-      }
-    } else if (file.name.endsWith('.xlsx')) {
-      // 处理Excel文件
-      const arrayBuffer = await readFileAsArrayBuffer(file);
-      // 解析器校验微信表头，允许用户重命名导出的文件。
-      const result = parseWechatExcel(arrayBuffer, {
-        ...getParseContext(),
-        wechatRules,
-      });
-      parsedTransactions = result.transactions;
-      fileMinDate = result.minDate;
-      fileMaxDate = result.maxDate;
-    }
-
-    // 支付宝电脑端解析器只预填默认值，按原交易分类补全。微信规则只在解析时应用一次。
-    if (!file.name.endsWith('.xlsx')) {
-      const context = getParseContext();
-      for (const row of parsedTransactions) {
-        if (!row.transactionType)
-          row.expenseTypeId = matchExpTypeId(row.type, context);
-      }
-    }
-    transactions.value = parsedTransactions;
-
-    let globalStartTime = '';
-    let globalEndTime = '';
-    if (fileMinDate && fileMaxDate) {
-      globalStartTime = formatDate(fileMinDate);
-      globalEndTime = formatDate(fileMaxDate);
-    }
-    updateStats(parsedTransactions, globalStartTime, globalEndTime);
-
-    // 更新表格数据
-    gridApi.setState({
-      gridOptions: {
-        columns: gridOptions.columns,
-        data: transactions.value,
-      },
+    const result = await parseBillFile(file, {
+      ...getParseContext(),
+      wechatRules,
     });
-
-    loading.value = false;
+    batch++;
+    transactions.value = result.transactions.map((row) => ({
+      ...row,
+      previewKey: `${batch}-${row.sourceLine}`,
+      amountInput: row.bookkeepingAmount,
+    }));
     resultsVisible.value = true;
-    message.success('文件导入成功');
+    updateStats(
+      transactions.value,
+      result.minDate && formatDate(result.minDate),
+      result.maxDate && formatDate(result.maxDate),
+    );
+    gridApi.setGridOptions({
+      columns: gridOptions.columns,
+      data: transactions.value,
+    });
   } catch (error) {
-    console.error('Error:', error);
-    message.error(`处理文件时出错: ${(error as Error).message}`);
+    resetPreview();
+    message.error(
+      error instanceof BillImportError
+        ? error.message
+        : '无法读取账单，请检查文件格式',
+    );
+  } finally {
     loading.value = false;
   }
 };
 
-// 读取文件为ArrayBuffer
-const readFileAsArrayBuffer = (file: File): Promise<ArrayBuffer> => {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.addEventListener('load', (e) =>
-      resolve(e.target?.result as ArrayBuffer),
-    );
-    reader.onerror = reject;
-    reader.readAsArrayBuffer(file);
-  });
-};
+function resetPreview() {
+  selectedCategory.value = null;
+  resultsVisible.value = false;
+  transactions.value = [];
+  gridApi.setGridOptions({ data: [] });
+}
 
 // 组装解析上下文（解析时读取最新的字典数据）
 const getParseContext = (): ParseContext => ({
@@ -277,7 +169,7 @@ const getParseContext = (): ParseContext => ({
 
 // 计算类型统计数据
 const getCategoryStats = (transactions: Transaction[]) => {
-  const categoryData: Record<string, number> = {};
+  const categoryData: Record<string, number> = Object.create(null);
 
   transactions.forEach((transaction) => {
     if (transaction.flow === '支出') {
@@ -329,7 +221,7 @@ const updateStats = (
 
   transactions.forEach((transaction) => {
     if (transaction.flow === '支出') {
-      totalExpense += transaction.bookkeepingAmount;
+      totalExpense += Math.round(transaction.bookkeepingAmount * 100);
       expenseCount++;
     }
   });
@@ -338,11 +230,14 @@ const updateStats = (
     startTime,
     endTime,
     expenseCount,
-    totalExpense,
+    totalExpense: totalExpense / 100,
   };
 
   // 更新图表
-  updateCharts(transactions);
+  void nextTick(() => {
+    if (resultsVisible.value && !invalidAmount.value)
+      updateCharts(transactions);
+  });
 };
 
 // 格式化日期函数
@@ -376,12 +271,9 @@ const updateCharts = (transactions: Transaction[]) => {
           allMonthsSet.add(monthKey);
           allCategoriesSet.add(category);
 
-          if (!monthlyCategoryData[monthKey]) {
-            monthlyCategoryData[monthKey] = {};
-          }
-          monthlyCategoryData[monthKey][category] =
-            (monthlyCategoryData[monthKey][category] || 0) +
-            transaction.bookkeepingAmount;
+          const month = (monthlyCategoryData[monthKey] ??= Object.create(null));
+          month[category] =
+            (month[category] || 0) + transaction.bookkeepingAmount;
         }
       }
     }
@@ -466,7 +358,11 @@ const updateCharts = (transactions: Transaction[]) => {
           if (item.seriesName !== '月度合计' && item.value > 0) {
             const percentage =
               total > 0 ? ((item.value / total) * 100).toFixed(1) : 0;
-            tooltip += `${item.marker} ${item.seriesName}: ¥${item.value.toFixed(2)} (${percentage}%)<br/>`;
+            const label = String(item.seriesName)
+              .replaceAll('&', '&amp;')
+              .replaceAll('<', '&lt;')
+              .replaceAll('>', '&gt;');
+            tooltip += `${item.marker} ${label}: ¥${item.value.toFixed(2)} (${percentage}%)<br/>`;
           }
         });
 
@@ -515,7 +411,7 @@ const updateCharts = (transactions: Transaction[]) => {
     }))
     .sort((a, b) => b.value - a.value);
 
-  renderCategoryChart({
+  void renderCategoryChart({
     title: {
       text: `总计\n¥${totalCategory.toFixed(2)}`,
       left: '40%',
@@ -568,58 +464,46 @@ const updateCharts = (transactions: Transaction[]) => {
         data: pieData,
       },
     ],
-  });
-
-  // 添加饼图点击事件
-  setTimeout(() => {
-    const chartInstance = getCategoryChartInstance();
-    if (chartInstance) {
-      chartInstance.off('click'); // 移除之前的事件监听器
-      chartInstance.on('click', (params: any) => {
-        if (params.componentType === 'series' && params.data) {
-          // 点击饼图扇区时过滤数据
-          selectedCategory.value = params.data.name;
-
-          // 更新表格数据
-          gridApi.setState({
-            gridOptions: {
-              data: filteredTransactions.value,
-            },
-          });
-        }
-      });
-    }
-  }, 100);
-};
-
-// 添加重置过滤的方法
-const resetFilter = () => {
-  selectedCategory.value = null;
-  gridApi.setState({
-    gridOptions: {
-      data: transactions.value,
-    },
+  }).then((chart) => {
+    chart?.off('click');
+    chart?.on('click', (params) => {
+      if (params.componentType === 'series') setFilter(params.name);
+    });
   });
 };
 
-// 计算过滤后的交易数据
-const filteredTransactions = computed(() => {
-  if (!selectedCategory.value) {
-    return transactions.value;
-  }
-  return transactions.value.filter(
-    (transaction) => transaction.transactionType === selectedCategory.value,
-  );
-});
+function setFilter(category: null | string) {
+  if (!canWrite.value) return;
+  selectedCategory.value = category;
+  refreshGrid();
+}
+
+function refreshGrid() {
+  const data = selectedCategory.value
+    ? transactions.value.filter(
+        (row) =>
+          (row.transactionType || row.type || '其他') ===
+          selectedCategory.value,
+      )
+    : transactions.value;
+  if (data.length === 0) selectedCategory.value = null;
+  gridApi.setGridOptions({
+    data: selectedCategory.value ? data : transactions.value,
+  });
+}
 
 // 支出类型和支付方式
-const dictOptions = ref<Array<any>>([]);
+const dictOptions = ref<Array<UserDictDataEntity & { label: string }>>([]);
 const payTypeOptions = ref<Array<UserDictDataEntity & { label: string }>>([]);
-const paymentsById = computed(() => new Map(payTypeOptions.value.map(item => [item.id, item.label])));
-const paymentOptions = computed(() => payTypeOptions.value.map(item => ({ value: item.id, label: item.label })));
+const paymentsById = computed(
+  () => new Map(payTypeOptions.value.map((item) => [item.id, item.label])),
+);
+const paymentOptions = computed(() =>
+  payTypeOptions.value.map((item) => ({ value: item.id, label: item.label })),
+);
 
 const defaultExpTypeId = computed(() => {
-  return dictOptions.value.length > 0 ? dictOptions.value[0].id : '';
+  return dictOptions.value[0]?.id ?? '';
 });
 
 // 添加一个计算属性来确保数据格式正确
@@ -648,7 +532,8 @@ const setImportTypes = (
   if (column?.editRender) column.editRender.options = selectOptions.value;
 };
 
-const gridOptions: VxeGridProps<RowType> = {
+const gridOptions = {
+  rowConfig: { keyField: 'previewKey' },
   border: true, // 表格是否显示边框
   stripe: true, // 是否显示斑马纹
   showFooter: true, // 显示底部合计行
@@ -658,6 +543,7 @@ const gridOptions: VxeGridProps<RowType> = {
   showOverflow: true,
   editConfig: {
     // 启用单元格编辑
+    beforeEditMethod: () => canWrite.value,
     mode: 'cell',
     trigger: 'click',
   },
@@ -666,7 +552,7 @@ const gridOptions: VxeGridProps<RowType> = {
   },
   columns: [
     { type: 'checkbox', title: '', width: 60 },
-    { title: '序号', type: 'seq', width: 50 },
+    { title: '原行号', field: 'sourceLine', width: 78 },
     { title: '主键', visible: false },
     {
       field: 'transactionAmount',
@@ -675,24 +561,23 @@ const gridOptions: VxeGridProps<RowType> = {
       headerAlign: 'center',
       align: 'right',
       formatter: ({ cellValue }) => {
-        const value = Number(cellValue);
-        return isNaN(value) ? '' : value.toFixed(2);
+        return parseAmount(cellValue, true)?.toFixed(2) ?? '金额有误';
       },
     },
     {
-      field: 'bookkeepingAmount',
+      field: 'amountInput',
       title: '记账金额',
       sortable: true,
       headerAlign: 'center',
       align: 'right',
       formatter: ({ cellValue }) => {
-        const value = Number(cellValue);
-        return isNaN(value) ? '' : value.toFixed(2);
+        return parseAmount(cellValue, true)?.toFixed(2) ?? '金额有误';
       },
       editRender: {
         name: 'input',
-        props: {
-          type: 'number',
+        attrs: {
+          type: 'text',
+          inputmode: 'decimal',
           placeholder: '请输入金额',
         },
       },
@@ -769,12 +654,17 @@ const gridOptions: VxeGridProps<RowType> = {
     const sums: Record<string, string> = {};
     columns.forEach((column) => {
       const field = column.field;
-      if (field === 'bookkeepingAmount' || field === 'transactionAmount') {
-        const total = data.reduce((prev, row) => {
-          const value = row[field];
-          return prev + (Number(value) || 0);
-        }, 0);
-        sums[field] = `${total.toFixed(2)}`;
+      if (field === 'amountInput' || field === 'transactionAmount') {
+        let cents = 0;
+        for (const row of data) {
+          const value = parseAmount(row[field], true);
+          if (value === undefined) {
+            sums[field] = '金额有误';
+            return;
+          }
+          cents += Math.round(value * 100);
+        }
+        sums[field] = (cents / 100).toFixed(2);
       } else {
         sums[field] = '';
       }
@@ -783,102 +673,100 @@ const gridOptions: VxeGridProps<RowType> = {
     return footerData;
   },
   keepSource: true,
-};
+} satisfies VxeTableGridOptions<RowType>;
 
-function submitData() {
-  // 直接使用 transactions.value，这是用户修改后的最新数据
-  if (!transactions.value || transactions.value.length === 0) {
-    message.warning('没有数据可提交');
+// Vben 会深拷贝表格数据。只写回本批次对应行的可编辑字段，筛选或重载后仍保留修改。
+function syncEdit({ row }: { row: RowType }) {
+  const target = transactions.value.find(
+    (item) => item.previewKey === row.previewKey,
+  );
+  if (!target) return;
+  target.expenseTypeId = row.expenseTypeId;
+  target.payTypeId = row.payTypeId;
+  target.remark = row.remark;
+  if (
+    target.amountInput === row.amountInput &&
+    target.bookkeepingAmount === row.amountInput
+  )
     return;
-  }
-
-  // 同步表格中的编辑数据到 transactions.value
-  const tableData = gridApi.grid.getTableData();
-  if (tableData && tableData.fullData) {
-    // 将表格中的修改同步回 transactions
-    tableData.fullData.forEach((row: any) => {
-      const transaction = transactions.value.find(
-        (t) => t.transactionId === row.transactionId,
-      );
-      if (transaction) {
-        Object.assign(transaction, row);
-      }
-    });
-  }
-
-  const rows = [];
-  for (const row of transactions.value) {
-    if (!row.expenseTypeId) {
-      message.warning('请为每笔账单选择支出类型');
-      return;
-    }
-    if (!paymentsById.value.has(row.payTypeId)) {
-      message.warning('请为每笔账单选择可用的支付方式');
-      return;
-    }
-    rows.push({ ...row, expenseTypeId: row.expenseTypeId, refundAmount: row.successfulRefund });
-  }
-  submitLoading.value = true;
-  saveBatch(rows)
-    .then(() => {
-      message.success('数据提交成功');
-    })
-    .catch((error) => {
-      console.error('提交失败:', error);
-    })
-    .finally(() => {
-      submitLoading.value = false;
-    });
+  const amount = parseAmount(row.amountInput, true);
+  target.amountInput = amount ?? row.amountInput;
+  if (amount !== undefined) target.bookkeepingAmount = amount;
+  updateStats(transactions.value, stats.value.startTime, stats.value.endTime);
 }
 
-// 添加删除选中的行函数
-const deleteSelectedRows = () => {
-  const selectedRows = gridApi.grid.getCheckboxRecords();
-  if (selectedRows.length === 0) {
+async function submitData() {
+  if (!canWrite.value) return;
+  submitLoading.value = true;
+  try {
+    await gridApi.grid.clearEdit();
+    const rows = [];
+    const seen = new Map<string, number>();
+    const typeIds = new Set(dictOptions.value.map((item) => item.id));
+    for (const row of transactions.value) {
+      const first = seen.get(row.transactionId);
+      if (first !== undefined) {
+        message.warning(
+          `第 ${first}、${row.sourceLine} 行交易号重复，请核对后删除重复记录`,
+        );
+        return;
+      }
+      if (row.transactionId) seen.set(row.transactionId, row.sourceLine);
+      const amount = parseAmount(row.amountInput, true);
+      if (amount === undefined) {
+        message.warning(
+          `第 ${row.sourceLine} 行记账金额有误，请检查金额范围和小数位数`,
+        );
+        return;
+      }
+      if (!row.expenseTypeId || !typeIds.has(row.expenseTypeId)) {
+        message.warning(`第 ${row.sourceLine} 行请选择支出类型`);
+        return;
+      }
+      if (!paymentsById.value.has(row.payTypeId)) {
+        message.warning(`第 ${row.sourceLine} 行请选择可用的支付方式`);
+        return;
+      }
+      rows.push({
+        ...row,
+        expenseTypeId: row.expenseTypeId,
+        bookkeepingAmount: amount,
+        refundAmount: row.successfulRefund,
+      });
+    }
+    await saveBatch(rows);
+    resetPreview();
+    message.success('数据提交成功');
+  } catch {
+    // 请求客户端已提示错误，保留全部预览和编辑供重试。
+  } finally {
+    submitLoading.value = false;
+  }
+}
+
+function deleteRows(rows: RowType[]) {
+  if (!canWrite.value) return;
+  const keys = new Set(rows.map((row) => row.previewKey));
+  const remaining = transactions.value.filter(
+    (row) => !keys.has(row.previewKey),
+  );
+  if (remaining.length === transactions.value.length) {
     message.warning('请先选择要删除的记录');
     return;
   }
+  if (remaining.length === 0) {
+    resetPreview();
+    return;
+  }
+  transactions.value = remaining;
+  refreshGrid();
+  updateStats(remaining);
+}
 
-  // 从transactions中移除选中的行
-  const selectedIds = new Set(selectedRows.map((row) => row.transactionId));
-  transactions.value = transactions.value.filter(
-    (transaction) => !selectedIds.has(transaction.transactionId),
-  );
-
-  // 更新表格数据
-  gridApi.setState({
-    gridOptions: {
-      data: transactions.value,
-    },
-  });
-
-  // 更新统计信息
-  updateStats(transactions.value);
-
-  message.success(`成功删除 ${selectedRows.length} 条记录`);
-};
-
-// 添加删除单行函数
-const deleteRow = (row: RowType) => {
-  // 从transactions中移除该行
-  transactions.value = transactions.value.filter(
-    (transaction) => transaction.transactionId !== row.transactionId,
-  );
-
-  // 更新表格数据
-  gridApi.setState({
-    gridOptions: {
-      data: transactions.value,
-    },
-  });
-
-  // 更新统计信息
-  updateStats(transactions.value);
-
-  message.success('删除成功');
-};
-
-const [Grid, gridApi] = useVbenVxeGrid({ gridOptions } as any);
+const [Grid, gridApi] = useVbenVxeGrid<RowType>({
+  gridOptions,
+  gridEvents: { editClosed: syncEdit },
+});
 </script>
 
 <template>
@@ -892,9 +780,7 @@ const [Grid, gridApi] = useVbenVxeGrid({ gridOptions } as any);
       @click="handleUploadAreaClick"
     >
       <p class="upload-text">拖放ZIP、CSV或Excel文件到此处，或点击上传</p>
-      <p class="upload-hint">
-        支持支付宝电脑端ZIP文件、手机端CSV文件或微信账单Excel文件
-      </p>
+      <p class="upload-hint">支持支付宝 CSV、ZIP 文件或微信账单 Excel 文件</p>
       <div class="browse-btn" @click="handleBrowseClick">选择文件</div>
       <input
         ref="fileInputRef"
@@ -924,13 +810,13 @@ const [Grid, gridApi] = useVbenVxeGrid({ gridOptions } as any);
         <div class="stat-card">
           <div class="stat-label">总支出</div>
           <div class="stat-value expense">
-            {{ stats.totalExpense.toFixed(2) }}
+            {{ invalidAmount ? '金额有误' : stats.totalExpense.toFixed(2) }}
           </div>
         </div>
       </div>
 
       <!-- 图表区域 -->
-      <div class="charts-container">
+      <div v-show="!invalidAmount" class="charts-container">
         <Card class="chart-card" title="月度支出统计">
           <EchartsUI ref="monthlyChartRef" style="height: 300px" />
         </Card>
@@ -944,38 +830,64 @@ const [Grid, gridApi] = useVbenVxeGrid({ gridOptions } as any);
       <Grid>
         <template #toolbar-tools>
           <div class="toolbar-buttons">
-            <Button type="primary" @click="submitData" :loading="submitLoading">
-              提交
+            <Button
+              type="primary"
+              :disabled="!canWrite"
+              @click="submitData"
+              :loading="submitLoading"
+            >
+              {{ selectedCategory ? '提交全部' : '提交' }}
             </Button>
             <Popconfirm
               title="确定要删除选中的记录吗？"
               ok-text="确定"
               cancel-text="取消"
-              @confirm="deleteSelectedRows"
+              :disabled="!canWrite"
+              @confirm="deleteRows(gridApi.grid.getCheckboxRecords())"
             >
-              <Button type="primary" danger>删除</Button>
+              <Button type="primary" :disabled="!canWrite" danger>删除</Button>
             </Popconfirm>
-            <Button type="default" @click="resetFilter" v-if="selectedCategory">
+            <Button
+              type="default"
+              :disabled="busy"
+              @click="setFilter(null)"
+              v-if="selectedCategory"
+            >
               重置过滤
             </Button>
           </div>
         </template>
         <template #payment="{ row }">
-          <span v-if="paymentsById.has(row.payTypeId)">{{ paymentsById.get(row.payTypeId) }}</span>
+          <span v-if="paymentsById.has(row.payTypeId)">{{
+            paymentsById.get(row.payTypeId)
+          }}</span>
           <span v-else class="text-destructive">请选择支付方式</span>
         </template>
         <template #paymentEdit="{ row }">
-          <Select v-model:value="row.payTypeId" class="w-full" aria-label="支付方式"
-            show-search option-filter-prop="label" :options="paymentOptions" />
+          <Select
+            v-model:value="row.payTypeId"
+            class="w-full"
+            aria-label="支付方式"
+            show-search
+            option-filter-prop="label"
+            :options="paymentOptions"
+          />
         </template>
         <template #action="{ row }">
           <Popconfirm
             title="是否确认删除?"
             ok-text="是"
             cancel-text="否"
-            @confirm="deleteRow(row)"
+            :disabled="!canWrite"
+            @confirm="deleteRows([row])"
           >
-            <Button type="link" size="small" danger>
+            <Button
+              type="link"
+              size="small"
+              :disabled="!canWrite"
+              :aria-label="`删除第 ${row.sourceLine} 行`"
+              danger
+            >
               <template #icon><DeleteOutlined /></template>
             </Button>
           </Popconfirm>

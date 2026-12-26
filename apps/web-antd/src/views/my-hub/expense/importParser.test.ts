@@ -1,8 +1,10 @@
 import type { ParseContext } from './importParser';
 
+import JSZip from 'jszip';
 import { describe, expect, it } from 'vitest';
 import * as XLSX from 'xlsx';
 
+import { parseBillFile } from './importFile';
 import {
   parseCSV,
   parseMobileCSV,
@@ -751,5 +753,514 @@ describe('parseWechatExcel（微信支付账单）', () => {
     expect(transactions).toHaveLength(2);
     const total = transactions.reduce((sum, t) => sum + t.bookkeepingAmount, 0);
     expect(total).toBe(2198);
+  });
+});
+
+const pcRow = (amount: string, refund = '0', desc = '"水杯,蓝"') =>
+  `900719925474099399,M1,,2026-01-02 09:31:00,,PC,购物,模拟商店,${desc},${amount},支出,交易成功,0,${refund},,已支付`;
+
+describe('支付宝电脑账单原始复现', () => {
+  it.each([
+    ['"1,234.56"', 1234.56],
+    ['￥12.30', 12.3],
+    ['0.00', 0],
+  ] as const)('含逗号商品只计一笔，金额 %s', (amount, expected) => {
+    const { transactions } = parseCSV(buildPcCsv([pcRow(amount)]), ctx);
+    expect(transactions).toHaveLength(1);
+    expect(transactions[0]).toMatchObject({
+      expenseDesc: '水杯,蓝',
+      transactionAmount: expected,
+      bookkeepingAmount: expected,
+    });
+  });
+
+  it.each([
+    ['oops', '0', '交易金额'],
+    ['12.30', '2w', '退款金额'],
+  ])('拒绝非法金额或退款 %s / %s', (amount, refund, label) => {
+    expect(() =>
+      parseCSV(buildPcCsv([pcRow(amount, refund, '水杯')]), ctx),
+    ).toThrow(`第 3 行${label}`);
+  });
+});
+
+describe('账单结构与金额边界', () => {
+  it('跨行字段和双引号不移列，原始物理行号可定位，保留汇总关键字', () => {
+    const text = [
+      '交易号仅供参考',
+      `"${PC_HEADER.replaceAll(',', '","')}",`,
+      pcRow('"￥1,234.56"', '"¥1,000.50"', '"水杯,""蓝""\r\n----导出时间"'),
+      pcRow('0', ''),
+      '--------------------',
+      '共2笔记录,,,,,,,,,,,,,,,,',
+    ].join('\r\n');
+    const { transactions } = parseCSV(text, ctx);
+    expect(transactions).toHaveLength(2);
+    expect(transactions[0]).toMatchObject({
+      expenseDesc: '水杯,"蓝"\r\n----导出时间',
+      sourceLine: 3,
+      successfulRefund: 1000.5,
+      bookkeepingAmount: 234.06,
+    });
+    expect(transactions[1]).toMatchObject({
+      sourceLine: 5,
+      bookkeepingAmount: 0,
+    });
+    expect(() =>
+      parseCSV(text.replace(pcRow('0', ''), pcRow('oops')), ctx),
+    ).toThrow('第 5 行交易金额');
+  });
+
+  it.each([
+    '',
+    '1.009',
+    '1.000',
+    '1e2',
+    '-1',
+    'NaN',
+    '￥',
+    '12元',
+    '"1,20.00"',
+    '100000000',
+  ])('拒绝不规范或越界金额 %s', (raw) => {
+    expect(() => parseCSV(buildPcCsv([pcRow(raw)]), ctx)).toThrow(
+      '第 3 行交易金额',
+    );
+  });
+
+  it.each(['-0.1', '1.001', '"1,20.00"', '1.01'])(
+    '非法退款或超过原额 %s',
+    (raw) => {
+      expect(() => parseCSV(buildPcCsv([pcRow('1', raw)]), ctx)).toThrow(
+        '第 3 行退款金额',
+      );
+    },
+  );
+
+  it('允许数据库最大金额及空退款，不读取过滤行的金额占位符', () => {
+    const { transactions } = parseCSV(
+      buildPcCsv([
+        pcRow('99999999.99', ''),
+        pcRow('/', '/').replace('交易成功', '交易关闭'),
+        pcRow('/', '/').replace('支出', '收入'),
+      ]),
+      ctx,
+    );
+    expect(transactions).toHaveLength(1);
+    expect(transactions[0]?.bookkeepingAmount).toBe(99_999_999.99);
+  });
+
+  it.each([
+    '少列,模拟商品',
+    pcRow('1,234.56'),
+    pcRow('1', '0', '"未闭合'),
+    pcRow('1', '0', '"水杯"坏'),
+    pcRow('1').replace('支出', '未知'),
+  ])('结构异常不能只导入正常部分或回显原文 %s', (row) => {
+    expect(() => parseCSV(buildPcCsv([pcRow('2'), row]), ctx)).toThrow(
+      /^第 4 行(?: CSV (?:列数有误，请检查逗号和引号|引号未闭合|引号格式有误)|收支方向或交易状态有误，请检查列顺序)$/,
+    );
+  });
+
+  it('按表头识别手机账单，拒绝错误的列顺序', () => {
+    const text = REAL_CASE_CSV.replace('收/支,金额', '金额,收/支');
+    expect(() => parseMobileCSV(text, ctx)).toThrow('表头');
+  });
+
+  it('手机端解析跨行商品、千分位退款，拒绝退款歧义及超额', () => {
+    const purchase =
+      '2026-07-01 11:00:00,购物,模拟商家,/,"水杯,\n""蓝""",支出,"￥1,234.56",余额,交易成功,123,m1,,';
+    const refund =
+      '2026-07-01 11:10:00,退款,模拟商家,/,退还,收入,"¥1,000.00",余额,退款成功,123_1,m1,,';
+    const { transactions } = parseMobileCSV(
+      buildMobileCsv([purchase, refund]),
+      ctx,
+    );
+    expect(transactions[0]).toMatchObject({
+      expenseDesc: '水杯,\n"蓝"',
+      bookkeepingAmount: 234.56,
+    });
+    for (const raw of ['2w', '1.009', '1,300.00']) {
+      expect(() =>
+        parseMobileCSV(
+          buildMobileCsv([purchase, refund.replace('1,000.00', raw)]),
+          ctx,
+        ),
+      ).toThrow('第 14 行退款金额');
+    }
+    expect(() =>
+      parseMobileCSV(buildMobileCsv([purchase, purchase, refund]), ctx),
+    ).toThrow('重复交易号');
+    expect(() =>
+      parseMobileCSV(buildMobileCsv([refund.replace('123_1', '')]), ctx),
+    ).toThrow('缺少原交易号');
+  });
+
+  it('微信数字零、带千分位的部分退款，以及非法退款或金额', () => {
+    const excel = (amount: number | string, status: string) =>
+      buildWechatExcel([
+        [
+          '2026-01-02 09:00:00',
+          '购物',
+          '模拟商店',
+          '杯子',
+          '支出',
+          amount,
+          '零钱',
+          status,
+        ],
+      ]);
+    expect(
+      parseWechatExcel(excel(0, '支付成功'), ctx).transactions[0]
+        ?.bookkeepingAmount,
+    ).toBe(0);
+    expect(
+      parseWechatExcel(excel('￥2,345.67', '已退款（¥1,000.50）'), ctx)
+        .transactions[0]?.bookkeepingAmount,
+    ).toBe(1345.17);
+    for (const status of [
+      '已退款￥2w',
+      '已退款（1.005）',
+      '已退款(2',
+      '已退款￥10.01',
+    ]) {
+      expect(() => parseWechatExcel(excel(10, status), ctx)).toThrow(
+        '第 4 行退款金额',
+      );
+    }
+    expect(() => parseWechatExcel(excel(1, ''), ctx)).toThrow(
+      '第 4 行缺少收支方向或当前状态',
+    );
+    expect(() => parseWechatExcel(excel('oops', '支付成功'), ctx)).toThrow(
+      '第 4 行交易金额',
+    );
+  });
+});
+
+describe('文件入口', () => {
+  it('忽略 ZIP 隐藏文件，按内层表头识别手机端并保留跨月退款', async () => {
+    const zip = new JSZip();
+    zip.file('__MACOSX/._隐藏.csv', '不是账单');
+    zip.file(
+      '账单/明细.CSV',
+      buildMobileCsv([
+        '2026/1/2 9:31,退款,商户,/,退款,收入,4.60,余额,退款成功,123_1,m1,,',
+      ]),
+    );
+    const result = await parseBillFile(
+      new File(
+        [await zip.generateAsync({ type: 'arraybuffer' })],
+        'renamed.ZIP',
+      ),
+      ctx,
+    );
+    expect(result.transactions).toHaveLength(1);
+    expect(result.transactions[0]).toMatchObject({
+      expenseTime: '2026-01-02 09:31:00',
+      transactionAmount: -4.6,
+      bookkeepingAmount: -4.6,
+    });
+  });
+
+  it('压缩包内有多个账单时不能默选第一份', async () => {
+    const zip = new JSZip();
+    for (const name of ['a.csv', 'b.csv'])
+      zip.file(name, buildPcCsv([pcRow('1')]));
+    const file = new File(
+      [await zip.generateAsync({ type: 'arraybuffer' })],
+      'bill.zip',
+    );
+    await expect(parseBillFile(file, ctx)).rejects.toThrow('一份 CSV');
+  });
+
+  it('拒绝损坏的编码、非账单、仅收入以及无效日期', async () => {
+    const invalid = new File(
+      ['\uFEFF', buildPcCsv([pcRow('1')]), new Uint8Array([255])],
+      'bill.csv',
+    );
+    await expect(parseBillFile(invalid, ctx)).rejects.toThrow('编码');
+    await expect(
+      parseBillFile(new File(['模拟文件'], 'bill.csv'), ctx),
+    ).rejects.toThrow('表头');
+    await expect(
+      parseBillFile(
+        new File(
+          [buildPcCsv([pcRow('1').replace('支出', '收入')])],
+          'bill.csv',
+        ),
+        ctx,
+      ),
+    ).rejects.toThrow('没有可导入');
+    await expect(
+      parseBillFile(
+        new File(
+          [buildPcCsv([pcRow('1').replace('01-02', '02-30')])],
+          'bill.csv',
+        ),
+        ctx,
+      ),
+    ).rejects.toThrow('第 3 行交易时间');
+  });
+
+  it('重命名的微信 Excel 仍按规则匹配', async () => {
+    const file = new File(
+      [
+        buildWechatExcel([
+          [
+            '2026-01-02 09:31:00',
+            '购物',
+            '商户',
+            '车票',
+            '支出',
+            12.3,
+            '零钱',
+            '支付成功',
+          ],
+        ]),
+      ],
+      'renamed.XLSX',
+    );
+    const result = await parseBillFile(file, {
+      ...ctx,
+      wechatRules: [
+        {
+          keyword: '商户',
+          goodsKeyword: '车票',
+          transactionTypeKeyword: '',
+          expenseTypeId: 'd2',
+        },
+      ],
+    });
+    expect(result.transactions[0]).toMatchObject({
+      expenseTypeId: 'd2',
+      payTypeId: 'p2',
+      bookkeepingAmount: 12.3,
+    });
+  });
+});
+
+describe('按支付宝表头检查列宽与退款唯一性', () => {
+  const purchase =
+    '2026-07-01 11:00:00,购物,模拟商家,/,杯,支出,50,余额,交易成功,123,m1,,';
+  const refund =
+    '2026-07-01 12:00:00,退款,模拟商家,/,退还,收入,10,余额,退款成功,123_1,m1,,';
+  const desktop =
+    '123,M1,,2026-01-02 09:31:00,,PC,购物,模拟商店,杯,2000,支出,交易成功,0,1,234.56,,';
+  const shifted = purchase.replace('50,余额', '1,234.56,余额');
+  const shiftedRefund = refund.replace('10,余额', '1,234.56,余额');
+  const file = (...rows: string[]) =>
+    parseBillFile(new File([rows.join('\n')], 'bill.csv'), ctx);
+
+  it('文件入口拒绝错列的手机支出、当月退款和跨月退款，不能只保留正常行', async () => {
+    await expect(file(MOBILE_HEADER, shifted)).rejects.toThrow('第 2 行');
+    for (const wrong of [
+      shiftedRefund,
+      shiftedRefund.replace('123_1', '999_1'),
+    ]) {
+      await expect(file(MOBILE_HEADER, purchase, wrong)).rejects.toThrow(
+        '第 3 行',
+      );
+    }
+  });
+
+  it('电脑退款中的未引用逗号不能借用末尾空列，即使表头有尾逗号', async () => {
+    for (const header of [PC_HEADER, `${PC_HEADER},`]) {
+      await expect(file(header, desktop)).rejects.toThrow('第 2 行');
+      await expect(file(header, desktop.slice(0, -1))).rejects.toThrow(
+        '第 2 行',
+      );
+      const valid = desktop.replace('1,234.56', '"1,234.56"');
+      const result = await file(header, valid);
+      expect(result.transactions[0]).toMatchObject({
+        successfulRefund: 1234.56,
+        bookkeepingAmount: 765.44,
+      });
+    }
+  });
+
+  it('引号已明确数值备注与退款分列，不改写原备注', async () => {
+    const result = await file(
+      PC_HEADER,
+      desktop.replace('1,234.56,,', '1,"234.56",'),
+    );
+    expect(result.transactions[0]).toMatchObject({
+      successfulRefund: 1,
+      bookkeepingAmount: 1999,
+      remark: '234.56',
+    });
+  });
+
+  it('无额外尾分隔符时也检查列偏移，状态不能移到交易号列', () => {
+    for (const row of [
+      shifted.slice(0, -1),
+      shiftedRefund.slice(0, -1),
+      shifted.replace('1,234.56', '1,23.45').slice(0, -1),
+    ]) {
+      expect(() => parseMobileCSV(buildMobileCsv([row]), ctx)).toThrow(
+        '第 12 行',
+      );
+    }
+  });
+
+  it('表头决定有无资金状态和可选尾分隔符，不能任意增减空列', () => {
+    const shortHeader = PC_HEADER.replace(',资金状态', '');
+    const short = pcRow('10').replace(',已支付', '');
+    const mobile = MOBILE_HEADER.slice(0, -1);
+    for (const [header, row] of [
+      [shortHeader, short],
+      [PC_HEADER, `${short},`],
+      [mobile, purchase.slice(0, -1)],
+    ] as const) {
+      const read = header === mobile ? parseMobileCSV : parseCSV;
+      for (const [titles, values] of [
+        [header, row],
+        [`${header},`, row],
+        [`${header},`, `${row},`],
+      ]) {
+        expect(read(`${titles}\n${values}`, ctx).transactions).toHaveLength(1);
+      }
+      expect(() => read(`${header}\n${row},`, ctx)).toThrow('第 2 行');
+      expect(() => read(`${header},\n${row},,`, ctx)).toThrow('第 2 行');
+      expect(() => read(`${header}\n${row.slice(0, -1)}`, ctx)).toThrow(
+        '第 2 行',
+      );
+    }
+  });
+
+  it('折叠前拒绝重复退款单，包括同号不同金额、重复跨月退款和关闭交易', async () => {
+    for (const duplicate of [
+      refund,
+      refund.replace('10,余额', '11,余额'),
+      refund.replace('123_1', '123_1\t'),
+    ]) {
+      await expect(
+        file(MOBILE_HEADER, purchase, refund, duplicate),
+      ).rejects.toThrow('第 4 行退款单号重复');
+    }
+    await expect(file(MOBILE_HEADER, refund, refund)).rejects.toThrow(
+      '第 3 行退款单号重复',
+    );
+    await expect(
+      file(
+        MOBILE_HEADER,
+        purchase.replace('交易成功', '交易关闭'),
+        refund,
+        refund,
+      ),
+    ).rejects.toThrow('第 4 行退款单号重复');
+  });
+
+  it('退款单与普通交易同号或无法识别批次时报告原行号', async () => {
+    const collision = purchase.replace('123,', '123_1,');
+    await expect(
+      file(MOBILE_HEADER, purchase, refund, collision),
+    ).rejects.toThrow('第 3 行退款单号与交易号冲突');
+    for (const id of ['123', '123_']) {
+      await expect(
+        file(MOBILE_HEADER, purchase, refund.replace('123_1', id)),
+      ).rejects.toThrow('第 3 行退款');
+    }
+  });
+
+  it('相同金额的不同退款批次仍累计扣减，允许先退款后原单', async () => {
+    const result = await file(
+      MOBILE_HEADER,
+      refund,
+      purchase,
+      refund.replace('123_1', '123_2'),
+    );
+    expect(result.transactions).toHaveLength(1);
+    expect(result.transactions[0]).toMatchObject({
+      transactionId: '123',
+      successfulRefund: 20,
+      bookkeepingAmount: 30,
+    });
+  });
+});
+
+describe('支付宝电脑端服务费、退款和数字备注的列边界', () => {
+  const row = (tail: string) =>
+    `123,M1,,2026-01-02 09:31:00,,PC,购物,模拟商店,杯,2000,支出,交易成功,${tail}`;
+  const read = (header: string, tail: string) =>
+    parseCSV(`${header}\n${row(tail)}`, ctx).transactions[0];
+
+  it.each([PC_HEADER, `${PC_HEADER},`])(
+    '服务费不能借用退款列，含引号时按原值解析 %s',
+    (header) => {
+      for (const tail of [
+        '1,234.56,0,,',
+        '1,234.56,0,',
+        '￥2,000,10.00,,',
+        '1,234.56,10,订单备注,',
+      ]) {
+        expect(() => read(header, tail)).toThrow('第 2 行');
+      }
+      expect(read(header, '"1,234.56",0,,')).toMatchObject({
+        serviceFee: 1234.56,
+        successfulRefund: 0,
+        bookkeepingAmount: 2000,
+      });
+      expect(read(header, '"1,234.56","1,000.50",123,已支付')).toMatchObject({
+        serviceFee: 1234.56,
+        successfulRefund: 1000.5,
+        remark: '123',
+        fundStatus: '已支付',
+        bookkeepingAmount: 999.5,
+      });
+    },
+  );
+
+  it.each([
+    ['0,0,123,已支出', 0, 0, '123'],
+    ['1,234.56,0,已支付', 1, 234.56, '0'],
+    ['1,234,567,已支出', 1, 234, '567'],
+    ['12,123,456.78,已支付', 12, 123, '456.78'],
+    ['1,2,345.67,已支出', 1, 2, '345.67'],
+  ] as const)(
+    '资金状态明确时完整保留相邻数字 %s',
+    (tail, serviceFee, successfulRefund, remark) => {
+      for (const [header, end] of [
+        [PC_HEADER, ''],
+        [`${PC_HEADER},`, ''],
+        [`${PC_HEADER},`, ','],
+      ] as const) {
+        expect(read(header, tail + end)).toMatchObject({
+          serviceFee,
+          successfulRefund,
+          remark,
+          fundStatus: tail.split(',').at(-1),
+        });
+      }
+    },
+  );
+
+  it('资金状态为空时，结合引号、候选退款字段及金额边界判断', () => {
+    for (const end of ['', ',']) {
+      const header = PC_HEADER + end;
+      expect(read(header, `1,234.56,非金额备注,${end}`)).toMatchObject({
+        serviceFee: 1,
+        successfulRefund: 234.56,
+        remark: '非金额备注',
+      });
+      expect(read(header, `1,"234.56",0,${end}`)).toMatchObject({
+        serviceFee: 1,
+        successfulRefund: 234.56,
+        remark: '0',
+      });
+      expect(read(header, `0,0,123,${end}`)).toMatchObject({
+        serviceFee: 0,
+        successfulRefund: 0,
+        remark: '123',
+      });
+      expect(read(header, `0,12.30,123,${end}`)).toMatchObject({
+        serviceFee: 0,
+        successfulRefund: 12.3,
+        remark: '123',
+      });
+      expect(() => read(header, `1,234.56,0,${end}`)).toThrow('第 2 行服务费');
+      expect(() => read(header, `0,1,234.56,${end}`)).toThrow(
+        '第 2 行退款金额',
+      );
+    }
   });
 });
