@@ -67,10 +67,8 @@ function compose(input: Start) {
 function outfitSaved(record: WardrobeOutfitVO) {
   start.value = null;
   outfits.value = true;
-  if (stale) {
-    stale = false;
-    void shelf.refresh();
-  } else shelf.saved(record);
+  shelf.saved(record, { categories: categories.value, stale });
+  stale = false;
 }
 
 const loading = ref(false);

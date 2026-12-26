@@ -106,7 +106,12 @@ async function remove(row: Look) {
       </button>
     </div>
     <div class="results" :aria-busy="shelf.pending">
-      <div v-if="!shelf.page && shelf.pending" class="looks">
+      <div
+        v-if="!shelf.loaded && (shelf.pending || shelf.failure)"
+        class="looks"
+        :class="{ invisible: shelf.failure }"
+        aria-hidden="true"
+      >
         <div
           v-for="i in 4"
           :key="i"
@@ -115,7 +120,7 @@ async function remove(row: Look) {
       </div>
       <Spin v-else-if="shelf.pending" class="indicator" size="small" />
       <Empty
-        v-if="shelf.rows.length === 0 && !shelf.pending && !shelf.failure"
+        v-if="shelf.loaded && shelf.rows.length === 0"
         description="暂无搭配"
         class="py-20"
       />
@@ -184,7 +189,13 @@ async function remove(row: Look) {
           </Popconfirm>
         </article>
       </div>
-      <div class="py-5 text-center">
+      <div
+        :class="
+          shelf.loaded
+            ? 'py-5 text-center'
+            : 'absolute inset-0 flex items-center justify-center'
+        "
+      >
         <button v-if="shelf.failure" type="button" @click="shelf.retry">
           重试加载
         </button>

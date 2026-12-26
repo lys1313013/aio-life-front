@@ -143,6 +143,7 @@ const errors = [];
 const queries = [];
 const writes = [];
 let conflict = false;
+let failCollection = false;
 let looks = [];
 page.on('pageerror', (e) => errors.push(e.message));
 await page.route(`${origin}/api/**`, async (route) => {
@@ -162,6 +163,7 @@ await page.route(`${origin}/api/**`, async (route) => {
     return ok(rows.find((r) => path.endsWith(`/${r.id}`)));
   if (path === '/wardrobe/outfits' && req.method() === 'GET') {
     queries.push(p);
+    if (failCollection) return fail('读取场景失败');
     const filtered = looks.filter(
       (row) =>
         (!p.get('itemId') ||
@@ -384,7 +386,17 @@ try {
   await button(page, '朋友聚会').click();
   await expect.poll(() => queries.at(-1).get('scene')).toBe('朋友聚会');
   const scenes = page.getByRole('group', { name: '场景筛选' });
+  await expect(card).toBeVisible();
+  failCollection = true;
   await button(scenes, '通勤').click();
+  const retry = button(page, '重试加载');
+  await expect(retry).toBeVisible();
+  await expect(card).toHaveCount(0);
+  await expect(page.getByText('暂无搭配')).toHaveCount(0);
+  failCollection = false;
+  await retry.click();
+  await expect(card).toBeVisible();
+  assert.equal(queries.at(-1).get('page'), '1');
   await expect
     .poll(() => queries.at(-1).getAll('scene'))
     .toEqual(['朋友聚会', '通勤']);
@@ -411,7 +423,13 @@ try {
   await expect(modal).toHaveCount(1);
   await expect(rating).toHaveAttribute('aria-pressed', 'false');
   conflict = false;
+  failCollection = true;
   await modal.locator('[data-modal-confirm]').click();
+  await expect(retry).toBeVisible();
+  await expect(card).toHaveCount(0);
+  await expect(button(scenes, '通勤')).toHaveAttribute('aria-pressed', 'true');
+  failCollection = false;
+  await retry.click();
   await expect(button(page, '打开搭配珍珠通勤')).toBeVisible();
   await expect(page.locator('.scenes')).toHaveCount(0);
   assert.deepEqual(writes.at(-1), { version: 1, scene: [], rating: 0 });
