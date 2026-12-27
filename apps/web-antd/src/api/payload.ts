@@ -3564,6 +3564,7 @@ const queryFields: Record<string, string[]> = {
   '/achievements': [],
   '/anniversaryRecords': ['isPinned'],
   '/anniversaryRecords/{id}': [],
+  '/profile/annual-report': ['year'],
   '/b-video/query': ['keyword', 'page', 'pageSize', 'status'],
   '/b-video/by-bvid': ['bvid'],
   '/b-video/{id}': [],
@@ -5145,6 +5146,77 @@ export interface AnniversaryRecordVO {
   remark?: string;
   color?: string;
   icon?: string;
+}
+
+export interface AnnualReportVO {
+  year: number;
+  currentYear: number;
+  through: null | string;
+  activeDays: number;
+  monthlyDays: Array<number> | null;
+  first: AnnualReportVO_Moment | null;
+  streakDays: number;
+  streakStart: null | string;
+  moment: AnnualReportVO_Moment | null;
+  time: AnnualReportVO_Time | null;
+  exercise: AnnualReportVO_Exercise | null;
+  books: AnnualReportVO_Works | null;
+  movies: AnnualReportVO_Works | null;
+  thoughts: number;
+  memos: number;
+  tasks: number;
+  goals: number;
+  events: number;
+  milestones: number;
+  devices: AnnualReportVO_Items | null;
+  clothes: AnnualReportVO_Items | null;
+  outfits: number;
+  household: AnnualReportVO_Items | null;
+  memberships: number;
+  footprints: AnnualReportVO_Footprints | null;
+  statusDays: number;
+  honors: number;
+  lockedMenuPath: null | string;
+  expiresInMillis: null | number;
+}
+
+export interface AnnualReportVO_Category {
+  name: null | string;
+  minutes: number;
+}
+
+export interface AnnualReportVO_Exercise {
+  days: number;
+  favorite: null | string;
+  favoriteDays: number;
+}
+
+export interface AnnualReportVO_Footprints {
+  count: number;
+  cities: number;
+}
+
+export interface AnnualReportVO_Items {
+  count: number;
+  firstDate: null | string;
+  firstName: null | string;
+}
+
+export interface AnnualReportVO_Moment {
+  date: null | string;
+  sources: Array<string> | null;
+}
+
+export interface AnnualReportVO_Time {
+  days: number;
+  minutes: number;
+  categories: Array<AnnualReportVO_Category> | null;
+}
+
+export interface AnnualReportVO_Works {
+  count: number;
+  firstDate: null | string;
+  firstTitle: null | string;
 }
 
 export interface ApiKeyCreatedVO {
