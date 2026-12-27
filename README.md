@@ -47,6 +47,7 @@ pnpm run dev:antd
 | --- | --- |
 | `VITE_PORT` | 开发端口，当前为 `5666` |
 | `VITE_GLOB_API_URL` | API 基址，开发和生产默认均为 `/api` |
+| `VITE_GLOB_QUERY_URL` | [独立查询服务](docs/data-query.md#接入与菜单)基址，默认 `/query-api`，开发代理访问本机 45680 端口 |
 | `VITE_BASE` | 应用部署路径，默认为 `/` |
 | `VITE_APP_TITLE` / `VITE_APP_NAMESPACE` | 页面标题和本地缓存命名空间 |
 | `VITE_ROUTER_HISTORY` | 路由模式，生产配置为 `hash` |
@@ -86,7 +87,7 @@ pnpm exec vitest run apps/web-antd/src/api/payload.test.ts --dom
 pnpm run build:antd
 ```
 
-将 `apps/web-antd/dist/` 部署到静态服务器，并配置 `/api` 反向代理。Vite 的开发代理不随构建产物部署；仅上传静态文件不会启动业务 API。
+将 `apps/web-antd/dist/` 部署到静态服务器，并配置 `/api` 反向代理。使用查询工作台或数据模型时还需配置 [Query REST 代理](docs/data-query.md#接入与菜单)。Vite 的开发代理不随构建产物部署；仅上传静态文件不会启动业务 API。
 
 现行镜像流水线见 [.github/workflows/docker.yml](.github/workflows/docker.yml)：先检查应用类型、运行关键测试并构建，再通过 [Dockerfile.runtime](scripts/deploy/Dockerfile.runtime)打包静态产物。镜像监听 `8080`，[Nginx 配置](scripts/deploy/nginx.conf)默认将 `/api` 转发到 `backend:45678`，部署时需提供对应网络和服务名。旧 `build:docker` 入口仍引用上游 `playground/dist`，不适用于当前应用。
 
