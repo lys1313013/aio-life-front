@@ -38,35 +38,29 @@ const previewLoading = ref(false);
 const isMulti = props.maxCount > 1;
 let previewRequestId = 0;
 
-const buildFileItem = async (id: string) => {
-  const url = await fetchAuthImageUrl(id);
+const fileItem = (id: string) => {
   return {
     uid: id,
     name: `image-${id}`,
     status: 'done',
-    url,
     response: { id },
   };
 };
 
 const syncExistingFiles = async (ids: string[]) => {
   const requestId = ++previewRequestId;
-  if (ids.length === 0) {
-    fileList.value = [];
-    previewLoading.value = false;
-    return;
-  }
-
-  fileList.value = [];
-  previewLoading.value = true;
-  try {
-    const items = await Promise.all(ids.map((id) => buildFileItem(id)));
-    if (requestId === previewRequestId) fileList.value = items;
-  } catch {
-    if (requestId === previewRequestId) fileList.value = [];
-  } finally {
-    if (requestId === previewRequestId) previewLoading.value = false;
-  }
+  // 上传状态表示附件已保存，预览失败不影响关联。先保留全部 ID，再逐张补图。
+  fileList.value = ids.map(fileItem);
+  previewLoading.value = ids.length > 0;
+  await Promise.all(ids.map(async (id) => {
+    const url = await fetchAuthImageUrl(id).catch(() => '');
+    if (requestId !== previewRequestId) return;
+    const item = fileList.value.find((entry) => entry.uid === id);
+    if (!item) return;
+    if (url) item.url = url;
+    else item.name = '预览失败（已保留）';
+  }));
+  if (requestId === previewRequestId) previewLoading.value = false;
 };
 
 const syncSingle = async (id?: null | string) => {
@@ -136,12 +130,15 @@ const handlePaste = async (e: ClipboardEvent) => {
   for (const item of items) {
     if (item.type.startsWith('image/')) {
       e.preventDefault();
+      if (uploading.value || (isMulti && fileList.value.length >= props.maxCount)) return;
       const file = item.getAsFile();
       if (!file) continue;
+      const requestId = previewRequestId;
       try {
         uploading.value = true;
         const res = await props.uploadFn(file);
-        const newItem = await buildFileItem(res.id);
+        if (requestId !== previewRequestId) return;
+        const newItem = fileItem(res.id);
         if (isMulti) {
           fileList.value = [...fileList.value, newItem];
           emitFromFileList(fileList.value);
@@ -161,7 +158,10 @@ const handlePaste = async (e: ClipboardEvent) => {
 };
 
 onMounted(() => document.addEventListener('paste', handlePaste));
-onUnmounted(() => document.removeEventListener('paste', handlePaste));
+onUnmounted(() => {
+  previewRequestId++;
+  document.removeEventListener('paste', handlePaste);
+});
 </script>
 
 <template>
@@ -172,7 +172,7 @@ onUnmounted(() => document.removeEventListener('paste', handlePaste));
       accept="image/*"
       :max-count="maxCount"
       :custom-request="customRequest"
-      :disabled="previewLoading"
+      :disabled="uploading"
       @change="handleChange"
     >
       <div

@@ -34,7 +34,6 @@ import { AppModal as AModal, AppModalDelete } from '#/components/app-modal';
 import ContentLoading from '#/components/ContentLoading.vue';
 import GlobalFloatBtn from '#/components/global-float-btn/index.vue';
 import ImageUpload from '#/components/ImageUpload.vue';
-import { fetchAuthImageUrl } from '#/utils/file';
 
 // Types
 interface Honor {
@@ -48,7 +47,6 @@ interface Honor {
   categoryName: string;
   customCategory?: string;
   tags: string[];
-  attachments: string[];
   fileIds: string[];
   isTop: boolean;
   isPublic: boolean;
@@ -147,35 +145,8 @@ const loadData = async () => {
     // 加载分类
     categories.value = categoriesRes;
 
-    // Transform backend entity to frontend interface
-    // 预加载所有认证图片 URL
-    const authUrlPromises: Promise<string>[] = [];
-    const allFileIds: string[][] = [];
-
-    honorsRes.forEach((item) => {
-      if (item.files) {
-        const ids = item.files.map((f: any) => f.id);
-        allFileIds.push(ids);
-        ids.forEach((id) => authUrlPromises.push(fetchAuthImageUrl(id)));
-      } else {
-        allFileIds.push([]);
-      }
-    });
-
-    const authUrls = await Promise.all(authUrlPromises);
-    let urlIdx = 0;
-
-    honors.value = honorsRes.map((item, i) => {
-      const tags: string[] = item.tags ?? [];
-      let attachments: string[] = [];
-      let fileIds: string[] = [];
-
-      if (item.files) {
-        fileIds = item.files.map((f: any) => String(f.id));
-        attachments =
-          allFileIds[i]?.map(() => authUrls[urlIdx++] as string) || [];
-      }
-
+    // 卡片只展示文字，打开编辑器时由 ImageUpload 逐张加载预览。
+    honors.value = honorsRes.map((item) => {
       // 获取分类名称
       let categoryName = item.customCategory || '';
       if (item.categoryId) {
@@ -195,9 +166,8 @@ const loadData = async () => {
         categoryId: item.categoryId,
         categoryName,
         customCategory: item.customCategory,
-        tags,
-        attachments,
-        fileIds,
+        tags: item.tags ?? [],
+        fileIds: item.files?.map((file) => file.id) ?? [],
         isTop: item.isTop === 1,
         isPublic: item.isPublic === 1,
       };
