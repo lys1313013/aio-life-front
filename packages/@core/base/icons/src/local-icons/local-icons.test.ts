@@ -30,13 +30,17 @@ it('loads the extra anniversary glyphs locally without exposing a partial global
     manifest.collections.some(({ prefix }) => String(prefix) === 'ph'),
   ).toBe(false);
   expect(iconLoaded('ph:gift-duotone')).toBe(true);
+  expect(iconLoaded('ph:calendar-dot-duotone')).toBe(true);
   const icon = 'ph:calendar-heart-duotone';
   expect(iconLoaded(icon)).toBe(false);
   expect(hasLocalIconCollection('ph')).toBe(false);
   const wrapper = mount(Icon, { props: { icon, localOnly: true } });
   await vi.waitFor(() => expect(wrapper.find('svg').exists()).toBe(true));
   expect(iconLoaded(icon)).toBe(true);
-  expect(await loadLocalIconCollection('ph')).toHaveLength(1480);
+  const extended = await loadLocalIconCollection('ph');
+  expect(extended).not.toContain('ph:calendar-dot-duotone');
+  // 32 个原有图标和每日状态的菜单图标均在首屏包。
+  expect(extended.length + 32 + 1).toBe(1512);
   expect(fetch).not.toHaveBeenCalled();
   wrapper.unmount();
 });

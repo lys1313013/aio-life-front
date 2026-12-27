@@ -12,6 +12,12 @@ const routes: RouteRecordRaw[] = [
     path: '/my-hub',
     children: [
       {
+        meta: { title: '每日状态', icon: 'ph:calendar-dot-duotone' },
+        name: 'DailyStatus',
+        path: '/record/daily-status',
+        component: () => import('#/views/my-hub/daily-status/index.vue'),
+      },
+      {
         meta: { title: '生活足迹', icon: 'mdi:map-marker-path' },
         name: 'LifeFootprints',
         path: '/record/life-footprints',
