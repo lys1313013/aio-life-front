@@ -1,16 +1,28 @@
 <script lang="ts" setup>
+import type { UserVO } from '#/api/payload';
+
 import { ref } from 'vue';
 
 import { message } from 'ant-design-vue';
 
 import { useAppForm, z } from '#/adapter/form';
 import { useVbenModal } from '#/adapter/modal';
+import { changedFields } from '#/api/payload';
 import { addUserApi, updateUserApi } from '#/api/system/user';
 
 const emit = defineEmits(['reload']);
 
 const isUpdate = ref(false);
-let savedEmail: null | string = null;
+let original: ReturnType<typeof userFields> | undefined;
+
+function userFields(values: Partial<UserVO>) {
+  return {
+    username: values.username ?? undefined,
+    nickname: values.nickname ?? undefined,
+    role: values.role ?? undefined,
+    email: values.email?.trim() || null,
+  };
+}
 
 const [Form, formApi] = useAppForm({
   commonConfig: {
@@ -98,15 +110,13 @@ const [Modal, modalApi] = useVbenModal({
       const { password, ...values } = await formApi.getValues();
       try {
         if (isUpdate.value) {
-          if (!values.id) return;
-          const email = values.email?.trim() || null;
-          await updateUserApi({
-            id: values.id,
-            username: values.username,
-            nickname: values.nickname,
-            role: values.role,
-            email: email === savedEmail ? undefined : email,
-          });
+          if (!values.id || !original) return;
+          const changes = changedFields(original, userFields(values));
+          if (Object.keys(changes).length === 0) {
+            modalApi.close();
+            return;
+          }
+          await updateUserApi({ id: values.id, ...changes });
           message.success('修改成功');
         } else {
           await addUserApi({ ...values, password });
@@ -125,7 +135,7 @@ const [Modal, modalApi] = useVbenModal({
     if (isOpen) {
       const data = modalApi.getData<Record<string, any>>();
       isUpdate.value = !!data?.values?.id;
-      savedEmail = data?.values?.email || null;
+      original = isUpdate.value ? userFields(data.values) : undefined;
       formApi.resetForm();
       if (data?.values) {
         formApi.setValues(data.values);
