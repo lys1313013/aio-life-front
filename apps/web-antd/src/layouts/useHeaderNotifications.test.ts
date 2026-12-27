@@ -75,6 +75,24 @@ describe('顶部通知随登录会话隔离', () => {
     vi.useRealTimers();
   });
 
+  it('只展示当前收件人的未读通知，不为其他账号或已读消息请求头像', async () => {
+    const own = messages('1', '当前通知').items[0]!;
+    page.mockResolvedValueOnce({
+      items: [
+        { ...own, content: '其他账号', id: '2', receiverId: '2', senderId: '88' },
+        { ...own, content: '已读', id: '3', isRead: true, senderId: '99' },
+        own,
+      ],
+      total: 1,
+    });
+    const header = start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(header.notifications.value.map((row) => row.message)).toEqual([
+      '当前通知',
+    ]);
+    expect(avatar).toHaveBeenCalledExactlyOnceWith('77');
+  });
+
   it('过期立即清空，换号首次加载失败不显示旧通知，刷新使用新头像', async () => {
     page.mockResolvedValueOnce(messages('1', 'A'));
     const header = start();

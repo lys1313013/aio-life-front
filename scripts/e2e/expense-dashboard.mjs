@@ -9,6 +9,7 @@ const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
 const errors = [];
 page.on('pageerror', (error) => errors.push(error.message));
 const reads = { month: 0, year: 0 };
+const privateRemark = 'fixture-expense-private-remark';
 let rows = [];
 const sum = () => rows.reduce((value, row) => value + row.bookkeepingAmount, 0);
 let nextId = 9007199254741000n;
@@ -104,6 +105,7 @@ await page.route(
       rows.push({
         ...data,
         id: String(nextId++),
+        remark: privateRemark,
         bookkeepingAmount: Number(data.bookkeepingAmount),
       });
       return ok(true);
@@ -187,6 +189,9 @@ try {
     .getByRole('button', { name: '是' })
     .click();
   await check('13.00', 5);
+  // 控制台的对象参数可能只显示为 Array，需检查传给 console 的实际内容。
+  const logged = [];
+  page.on('console', (message) => logged.push(...message.args()));
   await page
     .locator('.vxe-header--column .vxe-cell--checkbox:visible')
     .first()
@@ -204,6 +209,16 @@ try {
   await page.getByRole('button', { name: /^删\s*除$/ }).first().click();
   await confirm.getByRole('button', { name: /^删\s*除$/ }).click();
   await check('0.00', 6);
+  for (const arg of logged) {
+    const leaked = await arg.evaluate((value, marker) => {
+      return [value].flat().some((item) =>
+        typeof item === 'string'
+          ? item.includes(marker)
+          : item?.remark === marker,
+      );
+    }, privateRemark);
+    assert.equal(leaked, false, '批量删除不得输出交易明细');
+  }
   assert.deepEqual(errors, []);
   console.log('支出新增、连续录入、单删、批删均只刷新一次年/月统计。');
 } catch (error) {
