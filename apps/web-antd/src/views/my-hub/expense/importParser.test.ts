@@ -4,6 +4,8 @@ import JSZip from 'jszip';
 import { describe, expect, it } from 'vitest';
 import * as XLSX from 'xlsx';
 
+import { pickPayloadList } from '#/api/payload';
+
 import { parseBillFile } from './importFile';
 import {
   parseCSV,
@@ -322,6 +324,7 @@ describe('parseCSV（支付宝电脑端）', () => {
     expect(transactions[0]!.transactionAmount).toBe(199);
     expect(transactions[0]!.successfulRefund).toBe(72.6);
     expect(transactions[0]!.bookkeepingAmount).toBe(126.4);
+    expect(transactions[0]).not.toHaveProperty('alipayRefundIds');
     // 备注为空时自动补充退款金额
     expect(transactions[0]!.remark).toBe('退款￥72.60');
   });
@@ -687,6 +690,7 @@ describe('parseWechatExcel（微信支付账单）', () => {
     const meal = transactions.find((t) => t.counterparty === '某餐厅');
     expect(meal!.transactionAmount).toBe(241.5); // 交易金额保持原始值
     expect(meal!.successfulRefund).toBe(18);
+    expect(meal).not.toHaveProperty('alipayRefundIds');
     expect(meal!.bookkeepingAmount).toBe(223.5); // 241.5 - 18
     // 微信空备注为 "/"，视为空并补充退款金额
     expect(meal!.remark).toBe('退款￥18.00');
@@ -1155,7 +1159,14 @@ describe('按支付宝表头检查列宽与退款唯一性', () => {
     await expect(
       file(MOBILE_HEADER, purchase, refund, collision),
     ).rejects.toThrow('第 3 行退款单号与交易号冲突');
-    for (const id of ['123', '123_']) {
+    for (const id of [
+      '123',
+      '123_',
+      '_1',
+      '123__1',
+      '123_a b',
+      '123_' + 'a'.repeat(97),
+    ]) {
       await expect(
         file(MOBILE_HEADER, purchase, refund.replace('123_1', id)),
       ).rejects.toThrow('第 3 行退款');
@@ -1172,9 +1183,45 @@ describe('按支付宝表头检查列宽与退款唯一性', () => {
     expect(result.transactions).toHaveLength(1);
     expect(result.transactions[0]).toMatchObject({
       transactionId: '123',
+      alipayRefundIds: ['123_1', '123_2'],
       successfulRefund: 20,
       bookkeepingAmount: 30,
     });
+  });
+
+  it('跨账单折叠和独立负支出带同一完整退款单号，普通支出不带批次', async () => {
+    const id = '123_009223372036854775807';
+    const later = refund.replace('123_1', id + '\t').replace('07-01', '08-01');
+    const batch = async (...rows: string[]) => {
+      const { transactions } = await file(MOBILE_HEADER, ...rows);
+      return pickPayloadList(
+        'ExpenseCreateReq',
+        transactions.map((row) => ({
+          ...row,
+          refundAmount: row.successfulRefund,
+        })),
+      );
+    };
+    expect(await batch(purchase, later)).toMatchObject([
+      {
+        transactionId: '123',
+        alipayRefundIds: [id],
+        refundAmount: 10,
+        bookkeepingAmount: 40,
+      },
+    ]);
+    expect(await batch(later)).toMatchObject([
+      {
+        transactionId: id,
+        alipayRefundIds: [id],
+        refundAmount: 0,
+        bookkeepingAmount: -10,
+      },
+    ]);
+    expect((await batch(purchase))[0]).not.toHaveProperty('alipayRefundIds');
+    expect(
+      (await batch(purchase, later.replace('10,余额', '0,余额')))[0],
+    ).not.toHaveProperty('alipayRefundIds');
   });
 });
 

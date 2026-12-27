@@ -5,6 +5,7 @@ import type { ParseContext, Transaction } from './importParser';
 
 import type { VxeTableGridOptions } from '#/adapter/vxe-table';
 import type { UserDictDataEntity } from '#/api/core/userDictType';
+import type { ExpenseCreateReq } from '#/api/payload';
 
 import { computed, nextTick, ref } from 'vue';
 
@@ -700,7 +701,7 @@ async function submitData() {
   submitLoading.value = true;
   try {
     await gridApi.grid.clearEdit();
-    const rows = [];
+    const rows: ExpenseCreateReq[] = [];
     const seen = new Map<string, number>();
     const typeIds = new Set(dictOptions.value.map((item) => item.id));
     for (const row of transactions.value) {

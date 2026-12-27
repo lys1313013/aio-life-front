@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   expenseDelete: vi.fn(),
   incomeDelete: vi.fn(),
   error: vi.fn(),
+  warning: vi.fn(),
 }));
 vi.mock('#/components/finance-entry/ExpenseTagField.vue', () => ({
   default: {
@@ -81,11 +82,34 @@ vi.mock('#/components/app-modal', () => ({
 }));
 vi.mock('ant-design-vue', () => ({
   Button: { template: '<button><slot /><slot name="icon" /></button>' },
-  message: { error: mocks.error },
+  message: { error: mocks.error, warning: mocks.warning },
   Radio: { Group: { template: '<div />' }, Button: { template: '<div />' } },
 }));
 enableAutoUnmount(afterEach);
 beforeEach(() => vi.clearAllMocks());
+
+it.each(['transactionAmount', 'bookkeepingAmount', 'refundAmount', 'grossAmount'])(
+  '%s 超出两位小数时保留表单，改正后再提交',
+  async (field) => {
+    const income = field === 'grossAmount';
+    const original = income
+      ? { id: '7', grossAmount: 5 }
+      : { id: '7', transactionAmount: 5, bookkeepingAmount: 5 };
+    mocks.data = { values: original };
+    mocks.values = { ...original, [field]: '1.005' };
+    mount(income ? IncomeForm : ExpenseForm);
+    mocks.options.onOpenChange(true);
+    await flushPromises();
+    const update = income ? mocks.incomeUpdate : mocks.expenseUpdate;
+    await mocks.options.onConfirm();
+    expect(mocks.warning).toHaveBeenCalledWith(expect.stringContaining('两位小数'));
+    expect(update).not.toHaveBeenCalled();
+    expect(mocks.close).not.toHaveBeenCalled();
+    mocks.values[field] = '1.01';
+    await mocks.options.onConfirm();
+    expect(update).toHaveBeenCalledOnce();
+  },
+);
 
 it.each(['income', 'expense'] as const)(
   '%s 清空备注时省略未显示的税额与交易信息',

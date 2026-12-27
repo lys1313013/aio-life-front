@@ -18,6 +18,8 @@ export { splitCsvLine } from './importCsv';
 export interface Transaction {
   sourceLine: number;
   transactionId: string;
+  /** 本笔实际扣减的支付宝手机账单退款单号，供跨账单去重。 */
+  alipayRefundIds?: string[];
   merchantOrderNo: string;
   createdTime: string;
   expenseTime: string;
@@ -204,7 +206,7 @@ function applyMobileRefunds(
       throw new BillImportError(`第 ${line} 行退款单号与交易号冲突`);
     if (!id || id.startsWith('_'))
       throw new BillImportError(`第 ${line} 行退款缺少原交易号`);
-    if (!/^[^_\s]+_[^_\s]\S*$/.test(id))
+    if (id.length > 100 || !/^[^_\s]+_[^_\s]\S*$/.test(id))
       throw new BillImportError(
         `第 ${line} 行退款单号格式有误，请检查退款批次`,
       );
@@ -221,6 +223,7 @@ function applyMobileRefunds(
     if (target) {
       // 关闭交易的全额退款不计入支出。
       if (!isExpenseRow(target.flow, target.transactionStatus)) continue;
+      (target.alipayRefundIds ??= []).push(refund.transactionId);
       target.successfulRefund = round2(target.successfulRefund + refundAmt);
       target.bookkeepingAmount = netAmount(
         target.transactionAmount,
@@ -233,6 +236,7 @@ function applyMobileRefunds(
     // 跨月退款：原交易不在本账单内，生成负数支出行
     transactions.push({
       ...refund,
+      alipayRefundIds: [refund.transactionId],
       flow: '支出',
       type: refund.type || '退款',
       transactionType: refund.transactionType || '退款',

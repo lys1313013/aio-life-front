@@ -21,6 +21,7 @@ import { getCategoryIcon } from '#/utils/dict-icon';
 
 import ExpenseTagField from './ExpenseTagField.vue';
 import ExpenseDeviceModal from './ExpenseDeviceModal.vue';
+import { netAmount, validAmount, validRefund } from './ledger-amount';
 
 defineOptions({
   name: 'FormModalDemo',
@@ -41,15 +42,6 @@ const continuousMode = ref(false);
 
 const moreOpen = ref(false);
 let previousNet = '';
-
-function netAmount(transaction: unknown, refund: unknown) {
-  const gross = String(transaction ?? '').trim();
-  if (!gross) return '';
-  const cents = Math.round(Number(gross) * 100);
-  const returned = Math.round(Number(refund ?? 0) * 100);
-  if (!Number.isFinite(cents) || !Number.isFinite(returned)) return '';
-  return String((cents - returned) / 100);
-}
 
 const tableReload = () => {
   emit('tableReload');
@@ -280,21 +272,32 @@ const [Modal, modalApi] = useVbenModal({
     saving.value = true;
     modalApi.lock();
     try {
+      // 原始金额无效时联动记账金额会留空，先提示需要修正的原始字段。
+      const values = await formApi.getValues();
+      const transaction = String(values.transactionAmount ?? '').trim();
+      if (transaction && !validAmount(transaction)) {
+        message.warning('交易金额最多8位整数、两位小数');
+        return;
+      }
+      if (!validRefund(values.refundAmount)) {
+        moreOpen.value = true;
+        message.warning('请输入非负退款金额，最多8位整数、两位小数');
+        return;
+      }
       const { valid } = await formApi.validate();
       if (!valid) return;
       const formData = await formApi.submitForm();
       const processedData = { ...toRaw(formData) };
+      if (!validAmount(processedData.bookkeepingAmount)) {
+        message.warning('记账金额最多8位整数、两位小数');
+        return;
+      }
 
       if (typeof processedData.transactionAmount === 'string' && !processedData.transactionAmount.trim()) {
         processedData.transactionAmount = null;
       }
 
       const refund = String(processedData.refundAmount ?? '').trim();
-      if (refund && !/^(?:\d{1,8}(?:\.\d{0,2})?|\.\d{1,2})$/.test(refund)) {
-        moreOpen.value = true;
-        message.warning('请输入非负退款金额，最多两位小数');
-        return;
-      }
       if (Number(refund) > 0 && !(Number(processedData.transactionAmount) >= Number(refund))) {
         moreOpen.value = true;
         message.warning('请填写交易金额，退款金额不能超过交易金额');

@@ -10,6 +10,8 @@ import { add, deleteData, update } from '#/api/core/income';
 import { getByDictType } from '#/api/core/userDictType';
 import { AppModalDelete } from '#/components/app-modal';
 
+import { validAmount } from './ledger-amount';
+
 defineOptions({
   name: 'FormModal',
 });
@@ -133,6 +135,10 @@ const [Modal, modalApi] = useVbenModal({
       const { valid } = await formApi.validate();
       if (!valid) return;
       const newVar = toRaw(await formApi.submitForm());
+      if (!validAmount(newVar.grossAmount)) {
+        message.warning('收入金额最多8位整数、两位小数');
+        return;
+      }
       if (newVar.id) {
         await update(newVar.id, {
           grossAmount: newVar.grossAmount,
