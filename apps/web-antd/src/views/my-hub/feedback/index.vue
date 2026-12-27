@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Rule } from 'ant-design-vue/es/form';
 
-import type { FeedbackDetailVO, FeedbackVO } from '#/api/core/feedback';
+import type { FeedbackVO } from '#/api/core/feedback';
 
 import { onMounted, ref } from 'vue';
 
@@ -40,6 +40,7 @@ import { AppModal as AModal } from '#/components/app-modal';
 import ContentLoading from '#/components/ContentLoading.vue';
 import GlobalFloatBtn from '#/components/global-float-btn/index.vue';
 import ImageUpload from '#/components/ImageUpload.vue';
+import { useFeedbackDetail } from '#/composables/use-feedback-detail';
 import { fetchAuthImageUrl } from '#/utils/file';
 
 import { usePagedRecords } from '../composables/usePagedRecords';
@@ -115,16 +116,6 @@ const rules: Record<string, Rule[]> = {
 };
 
 // ========== 详情抽屉 ==========
-const drawerVisible = ref(false);
-const detailLoading = ref(false);
-const detail = ref<FeedbackDetailVO | null>(null);
-
-// 评论输入
-const commentContent = ref('');
-const commentFileIds = ref<string[]>([]);
-const commentLoading = ref(false);
-
-// 图片 URL 缓存
 const imageUrlMap = ref<Record<string, string>>({});
 
 // ========== 加载数据 ==========
@@ -146,28 +137,17 @@ const preloadImages = async (items: FeedbackVO[]) => {
   await Promise.all(promises);
 };
 
-const loadDetail = async (id: string) => {
-  try {
-    detailLoading.value = true;
-    detail.value = await getMyFeedbackDetail(id);
-    drawerVisible.value = true;
+const { detail, detailLoading, draft, drawerVisible, loadDetail, send } =
+  useFeedbackDetail(getMyFeedbackDetail, addFeedbackComment, async (item) => {
     // 预加载详情中的图片
-    if (detail.value) {
-      const allItems: FeedbackVO[] = [detail.value];
-      if (detail.value.comments) {
-        for (const c of detail.value.comments) {
-          allItems.push(c as any);
-        }
+    const allItems: FeedbackVO[] = [item];
+    if (item.comments) {
+      for (const c of item.comments) {
+        allItems.push(c as any);
       }
-      await preloadImages(allItems);
     }
-  } catch (error) {
-    // 全局拦截器已提示
-    console.error('加载反馈详情失败', error);
-  } finally {
-    detailLoading.value = false;
-  }
-};
+    await preloadImages(allItems);
+  });
 
 onMounted(() => {
   loadData();
@@ -221,28 +201,14 @@ const handleTabChange = (key: string) => {
 };
 
 const handleAddComment = async () => {
-  if (!detail.value) return;
-  if (!commentContent.value.trim()) {
+  if (!draft.value?.content.trim()) {
     message.warning('请输入评论内容');
     return;
   }
   try {
-    commentLoading.value = true;
-    await addFeedbackComment(detail.value.id, {
-      content: commentContent.value,
-      fileIds:
-        commentFileIds.value.length > 0 ? commentFileIds.value : undefined,
-    });
-    message.success('评论成功');
-    commentContent.value = '';
-    commentFileIds.value = [];
-    // 刷新详情
-    await loadDetail(detail.value.id);
+    if (await send()) message.success('评论成功');
   } catch (error) {
-    // 全局拦截器已提示
     console.error('评论失败', error);
-  } finally {
-    commentLoading.value = false;
   }
 };
 
@@ -390,7 +356,7 @@ const getImageUrl = (fileId: string) => {
       :destroy-on-close="true"
     >
       <ASpin :spinning="detailLoading">
-        <div v-if="detail">
+        <div v-if="detail && draft" :key="detail.id">
           <!-- 头部信息 -->
           <div class="mb-4">
             <h3 class="mb-2 text-lg font-bold text-card-foreground">
@@ -496,20 +462,23 @@ const getImageUrl = (fileId: string) => {
               追加评论
             </h4>
             <ATextarea
-              v-model:value="commentContent"
+              v-model:value="draft.content"
+              :disabled="draft.sending"
               placeholder="输入评论内容..."
               :rows="3"
               class="mb-2"
             />
             <ImageUpload
-              v-model:file-ids="commentFileIds"
+              v-if="!draft.sending"
+              v-model:file-ids="draft.fileIds"
               :upload-fn="uploadFeedbackCommentAttachment"
               :max-count="5"
             />
             <div class="mt-2 flex justify-end">
               <AButton
                 type="primary"
-                :loading="commentLoading"
+                :loading="draft.sending"
+                :disabled="detailLoading"
                 @click="handleAddComment"
               >
                 发送评论

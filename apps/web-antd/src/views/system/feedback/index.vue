@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { VbenFormProps } from '#/adapter/form';
 import type { VxeGridProps } from '#/adapter/vxe-table';
-import type { FeedbackDetailVO } from '#/api/core/feedback';
 
 import { ref } from 'vue';
 
@@ -18,6 +17,7 @@ import {
   uploadFeedbackCommentAttachment,
 } from '#/api/core/feedback';
 import ImageUpload from '#/components/ImageUpload.vue';
+import { useFeedbackDetail } from '#/composables/use-feedback-detail';
 import { fetchAuthImageUrl } from '#/utils/file';
 
 const statusOptions = [
@@ -157,34 +157,25 @@ const gridOptions: VxeGridProps = {
 const [Grid, gridApi] = useVbenVxeGrid({ formOptions, gridOptions } as any);
 
 // ========== 详情抽屉 ==========
-const drawerVisible = ref(false);
-const detail = ref<FeedbackDetailVO | null>(null);
-const detailLoading = ref(false);
 const imageUrlMap = ref<Record<string, string>>({});
-
-// 回复
-const replyContent = ref('');
-const replyFileIds = ref<string[]>([]);
-const replyLoading = ref(false);
 
 // 状态变更
 const newStatus = ref('');
 const statusLoading = ref(false);
 
-const openDetail = async (row: any) => {
-  try {
-    detailLoading.value = true;
-    drawerVisible.value = true;
-    detail.value = await getAdminFeedbackDetail(String(row.id));
-    newStatus.value = detail.value?.status || '';
-    // 预加载图片
-    if (detail.value) {
+const { detail, detailLoading, draft, drawerVisible, loadDetail, send } =
+  useFeedbackDetail(
+    getAdminFeedbackDetail,
+    adminReplyFeedback,
+    async (item) => {
+      newStatus.value = item.status;
+      // 预加载图片
       const allFileIds: string[] = [];
-      if (detail.value.files) {
-        allFileIds.push(...detail.value.files.map((f) => String(f.id)));
+      if (item.files) {
+        allFileIds.push(...item.files.map((f) => String(f.id)));
       }
-      if (detail.value.comments) {
-        for (const c of detail.value.comments) {
+      if (item.comments) {
+        for (const c of item.comments) {
           if (c.files) {
             allFileIds.push(...c.files.map((f) => String(f.id)));
           }
@@ -196,37 +187,18 @@ const openDetail = async (row: any) => {
           if (url) imageUrlMap.value[fid] = url;
         }
       }
-    }
-  } catch (error) {
-    // 全局拦截器已提示
-    console.error('加载详情失败', error);
-  } finally {
-    detailLoading.value = false;
-  }
-};
+    },
+  );
 
 const handleReply = async () => {
-  if (!detail.value) return;
-  if (!replyContent.value.trim()) {
+  if (!draft.value?.content.trim()) {
     message.warning('请输入回复内容');
     return;
   }
   try {
-    replyLoading.value = true;
-    await adminReplyFeedback(detail.value.id, {
-      content: replyContent.value,
-      fileIds: replyFileIds.value.length > 0 ? replyFileIds.value : undefined,
-    });
-    message.success('回复成功');
-    replyContent.value = '';
-    replyFileIds.value = [];
-    // 刷新详情
-    await openDetail(detail.value);
+    if (await send()) message.success('回复成功');
   } catch (error) {
-    // 全局拦截器已提示
     console.error('回复失败', error);
-  } finally {
-    replyLoading.value = false;
   }
 };
 
@@ -238,9 +210,11 @@ const handleChangeStatus = async () => {
   }
   try {
     statusLoading.value = true;
-    await adminUpdateFeedbackStatus(detail.value.id, newStatus.value);
+    const item = detail.value;
+    const status = newStatus.value;
+    await adminUpdateFeedbackStatus(item.id, status);
     message.success('状态已更新');
-    detail.value.status = newStatus.value;
+    item.status = status;
     gridApi.query();
   } catch (error) {
     // 全局拦截器已提示
@@ -274,7 +248,7 @@ const getImageUrl = (fileId: string) => {
 
           <!-- 操作插槽 -->
           <template #actionSlot="{ row }">
-            <Button type="link" size="small" @click="openDetail(row)">
+            <Button type="link" size="small" @click="loadDetail(row.id)">
               查看
             </Button>
           </template>
@@ -289,7 +263,7 @@ const getImageUrl = (fileId: string) => {
       :width="640"
       :destroy-on-close="true"
     >
-      <div v-if="detail">
+      <div v-if="detail && draft" :key="detail.id">
         <!-- 头部 -->
         <div class="mb-4 border-b border-border pb-4">
           <h3 class="mb-2 text-lg font-bold">{{ detail.title }}</h3>
@@ -401,18 +375,25 @@ const getImageUrl = (fileId: string) => {
         <div class="border-t border-border pt-4">
           <h4 class="mb-2 text-sm font-medium">管理员回复</h4>
           <Textarea
-            v-model:value="replyContent"
+            v-model:value="draft.content"
+            :disabled="draft.sending"
             placeholder="输入回复内容..."
             :rows="3"
             class="mb-2"
           />
           <ImageUpload
-            v-model:file-ids="replyFileIds"
+            v-if="!draft.sending"
+            v-model:file-ids="draft.fileIds"
             :upload-fn="uploadFeedbackCommentAttachment"
             :max-count="5"
           />
           <div class="mt-2 flex justify-end">
-            <Button type="primary" :loading="replyLoading" @click="handleReply">
+            <Button
+              type="primary"
+              :loading="draft.sending"
+              :disabled="detailLoading"
+              @click="handleReply"
+            >
               发送回复
             </Button>
           </div>
