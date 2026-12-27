@@ -542,12 +542,30 @@ function openAddFormModal() {
     .open();
 }
 
-function submitDeleteData() {
-  const checkboxRecords = gridApi.grid.getCheckboxRecords();
-  console.log('checkboxRecords:', checkboxRecords);
-  deleteBatch({
-    idList: checkboxRecords.map((item) => item.id),
-  }).then(() => gridApi.reload());
+const deleteIds = ref<string[]>([]);
+const deletingBatch = ref(false);
+
+function toggleDeleteConfirm(open: boolean) {
+  if (deletingBatch.value) return;
+  deleteIds.value = open
+    ? gridApi.grid.getCheckboxRecords().map((row) => row.id)
+    : [];
+  if (open && !deleteIds.value.length) message.info('请先选择支出');
+}
+
+async function submitDeleteData() {
+  if (deletingBatch.value || !deleteIds.value.length) return;
+  deletingBatch.value = true;
+  try {
+    const deleted = await deleteBatch({ idList: deleteIds.value });
+    if (deleted === false) return message.error('记录未删除，请重试');
+    await refreshExpense();
+  } catch {
+    // 请求层已提示，保留现有明细和统计。
+  } finally {
+    deletingBatch.value = false;
+    deleteIds.value = [];
+  }
 }
 
 const [Grid, gridApi] = useVbenVxeGrid({ formOptions, gridOptions } as any);
@@ -558,9 +576,9 @@ const openColumnConfig = () => {
 
 const deleteRow = async (row: RowType) => {
   try {
-    await deleteData({
-      id: row.id,
-    }).then(() => gridApi.reload());
+    const deleted = await deleteData({ id: row.id });
+    if (deleted === false) return message.error('记录未删除，请重试');
+    await refreshExpense();
   } catch (error) {
     console.error('捕获异常：', error);
   }
@@ -596,19 +614,13 @@ const processQueryCondition = (formValues: any) => {
   return condition;
 };
 
-const tableReload = () => {
-  gridApi.reload();
-};
-
-const handleUpdateSuccess = async (_record: unknown, tagsOnly = false) => {
-  await gridApi.query();
-  if (tagsOnly) return;
-
-  // 刷新看板数据
-  if (dashboardRef.value) {
-    await dashboardRef.value.refreshData();
-  }
-};
+// 支出写入只返回成功标志，明细分页和看板统计各自按当前筛选更新。
+async function refreshExpense(_record?: unknown, tagsOnly = false) {
+  await Promise.all([
+    gridApi.query(),
+    tagsOnly ? undefined : dashboardRef.value?.refreshData(),
+  ]);
+}
 
 const handleYearChange = (value: 'all' | number) => {
   year.value = value;
@@ -618,8 +630,8 @@ const handleYearChange = (value: 'all' | number) => {
 <template>
   <div class="vp-raw w-full">
     <FormModal
-      @table-reload="tableReload"
-      @update-success="handleUpdateSuccess"
+      @table-reload="refreshExpense()"
+      @update-success="refreshExpense"
       @device-updated="updateDevice"
     />
 
@@ -696,9 +708,18 @@ const handleYearChange = (value: 'all' | number) => {
         <Button class="mr-2" type="primary" @click="openAddFormModal">
           新增
         </Button>
-        <Button class="mr-2" type="primary" @click="submitDeleteData">
-          删除
-        </Button>
+        <Popconfirm
+          :open="deleteIds.length > 0"
+          :title="`确认删除选中的 ${deleteIds.length} 笔支出？`"
+          description="删除后无法撤销，关联的设备将解除绑定。"
+          ok-text="删除"
+          cancel-text="取消"
+          :ok-button-props="{ danger: true, loading: deletingBatch }"
+          @open-change="toggleDeleteConfirm"
+          @confirm="submitDeleteData"
+        >
+          <Button class="mr-2" type="primary" danger>删除</Button>
+        </Popconfirm>
         <Button type="text" aria-label="批量设置标签" @click="openBatch"
           ><TagsOutlined
         /></Button>

@@ -17,6 +17,8 @@ import {
   statisticsByYear as incomeStatYear,
 } from '#/api/core/income';
 
+import { totalsByType } from './transaction-totals';
+
 const props = defineProps({
   type: {
     type: String,
@@ -158,18 +160,8 @@ const getTotalAmountByYear = () => {
 
 // 获取所有类型的总额（用于环形图）
 const getTypeTotals = () => {
-  const typeTotals: Record<string, number> = {};
-
-  filteredData.value.forEach((item) => {
-    item.detail.forEach((detail) => {
-      if (!typeTotals[detail.typeName]) {
-        typeTotals[detail.typeName] = 0;
-      }
-      typeTotals[detail.typeName]! += detail.amount;
-    });
-  });
-
-  return Object.entries(typeTotals).map(([name, value]) => ({
+  const typeTotals = totalsByType(filteredData.value.flatMap((item) => item.detail));
+  return [...typeTotals].map(([name, value]) => ({
     name,
     value: Number(value.toFixed(2)),
   }));
@@ -230,17 +222,14 @@ const getBarSeriesData = (
   const totalLabel = useMonthly ? '月度合计' : '年度合计';
   const totals = useMonthly ? getMonthlyTotalAmount() : getTotalAmountByYear();
 
-  const getValue = (item: any, type: string) => {
-    const detail = item.detail.find((d: any) => d.typeName == type);
-    return detail ? detail.amount : 0;
-  };
+  const amounts = dataSource.map((item) => totalsByType(item.detail));
 
   // 只给每根柱子最上方的可见色块加圆角，避免堆叠衔接处出现缺口。
   const visibleTypes = types
     .filter((type) => selectedTypes[type] !== false)
     .reverse();
-  const topTypes = dataSource.map((item) =>
-    visibleTypes.find((type) => getValue(item, type) > 0),
+  const topTypes = amounts.map((item) =>
+    visibleTypes.find((type) => (item.get(type) ?? 0) > 0),
   );
 
   const series: any[] = types.map((type) => ({
@@ -251,8 +240,8 @@ const getBarSeriesData = (
     barGap: '20%',
     emphasis: { focus: 'series' },
     label: { show: false },
-    data: dataSource.map((item: any, index) => ({
-      value: getValue(item, type),
+    data: amounts.map((item, index) => ({
+      value: Number((item.get(type) ?? 0).toFixed(2)),
       itemStyle: {
         borderRadius: topTypes[index] === type ? [3, 3, 0, 0] : 0,
       },
@@ -511,11 +500,10 @@ const updateCharts = () => {
   });
 };
 
-// 刷新数据
+let refreshRevision = 0;
 const refreshData = async () => {
+  const revision = ++refreshRevision;
   try {
-    const currentYear = selectedYear.value;
-
     const apiStatYear = isIncome.value ? incomeStatYear : expenseStatYear;
     const apiStatMonth = isIncome.value ? incomeStatMonth : expenseStatMonth;
 
@@ -523,6 +511,7 @@ const refreshData = async () => {
       apiStatYear({}),
       apiStatMonth({}),
     ]);
+    if (revision !== refreshRevision) return;
     const normalize = (rows: any[]) =>
       rows.map((row) => ({
         ...row,
@@ -547,11 +536,10 @@ const refreshData = async () => {
       ...years.map((year) => ({ value: year, label: year })),
     ];
 
-    const yearExists = yearOptions.value.some(
-      (option) => option.value === currentYear,
-    );
-    selectedYear.value = yearExists ? currentYear : new Date().getFullYear();
-
+    // 年份可能在请求期间切换。删掉某年最后一笔时保留选中年份，展示零值。
+    if (selectedYear.value !== 'all' && !years.includes(selectedYear.value)) {
+      yearOptions.value.push({ value: selectedYear.value, label: selectedYear.value });
+    }
     updateCharts();
   } catch (error) {
     console.error(`获取${labelName.value}统计数据失败:`, error);
