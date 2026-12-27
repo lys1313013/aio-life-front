@@ -282,6 +282,24 @@ export interface CommonReq {
   idList: Array<string>;
 }
 
+export interface DailyStatusBatchReq {
+  startDate: string;
+  endDate: string;
+  statusText: string;
+  stickerKey?: null | string;
+}
+
+export interface DailyStatusCreateReq {
+  statusDate: string;
+  statusText: string;
+  stickerKey?: null | string;
+}
+
+export interface DailyStatusUpdateReq {
+  statusText?: string;
+  stickerKey?: null | string;
+}
+
 export interface DeviceCreateReq {
   name: string;
   isPinned?: null | number;
@@ -427,6 +445,7 @@ export interface ExpenseCreateReq {
   newDevice?: DeviceCreateReq | null;
   transactionAmount?: null | number | string;
   refundAmount?: null | number | string;
+  alipayRefundIds?: Array<string>;
   bookkeepingAmount: number | string;
   expenseTypeId: string;
   tagIds?: Array<string>;
@@ -984,8 +1003,10 @@ export interface PasswordVaultUpdateReq {
   category?: null | string;
   username?: null | string;
   password?: string;
+  previousPassword?: string;
   salt?: string;
   remark?: null | string;
+  previousRemark?: null | string;
   favorite?: boolean;
 }
 
@@ -1381,6 +1402,7 @@ export interface TimeRecordUpdateReq {
   description?: null | string;
   relateType?: null | number;
   relateId?: null | string;
+  exerciseVersion?: null | string;
   exercises?: Array<TimeRecordExerciseReq> | null;
 }
 
@@ -1596,27 +1618,6 @@ export interface UserUpdateReq {
   role?: string;
 }
 
-export interface VaultArchiveReq {
-  ownerId: string;
-  wrappedKey: string;
-  rows: Array<VaultArchiveRowReq>;
-}
-
-export interface VaultArchiveRowReq {
-  id: string;
-  title: string;
-  website?: null | string;
-  category?: null | string;
-  username?: null | string;
-  password: string;
-  salt: string;
-  remark?: null | string;
-  favorite?: boolean | null;
-  isDeleted: number;
-  createTime: string;
-  updateTime: string;
-}
-
 export interface VaultKeyReq {
   previousKey?: null | string;
   wrappedKey: string;
@@ -1741,6 +1742,9 @@ export interface ApiRequests {
   ChangeUsernameReq: ChangeUsernameReq;
   CloseAccountReq: CloseAccountReq;
   CommonReq: CommonReq;
+  DailyStatusBatchReq: DailyStatusBatchReq;
+  DailyStatusCreateReq: DailyStatusCreateReq;
+  DailyStatusUpdateReq: DailyStatusUpdateReq;
   DeviceCreateReq: DeviceCreateReq;
   DeviceUpdateReq: DeviceUpdateReq;
   DoubanBookImportItemReq: DoubanBookImportItemReq;
@@ -1882,8 +1886,6 @@ export interface ApiRequests {
   UserThirdPartyAccountUpdateReq: UserThirdPartyAccountUpdateReq;
   UserThirdPartyAccountVerifyReq: UserThirdPartyAccountVerifyReq;
   UserUpdateReq: UserUpdateReq;
-  VaultArchiveReq: VaultArchiveReq;
-  VaultArchiveRowReq: VaultArchiveRowReq;
   VaultKeyReq: VaultKeyReq;
   VerifyEmailChangeReq: VerifyEmailChangeReq;
   WardrobeCategorySaveReq: WardrobeCategorySaveReq;
@@ -2156,6 +2158,21 @@ const fields: Record<string, Record<string, null | string>> = {
   CommonReq: {
     idList: null,
   },
+  DailyStatusBatchReq: {
+    startDate: null,
+    endDate: null,
+    statusText: null,
+    stickerKey: null,
+  },
+  DailyStatusCreateReq: {
+    statusDate: null,
+    statusText: null,
+    stickerKey: null,
+  },
+  DailyStatusUpdateReq: {
+    statusText: null,
+    stickerKey: null,
+  },
   DeviceCreateReq: {
     name: null,
     isPinned: null,
@@ -2289,6 +2306,7 @@ const fields: Record<string, Record<string, null | string>> = {
     newDevice: 'DeviceCreateReq',
     transactionAmount: null,
     refundAmount: null,
+    alipayRefundIds: null,
     bookkeepingAmount: null,
     expenseTypeId: null,
     tagIds: null,
@@ -2791,8 +2809,10 @@ const fields: Record<string, Record<string, null | string>> = {
     category: null,
     username: null,
     password: null,
+    previousPassword: null,
     salt: null,
     remark: null,
+    previousRemark: null,
     favorite: null,
   },
   PersonCompanyReq: {
@@ -3137,6 +3157,7 @@ const fields: Record<string, Record<string, null | string>> = {
     description: null,
     relateType: null,
     relateId: null,
+    exerciseVersion: null,
     exercises: 'TimeRecordExerciseReq',
   },
   TimeTrackerCategoryAdminCreateReq: {
@@ -3328,25 +3349,6 @@ const fields: Record<string, Record<string, null | string>> = {
     username: null,
     email: null,
     role: null,
-  },
-  VaultArchiveReq: {
-    ownerId: null,
-    wrappedKey: null,
-    rows: 'VaultArchiveRowReq',
-  },
-  VaultArchiveRowReq: {
-    id: null,
-    title: null,
-    website: null,
-    category: null,
-    username: null,
-    password: null,
-    salt: null,
-    remark: null,
-    favorite: null,
-    isDeleted: null,
-    createTime: null,
-    updateTime: null,
   },
   VaultKeyReq: {
     previousKey: null,
@@ -3580,6 +3582,8 @@ const queryFields: Record<string, string[]> = {
   '/creative-works/{id}/ranking-cover': [],
   '/csdn/stats': ['username'],
   '/csdn/articles': ['limit', 'username'],
+  '/daily-status-records': ['endDate', 'startDate'],
+  '/daily-status-records/options': ['page', 'pageSize'],
   '/dashboard/tasks': [],
   '/dashboard/card/{type}': [],
   '/device/query': [
@@ -3603,6 +3607,7 @@ const queryFields: Record<string, string[]> = {
   ],
   '/device/{id}': [],
   '/event-records': ['page', 'pageSize'],
+  '/exerciseRecord/types': [],
   '/exerciseRecord/query': [
     'description',
     'endDate',
@@ -3712,7 +3717,6 @@ const queryFields: Record<string, string[]> = {
   '/notification/channels/feishu/recipients': [],
   '/notification/preferences': [],
   '/password/key': [],
-  '/password/archive': [],
   '/password/list': [],
   '/password/{id}': [],
   '/password/categories': [],
@@ -4108,6 +4112,24 @@ const requestModels: Array<{
     list: false,
   },
   { method: 'POST', path: '/cbti/test', model: 'CbtiTestReq', list: false },
+  {
+    method: 'POST',
+    path: '/daily-status-records',
+    model: 'DailyStatusCreateReq',
+    list: false,
+  },
+  {
+    method: 'PUT',
+    path: '/daily-status-records/{id}',
+    model: 'DailyStatusUpdateReq',
+    list: false,
+  },
+  {
+    method: 'POST',
+    path: '/daily-status-records/batch',
+    model: 'DailyStatusBatchReq',
+    list: false,
+  },
   { method: 'POST', path: '/device', model: 'DeviceCreateReq', list: false },
   {
     method: 'PUT',
@@ -4212,6 +4234,12 @@ const requestModels: Array<{
   {
     method: 'POST',
     path: '/goals/period/preview',
+    model: 'GoalCreateReq',
+    list: false,
+  },
+  {
+    method: 'POST',
+    path: '/goals/{id}/period/preview',
     model: 'GoalCreateReq',
     list: false,
   },
@@ -4348,12 +4376,6 @@ const requestModels: Array<{
     list: false,
   },
   { method: 'PUT', path: '/password/key', model: 'VaultKeyReq', list: false },
-  {
-    method: 'POST',
-    path: '/password/archive',
-    model: 'VaultArchiveReq',
-    list: false,
-  },
   {
     method: 'POST',
     path: '/password',
@@ -4524,6 +4546,12 @@ const requestModels: Array<{
     method: 'PUT',
     path: '/userDictData',
     model: 'UserDictDataUpdateReq',
+    list: false,
+  },
+  {
+    method: 'POST',
+    path: '/userDictData/reSort',
+    model: 'UserDictDataReSortReq',
     list: false,
   },
   {
@@ -5342,6 +5370,24 @@ export interface CsdnStatsVO {
   commentCount: null | number;
 }
 
+export interface DailyStatusBatchVO {
+  insertedCount: number;
+  skippedCount: number;
+  records: Array<DailyStatusRecordVO> | null;
+}
+
+export interface DailyStatusOptionVO {
+  statusText: null | string;
+  stickerKey: null | string;
+}
+
+export interface DailyStatusRecordVO {
+  id: null | string;
+  statusDate: null | string;
+  statusText: null | string;
+  stickerKey: null | string;
+}
+
 export interface DashboardCardVO {
   type?: string;
   icon?: string;
@@ -5521,6 +5567,18 @@ export interface ExerciseStatisticsPointVO {
   exerciseDate: null | string;
   exerciseCount: null | number | string;
   recordCount: null | number;
+}
+
+export interface ExerciseTypeVO {
+  id?: string;
+  parentId?: string;
+  dictLabel?: string;
+  icon?: string;
+  color?: string;
+  isEnabled?: number;
+  extraData?: string;
+  recentRank?: number;
+  frequentRank?: number;
 }
 
 export interface ExpStaByYearVO {
@@ -6588,6 +6646,7 @@ export interface StatisticMeasureVO {
 export interface StatisticOptionVO {
   code: null | string;
   name: null | string;
+  parentId?: string;
 }
 
 export interface StatisticResultVO {
@@ -6774,6 +6833,7 @@ export interface TimeRecordVO {
   relateId?: string;
   isManual?: number;
   id?: string;
+  exerciseVersion?: string;
   exercises?: Array<ExerciseRecordVO>;
 }
 
@@ -6939,27 +6999,6 @@ export interface UsernameChangeVO {
   accountUsername: null | string;
   year: number;
   remainingChanges: number;
-}
-
-export interface VaultArchiveRowVO {
-  id: null | string;
-  title: null | string;
-  website: null | string;
-  category: null | string;
-  username: null | string;
-  password: null | string;
-  salt: null | string;
-  remark: null | string;
-  favorite: boolean | null;
-  isDeleted: null | number;
-  createTime: null | string;
-  updateTime: null | string;
-}
-
-export interface VaultArchiveVO {
-  ownerId: null | string;
-  wrappedKey: null | string;
-  rows: Array<VaultArchiveRowVO> | null;
 }
 
 export interface VaultKeyVO {
