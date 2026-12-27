@@ -10,6 +10,8 @@ import {
   watch,
 } from 'vue';
 
+import { useAccessStore } from '@vben/stores';
+
 import {
   CopyOutlined,
   DeleteOutlined,
@@ -36,7 +38,6 @@ import {
   Tooltip,
 } from 'ant-design-vue';
 import dayjs from 'dayjs';
-import { useAccessStore } from '@vben/stores';
 
 import {
   DEFAULT_PASSWORD_CATEGORIES,
@@ -53,9 +54,9 @@ import MaskedPasswordInput from '#/components/MaskedPasswordInput.vue';
 import { usePasswordVaultStore } from '#/store/password-vault';
 import { copyToClipboard } from '#/utils/clipboard';
 import { decryptText } from '#/utils/crypto';
-
 import { isVaultKey, prepareVault, unlockVault } from '#/utils/vault-key';
-import VaultMaintenance from './VaultMaintenance.vue';
+
+import ChangeMasterPassword from './ChangeMasterPassword.vue';
 import PasswordModal from './PasswordModal.vue';
 
 interface DecryptedPassword extends PasswordVault {
@@ -342,9 +343,9 @@ const handleCopy = (item: DecryptedPassword, type: 'password' | 'username') => {
   }
 
   requireUnlock(async () => {
-    const text = (await readSecret(item, false))?.password;
-    if (text && store.isUnlocked) {
-      await executeCopy(text, type);
+    const secret = await readSecret(item, false);
+    if (secret?.password && store.isUnlocked) {
+      await executeCopy(secret.password, type);
     }
   });
 };
@@ -440,10 +441,9 @@ watch(
   { flush: 'sync' },
 );
 
-function afterVaultChange() {
-  resetPage();
-  fetchPasswords();
-  fetchCategories();
+function onMasterPasswordChanged(wrappedKey: string) {
+  if (vault.value) vault.value.wrappedKey = wrappedKey;
+  store.lock();
 }
 
 const handleManualLock = () => {
@@ -519,11 +519,12 @@ onUnmounted(() => {
         </Select.Option>
       </Select>
       <div class="flex items-center gap-2 sm:ml-auto">
-        <VaultMaintenance
-          v-if="vault"
+        <ChangeMasterPassword
+          v-if="vault?.wrappedKey"
           :key="store.epoch"
-          :state="vault"
-          @changed="afterVaultChange"
+          :owner-id="vault.ownerId"
+          :wrapped-key="vault.wrappedKey"
+          @changed="onMasterPasswordChanged"
         />
         <Tooltip :title="store.isUnlocked ? '锁定密码库' : '解锁密码库'">
           <Button

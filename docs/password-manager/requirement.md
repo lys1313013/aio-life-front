@@ -6,12 +6,11 @@ Web 入口为「记录 → 密码」(`/record/password`)。密码和备注使用
 
 - 首次设置主密码至少 12 位，两次输入须一致。主密码在本机派生密钥，服务端只收到密钥封装和业务数据。请使用 HTTPS 或本机安全环境。
 - 查看、复制密码和编辑时按需解密。账号可直接复制。校验失败时不复制或保存解密失败的内容。
-- Web 仅在内存中保留解锁所需的库密钥。手动锁定、闲置超时、离页、退出或切换账号时清理敏感状态。改密需要当前主密码，成功后重新解锁。
-- 「密码库管理」提供加密备份和修改主密码。尚未初始化的空库可恢复同一账号的专用备份。备份范围、密码要求和文件格式见[密码库备份与恢复](../../../docs/密码库备份与恢复.md)。
+- Web 仅在内存中保留解锁所需的库密钥。手动锁定、闲置超时、离页、退出或切换账号时清理敏感状态。
+- 已初始化的密码库直接点击「修改主密码」，输入当前主密码和两次一致的新主密码。保存成功后重新锁定，原有记录保持不变。详见[主密码与加密规则](../../../docs/密码库.md)。
 
 ## 实现与验证
 
-- [密钥和字段加密](../../apps/web-antd/src/utils/vault-key.ts)使用 Argon2id 和 Web Crypto。
-- [备份及恢复校验](../../apps/web-antd/src/views/password-manager/archive.ts)在浏览器内处理，仅把验证后的密文和必要元数据提交给服务端。
-- [单元测试](../../apps/web-antd/src/views/password-manager/archive.test.ts)覆盖密钥封装、认证失败、文件版本与账号隔离。
-- [浏览器测试](../../scripts/e2e/vault-backup.mjs)使用模拟接口验证锁定搜索、下载、拒绝异常文件、恢复和解锁。通过 `VAULT_WEB_ORIGIN` 指定本地测试页面地址。
+- [修改主密码](../../apps/web-antd/src/views/password-manager/ChangeMasterPassword.vue)调用[密钥和字段加密](../../apps/web-antd/src/utils/vault-key.ts)在浏览器内完成校验和密钥重新封装。
+- [单元测试](../../apps/web-antd/src/utils/vault-key.test.ts)覆盖改密后读取原有密码及备注、错误主密码、账号隔离与密钥封装损坏。
+- [浏览器测试](../../scripts/e2e/vault-master-password.mjs)使用模拟接口验证首次设置、锁定搜索、改密和重新解锁。通过 `VAULT_WEB_ORIGIN` 指定本地测试页面地址。

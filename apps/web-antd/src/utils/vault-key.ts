@@ -22,7 +22,7 @@ async function deriveKey(password: string, salt: string) {
   const bytes = utf8.encode(password);
   try {
     const derived = await argon2idAsync(bytes, hexToBytes(salt), {
-      m: 19456,
+      m: 19_456,
       t: 2,
       p: 1,
       dkLen: 32,
@@ -67,7 +67,7 @@ async function open(box: string, key: CryptoKey, context: string) {
   return new Uint8Array(plain);
 }
 
-const vaultKeyFormat = /^k1[.]([a-f0-9]{64})[.]([a-f0-9]{120})$/;
+const vaultKeyFormat = /^k1\.([a-f0-9]{64})\.([a-f0-9]{120})$/;
 
 export function isVaultKey(value: unknown): value is string {
   return typeof value === 'string' && vaultKeyFormat.test(value);
@@ -79,7 +79,7 @@ async function unwrap(password: string, owner: string, wrapped: string) {
   return open(
     match[2]!,
     await deriveKey(password, match[1]!),
-    'aio/key/1/' + owner,
+    `aio/key/1/${owner}`,
   );
 }
 
@@ -109,10 +109,10 @@ export async function prepareVault(
     const box = await seal(
       raw,
       await deriveKey(password, salt),
-      'aio/key/1/' + owner,
+      `aio/key/1/${owner}`,
     );
     return {
-      wrappedKey: 'k1.' + salt + '.' + box,
+      wrappedKey: `k1.${salt}.${box}`,
       dataKey: await importKey(raw),
     };
   } finally {
@@ -129,9 +129,8 @@ export async function encryptText(
   field: Field = 'password',
 ) {
   if (field === 'password' && !value) throw new Error('密码不能为空');
-  return (
-    'v1.' + (await seal(utf8.encode(value), key, 'aio/1/' + salt + '/' + field))
-  );
+  const box = await seal(utf8.encode(value), key, `aio/1/${salt}/${field}`);
+  return `v1.${box}`;
 }
 
 export async function decryptText(
@@ -144,42 +143,11 @@ export async function decryptText(
   if (
     typeof value !== 'string' ||
     value.length % 2 !== 1 ||
-    !/^v1[.][a-f0-9]{56,}$/.test(value) ||
+    !/^v1\.[a-f0-9]{56,}$/.test(value) ||
     (field !== 'remark' && value.length === 59)
   )
     throw new Error('密文格式错误');
   return decoder.decode(
-    await open(value.slice(3), key, 'aio/1/' + salt + '/' + field),
-  );
-}
-
-// 备份使用独立派生盐并认证账号。文件内连同账号、标题等元数据整体加密。
-export async function sealBackup(
-  json: string,
-  password: string,
-  owner: string,
-) {
-  const salt = generateSalt();
-  const box = await seal(
-    utf8.encode(json),
-    await deriveKey(password, salt),
-    'aio/backup/2/' + owner,
-  );
-  return 'aio-vault-2.' + salt + '.' + box;
-}
-
-export async function openBackup(
-  file: string,
-  password: string,
-  owner: string,
-) {
-  const match = /^aio-vault-2[.]([a-f0-9]{64})[.]([a-f0-9]{58,})$/.exec(file);
-  if (!match || match[2]!.length % 2 !== 0) throw new Error('备份格式错误');
-  return decoder.decode(
-    await open(
-      match[2]!,
-      await deriveKey(password, match[1]!),
-      'aio/backup/2/' + owner,
-    ),
+    await open(value.slice(3), key, `aio/1/${salt}/${field}`),
   );
 }

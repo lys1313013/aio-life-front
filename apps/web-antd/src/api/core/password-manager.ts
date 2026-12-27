@@ -1,4 +1,4 @@
-import type { ApiRequests, VaultArchiveVO, VaultKeyVO } from '#/api/payload';
+import type { ApiRequests, VaultKeyVO } from '#/api/payload';
 
 import { pickPayload } from '#/api/payload';
 import { requestClient } from '#/api/request';
@@ -89,16 +89,5 @@ export function saveVaultKey(wrappedKey: string, previousKey?: string) {
   return requestClient.put<boolean>(
     '/password/key',
     pickPayload('VaultKeyReq', { previousKey, wrappedKey }),
-  );
-}
-
-export function getVaultArchive() {
-  return requestClient.get<VaultArchiveVO>('/password/archive');
-}
-
-export function restoreVault(data: ApiRequests['VaultArchiveReq']) {
-  return requestClient.post<boolean>(
-    '/password/archive',
-    pickPayload('VaultArchiveReq', data),
   );
 }

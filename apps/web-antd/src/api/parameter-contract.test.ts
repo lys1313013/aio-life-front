@@ -147,10 +147,16 @@ describe('web 请求参数契约', () => {
 
     expect(await createPasswordApi(form)).toBe(true);
     expect(requestClient.post).toHaveBeenLastCalledWith('/password', payload);
-    expect(await updatePasswordApi(id, form)).toBe(true);
+    const edits = {
+      ...payload,
+      previousPassword: 'original-ciphertext',
+      previousRemark: null,
+      remark: 'encrypted-remark',
+    };
+    expect(await updatePasswordApi(id, { ...form, ...edits })).toBe(true);
     expect(requestClient.put).toHaveBeenLastCalledWith(
       `/password/${id}`,
-      payload,
+      edits,
     );
   });
 

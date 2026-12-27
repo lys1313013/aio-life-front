@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { PasswordVaultUpdateReq } from '#/api/payload';
 import type { PasswordGeneratorOptions } from '#/utils/crypto';
 
 import { ref, watch, onBeforeUnmount } from 'vue';
@@ -22,6 +23,7 @@ import {
   getPasswordApi,
   updatePasswordApi,
 } from '#/api/core/password-manager';
+import { changedFields } from '#/api/payload';
 import { AppModal as Modal } from '#/components/app-modal';
 import MaskedPasswordInput from '#/components/MaskedPasswordInput.vue';
 import { usePasswordVaultStore } from '#/store/password-vault';
@@ -65,6 +67,39 @@ const generatorOptions = ref<PasswordGeneratorOptions>({
 
 const generatedPassword = ref('');
 
+function metadata() {
+  const form = formState.value;
+  return {
+    title: form.title,
+    website: form.website || null,
+    category: form.category || null,
+    username: form.username || null,
+    favorite: form.favorite,
+  };
+}
+
+// 原值只在本次解锁的编辑弹窗内有效。重试复用同一份已加密请求，避免重新生成密文。
+let original:
+  | {
+      fields: ReturnType<typeof metadata>;
+      password: string;
+      remark: string;
+      previousPassword: string;
+      previousRemark: null | string;
+    }
+  | undefined;
+let pendingSave: PasswordVaultUpdateReq | undefined;
+let editorVersion = 0;
+let draftRevision = 0;
+watch(
+  formState,
+  () => {
+    pendingSave = undefined;
+    draftRevision++;
+  },
+  { deep: true, flush: 'sync' },
+);
+
 const isEdit = ref(false);
 const editId = ref<null | string>(null);
 
@@ -77,21 +112,29 @@ const fetchCategories = async () => {
 };
 
 const fetchPasswordForEdit = async (id: string) => {
+  const version = editorVersion;
+  const key = store.masterKey;
+  const current = () =>
+    version === editorVersion && visible.value && key === store.masterKey;
   loading.value = true;
   try {
     const data = await getPasswordApi(id);
-    const key = store.masterKey;
-    if (!key || !visible.value || id !== editId.value) return;
+    if (!key || !current()) return;
+    if (data?.id !== id || !data.salt) {
+      message.error('密码记录已变化，请重新打开核对');
+      visible.value = false;
+      return;
+    }
     try {
       const password = await decryptText(data.password, key, data.salt);
       const remark = data.remark
         ? await decryptText(data.remark, key, data.salt, 'remark')
         : '';
-      if (store.masterKey !== key || !visible.value || id !== editId.value)
-        return;
+      if (!current()) return;
       formState.value.password = password;
       formState.value.remark = remark;
     } catch {
+      if (!current()) return;
       message.error('密码或备注校验失败，无法编辑');
       visible.value = false;
       return;
@@ -103,11 +146,18 @@ const fetchPasswordForEdit = async (id: string) => {
     formState.value.category = data.category || '';
     formState.value.salt = data.salt;
     formState.value.favorite = data.favorite || false;
+    original = {
+      fields: metadata(),
+      password: formState.value.password,
+      remark: formState.value.remark,
+      previousPassword: data.password,
+      previousRemark: data.remark ?? null,
+    };
   } catch {
     // 全局拦截器已提示
-    visible.value = false;
+    if (current()) visible.value = false;
   } finally {
-    loading.value = false;
+    if (version === editorVersion) loading.value = false;
   }
 };
 
@@ -132,6 +182,27 @@ const handleCopyGenerated = async () => {
   }
 };
 
+async function buildPayload(key: CryptoKey) {
+  const { password, remark, salt } = formState.value;
+  const initial = original;
+  const data: PasswordVaultUpdateReq = initial
+    ? changedFields(initial.fields, metadata())
+    : metadata();
+  if (!initial || password !== initial.password) {
+    data.salt = salt;
+    if (initial) data.previousPassword = initial.previousPassword;
+    data.password = await encryptText(password, key, salt);
+  }
+  if (!initial || remark !== initial.remark) {
+    data.salt = salt;
+    if (initial) data.previousRemark = initial.previousRemark;
+    data.remark = remark
+      ? await encryptText(remark, key, salt, 'remark')
+      : null;
+  }
+  return data;
+}
+
 const handleSubmit = async () => {
   if (loading.value || !visible.value || store.checkTimeout()) return;
   if (!formState.value.title) {
@@ -148,64 +219,47 @@ const handleSubmit = async () => {
   }
 
   const key = store.masterKey;
+  const id = editId.value;
+  if (id && !original) return;
+  const version = editorVersion;
   loading.value = true;
-  let data;
   try {
-    // 如果没有盐值，前端自己生成
-    if (!formState.value.salt) {
-      formState.value.salt = generateSalt();
+    let data: PasswordVaultUpdateReq;
+    let revision: number;
+    try {
+      if (!id && !formState.value.salt) formState.value.salt = generateSalt();
+      revision = draftRevision;
+      data = pendingSave ?? (await buildPayload(key));
+    } catch {
+      if (version === editorVersion) message.error('加密失败，请重试');
+      return;
     }
-
-    // Encrypt sensitive fields
-    const encryptedPassword = await encryptText(
-      formState.value.password,
-      key,
-      formState.value.salt,
-    );
-    const encryptedRemark = formState.value.remark
-      ? await encryptText(
-          formState.value.remark,
-          key,
-          formState.value.salt,
-          'remark',
-        )
-      : null;
-
-    data = {
-      title: formState.value.title,
-      website: formState.value.website || null,
-      category: formState.value.category || null,
-      username: formState.value.username || null,
-      password: encryptedPassword,
-      salt: formState.value.salt,
-      remark: encryptedRemark,
-      favorite: formState.value.favorite,
-    };
-  } catch {
-    // 本地加密失败
-    message.error(isEdit.value ? '更新失败' : '添加失败');
-    loading.value = false;
-    return;
-  }
-
-  try {
-    if (!visible.value || key !== store.masterKey) return;
-    if (isEdit.value && editId.value) {
-      await updatePasswordApi(editId.value, data);
-    } else {
-      await createPasswordApi(data);
+    const current = () =>
+      version === editorVersion &&
+      revision === draftRevision &&
+      key === store.masterKey;
+    if (!current() || store.checkTimeout()) return;
+    if (id && Object.keys(data).length === 0) {
+      visible.value = false;
+      return;
     }
-
+    pendingSave = data;
+    if (id) await updatePasswordApi(id, data);
+    else await createPasswordApi(data);
+    if (!current()) return;
     visible.value = false;
     emit('success');
   } catch {
     // 全局拦截器已提示
   } finally {
-    loading.value = false;
+    if (version === editorVersion) loading.value = false;
   }
 };
 
 const openModal = async (id?: string) => {
+  editorVersion++;
+  original = undefined;
+  loading.value = false;
   visible.value = true;
   isEdit.value = !!id;
   editId.value = id || null;
@@ -228,11 +282,17 @@ const openModal = async (id?: string) => {
 };
 
 function clearSecrets() {
+  editorVersion++;
+  original = undefined;
+  pendingSave = undefined;
+  loading.value = false;
+  showGenerator.value = false;
   visible.value = false;
   generatedPassword.value = '';
   formState.value.password = '';
   formState.value.remark = '';
 }
+watch(() => store.epoch, clearSecrets, { flush: 'sync' });
 watch(
   visible,
   (value) => {
