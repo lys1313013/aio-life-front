@@ -1,11 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-  <defs>
-    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#1677ff"/>
-      <stop offset="100%" stop-color="#0958d9"/>
-    </linearGradient>
-  </defs>
-  <rect width="512" height="512" rx="96" ry="96" fill="url(#bg)"/>
-  <text x="256" y="256" fill="#ffffff" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="180" font-weight="700" text-anchor="middle" dominant-baseline="central" letter-spacing="-6">AIO</text>
-  <text x="256" y="400" fill="#ffffff" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="48" font-weight="500" text-anchor="middle" dominant-baseline="central" opacity="0.85" letter-spacing="4">LIFE</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 128 128">
+  <title>AIO Life</title>
+  <rect x="0" y="0" width="128" height="128" rx="29" fill="#000"/>
+  <path fill="none" stroke="#fff" stroke-width="6.05" stroke-linecap="round" stroke-linejoin="round" d="M32.2 85.7A38.9 38.9 0 0 1 59.2 26M68.4 26A38.9 38.9 0 0 1 89 34.4M95.7 41.9A38.9 38.9 0 0 1 95.8 85.7"/>
+  <path fill="none" stroke="#fff" stroke-width="4.9" stroke-linecap="round" stroke-linejoin="round" d="M64 64 86.5 44.2"/>
+  <circle cx="64" cy="64" r="6.1" fill="#fff"/>
+  <rect x="45.8" y="87.2" width="9" height="13.1" rx="2.85" fill="#fff"/>
+  <rect x="58.3" y="81.5" width="9.2" height="18.8" rx="2.95" fill="#fff"/>
+  <rect x="71.3" y="74.6" width="9.2" height="25.7" rx="2.95" fill="#fff"/>
 </svg>

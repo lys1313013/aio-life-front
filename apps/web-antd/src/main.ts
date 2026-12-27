@@ -1,4 +1,4 @@
-import { initPreferences } from '@vben/preferences';
+import { initPreferences, updatePreferences } from '@vben/preferences';
 import '@vben/styles';
 import '@vben/styles/antd';
 import { unmountGlobalLoading } from '@vben/utils';
@@ -22,6 +22,8 @@ async function initApplication() {
     namespace,
     overrides: overridesPreferences,
   });
+  // 保留用户的显示偏好，品牌图始终跟随应用资源。
+  updatePreferences({ logo: overridesPreferences.logo });
 
   // 启动应用并挂载
   // vue应用主要逻辑及视图

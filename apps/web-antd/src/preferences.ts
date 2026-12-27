@@ -1,5 +1,7 @@
 import { defineOverridesPreferences } from '@vben/preferences';
 
+const appIcon = `${import.meta.env.BASE_URL}pwa-source.svg`;
+
 /**
  * @description 项目配置文件
  * 只需要覆盖项目中的一部分配置，不需要的配置不用覆盖，会自动使用默认配置
@@ -19,6 +21,10 @@ export const overridesPreferences = defineOverridesPreferences({
     icp: '京ICP备2025157981号',
     icpLink: 'https://beian.miit.gov.cn/',
     companySiteLink: 'https://github.com/lys1313013',
+  },
+  logo: {
+    source: appIcon,
+    sourceDark: appIcon,
   },
   theme: {
     mode: 'light',

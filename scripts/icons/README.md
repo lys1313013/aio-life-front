@@ -1,5 +1,19 @@
 # 图标本地化
 
+## 应用图标
+
+[pwa-source.svg](../../apps/web-antd/public/pwa-source.svg) 是 Web、移动端和 Chrome 插件的应用图标原稿。登录页、产品介绍和导航直接引用它。修改后在 Web 仓库根目录运行以下命令。
+
+```bash
+pnpm --filter @vben/web-antd run pwa-assets               # 只生成 Web 图标和 favicon
+pnpm --filter @vben/web-antd run pwa-assets --all         # 同步到同级的移动端和 Chrome 插件仓库
+pnpm --filter @vben/web-antd run pwa-assets --all --check # 只比对三端资源
+```
+
+Android、H5、微信小程序内的登录图和插件保留原稿圆角。iOS、Apple Touch 和可裁切的 PWA 图标用不透明黑底。微信小程序的账号头像不在代码包内。
+
+## 业务图标
+
 配置入口为 `scripts/icons/local-icons.config.json`。
 
 - `collections`：整集本地化，分别打包，首次打开选择器或展示该集合未预置的图标时按需加载。集合自动加入各业务页面的选择器。

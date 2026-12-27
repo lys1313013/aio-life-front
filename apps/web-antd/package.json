@@ -20,7 +20,7 @@
     "build:analyze": "pnpm vite build --mode analyze",
     "dev": "pnpm vite --mode development",
     "preview": "vite preview",
-    "pwa-assets": "npx @vite-pwa/assets-generator@latest --preset minimal-2023 public/pwa-source.svg",
+    "pwa-assets": "node scripts/generate-app-icons.mjs",
     "typecheck": "vue-tsc --noEmit --skipLibCheck"
   },
   "imports": {
