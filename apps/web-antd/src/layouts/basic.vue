@@ -1,7 +1,5 @@
 <script lang="ts" setup>
-import type { NotificationItem } from '@vben/layouts';
-
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 
 import { AuthenticationLoginExpiredModal } from '@vben/common-ui';
@@ -15,17 +13,7 @@ import {
 } from '@vben/layouts';
 import { preferences } from '@vben/preferences';
 import { useAccessStore, useUserStore } from '@vben/stores';
-import { formatDate } from '@vben/utils';
 
-import {
-  getMessagePageApi,
-  getUnreadCountApi,
-  isSystemMessage,
-  markAllAsReadApi,
-  markAsReadApi,
-  SYSTEM_CONVERSATION_ID,
-} from '#/api/core/message';
-import { getUserBasicInfoApi } from '#/api/core/user';
 import { $t } from '#/locales';
 import { useAuthStore } from '#/store';
 import { useSecondaryLockStore } from '#/store/secondary-lock';
@@ -33,7 +21,7 @@ import { lockedMenuForRoute } from '#/utils/menu-chain';
 import LoginForm from '#/views/_core/authentication/login.vue';
 import SecondaryLockModal from '#/views/_core/secondary-lock/secondary-lock-modal.vue';
 
-const notifications = ref<NotificationItem[]>([]);
+import { useHeaderNotifications } from './useHeaderNotifications';
 
 const router = useRouter();
 const route = useRoute();
@@ -44,11 +32,8 @@ const userStore = useUserStore();
 const authStore = useAuthStore();
 const accessStore = useAccessStore();
 const { destroyWatermark, updateWatermark } = useWatermark();
-const unreadCount = ref(0);
-const NOTIFICATION_PAGE_SIZE = 20;
-let pollTimer: null | ReturnType<typeof setInterval> = null;
-let lastFetchedCount = -1;
-const showDot = computed(() => unreadCount.value > 0);
+const { markRead, notifications, refreshNotifications, remove, showDot } =
+  useHeaderNotifications();
 
 const menus = computed(() => [
   {
@@ -101,134 +86,6 @@ function handleFeedback() {
   router.push({ name: 'Feedback' });
 }
 
-// Global cache for sender avatars to prevent repeated API calls
-const avatarCache = new Map<string, string>();
-
-async function fetchNotifications() {
-  const myId = String(
-    userStore.userInfo?.userId || userStore.userInfo?.id || '',
-  );
-  if (!myId) return;
-  const { items: messages, total } = await getMessagePageApi({
-    page: 1,
-    isRead: false,
-    pageSize: NOTIFICATION_PAGE_SIZE,
-  });
-
-  const unreadMsgs = messages.filter(
-    (m) => String(m.receiverId) === myId && !m.isRead,
-  );
-
-  const notificationsWithAvatar = await Promise.all(
-    unreadMsgs.map(async (msg) => {
-      const system = isSystemMessage(msg);
-      let avatarUrl = msg.avatar || '';
-      const senderId = system ? '' : String(msg.senderId || '');
-
-      if (!avatarUrl && senderId) {
-        if (avatarCache.has(senderId)) {
-          avatarUrl = avatarCache.get(senderId) || '';
-        } else {
-          try {
-            const userInfo = await getUserBasicInfoApi(senderId);
-            avatarUrl = userInfo.avatar || '';
-            avatarCache.set(senderId, avatarUrl);
-          } catch {
-            // Ignore error, keep empty avatar
-            avatarCache.set(senderId, '');
-          }
-        }
-      }
-
-      return {
-        id: msg.id,
-        avatar: avatarUrl,
-        date: formatDate(msg.createTime),
-        isRead: false,
-        message: msg.content,
-        title: msg.title || (system ? '系统通知' : `User ${msg.senderId}`),
-        link: system
-          ? `/message?userId=${SYSTEM_CONVERSATION_ID}${msg.weeklyStart ? `&weekly=${encodeURIComponent(msg.id)}` : ''}`
-          : `/message?userId=${msg.senderId}`,
-      };
-    }),
-  );
-
-  notifications.value = notificationsWithAvatar;
-  unreadCount.value = total;
-  lastFetchedCount = total;
-}
-
-async function fetchUnreadCount() {
-  try {
-    const res = await getUnreadCountApi();
-    const newCount = res.count;
-    unreadCount.value = newCount;
-
-    if (newCount > 0 && newCount !== lastFetchedCount) {
-      await fetchNotifications();
-    } else if (newCount === 0) {
-      notifications.value = [];
-      lastFetchedCount = 0;
-    }
-  } catch (error) {
-    console.error('Failed to fetch unread count:', error);
-  }
-}
-
-async function refreshNotifications() {
-  try {
-    await fetchNotifications();
-  } catch (error) {
-    console.error('Failed to fetch notifications:', error);
-  }
-}
-
-// Fetch on mount
-onMounted(() => {
-  refreshNotifications();
-  // Poll every 30 seconds
-  pollTimer = setInterval(() => fetchUnreadCount(), 30_000);
-});
-
-onUnmounted(() => {
-  if (pollTimer) {
-    clearInterval(pollTimer);
-    pollTimer = null;
-  }
-});
-
-async function handleNoticeClear() {
-  try {
-    await markAllAsReadApi();
-    await refreshNotifications();
-  } catch (error) {
-    console.error('Failed to clear notifications:', error);
-  }
-}
-
-async function markRead(id: number | string) {
-  try {
-    await markAsReadApi(String(id));
-    await refreshNotifications();
-  } catch (error) {
-    console.error('Failed to mark as read:', error);
-  }
-}
-
-function remove(id: number | string) {
-  // Just remove from list locally for now, as there's no delete API that fits "remove from notification list" without deleting message
-  notifications.value = notifications.value.filter((item) => item.id !== id);
-}
-
-async function handleMakeAll() {
-  try {
-    await markAllAsReadApi();
-    await refreshNotifications();
-  } catch (error) {
-    console.error('Failed to mark all as read:', error);
-  }
-}
 watch(
   () => ({
     enable: preferences.app.watermark,
@@ -295,8 +152,8 @@ watch(
       <Notification
         :dot="showDot"
         :notifications="notifications"
-        @clear="handleNoticeClear"
-        @make-all="handleMakeAll"
+        @clear="markRead()"
+        @make-all="markRead()"
         @read="(item) => item.id && markRead(item.id)"
         @refresh="refreshNotifications"
         @remove="(item) => item.id && remove(item.id)"
