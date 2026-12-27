@@ -27,7 +27,7 @@ import {
   Tooltip,
 } from 'ant-design-vue';
 
-import { deleteData, insert, query, update } from '#/api/core/userDictData';
+import { deleteData, insert, query, reorderExercise, update } from '#/api/core/userDictData';
 import { getDictTypeEnum } from '#/api/core/userDictType';
 import { fetchAllPages } from '#/api/pagination';
 import { AppModal as Modal } from '#/components/app-modal';
@@ -253,7 +253,7 @@ const handleSaveCategory = async () => {
 
     const payload = {
       ...formState.value,
-      ...(dictType === 'exercise_type'
+      ...(dictType === 'exercise_type' && formState.value.parentId
         ? exerciseMinutePatch(editingCategory.value, measureInMinutes.value)
         : {}),
       dictType,
@@ -333,6 +333,27 @@ const initSortable = async () => {
         from.insertBefore(item, from.children[oldIndex] ?? null);
 
         const dictType = props.dictType;
+        if (dictType === 'exercise_type') {
+          // Ant 表格可能带有隐藏的测量行，按实际行 ID 定位起点。
+          const rows = categories.value;
+          const start = rows.findIndex((row) => row.id === item.dataset.rowKey);
+          const end = start + newIndex - oldIndex;
+          if (start < 0 || !rows[end] || statusFilter.value !== '') return;
+          const range = rows.slice(Math.min(start, end), Math.max(start, end) + 1);
+          if (range.some((row) => row.isReadonly === 1 || categoryWrites.value.has(row.id))) return;
+          const parentId = parent.value?.id;
+          for (const row of range) categoryWrites.value.set(row.id, 'sort');
+          try {
+            await reorderExercise(rows[start].id, rows[end].id, end < start ? 'before' : 'after');
+          } catch {
+            // 请求层已提示失败，重新获取当前组的有效排序。
+          } finally {
+            for (const row of range) categoryWrites.value.delete(row.id);
+            if (mounted && props.dictType === dictType && parent.value?.id === parentId)
+              await fetchCategories(false);
+          }
+          return;
+        }
         const ordered = [...categories.value];
         const [movedItem] = ordered.splice(oldIndex, 1);
         if (!movedItem || statusFilter.value !== '') return;
@@ -562,7 +583,7 @@ onUnmounted(() => {
           </Form.Item>
 
           <ExerciseMinuteSwitch
-            v-if="dictType === 'exercise_type'"
+            v-if="dictType === 'exercise_type' && formState.parentId"
             v-model="measureInMinutes"
           />
         </div>

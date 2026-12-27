@@ -15,9 +15,14 @@ const mocks = vi.hoisted(() => ({
 vi.mock('#/api/core/exerciseRecord', () => ({
   query: mocks.query,
   getStatisticsSummary: mocks.summary,
+  getExerciseTypes: mocks.dictionary,
   deleteBatch: vi.fn(),
 }));
-vi.mock('#/api/core/userDictData', () => ({ query: mocks.dictionary }));
+const parent = { id: '9007199254740999', dictLabel: '模拟分组', isEnabled: 1 };
+const directory = (items: any[]) => [
+  parent,
+  ...items.map((item) => ({ ...item, parentId: parent.id })),
+];
 vi.mock('@vben/preferences', async () => {
   const { ref } = await import('vue');
   return { usePreferences: () => ({ isMobile: ref(false) }) };
@@ -84,10 +89,9 @@ function expectExerciseTotals(days: number, records: number) {
 beforeEach(() => {
   vi.useFakeTimers();
   vi.clearAllMocks();
-  mocks.dictionary.mockResolvedValue({
-    items: [{ id: typeId, dictLabel: '跑步', isEnabled: 1 }],
-    total: 1,
-  });
+  mocks.dictionary.mockResolvedValue(
+    directory([{ id: typeId, dictLabel: '跑步', isEnabled: 1 }]),
+  );
   mocks.query.mockResolvedValue({
     items: [
       {
@@ -121,8 +125,8 @@ afterEach(() => {
 });
 
 it('桌面表格按分类 ID 显示图标和颜色，保留停用分类并兼容缺失配置', async () => {
-  mocks.dictionary.mockResolvedValueOnce({
-    items: [
+  mocks.dictionary.mockResolvedValueOnce(
+    directory([
       {
         id: typeId,
         dictLabel: '俯卧撑',
@@ -137,9 +141,8 @@ it('桌面表格按分类 ID 显示图标和颜色，保留停用分类并兼容
         color: null,
         isEnabled: 1,
       },
-    ],
-    total: 2,
-  });
+    ]),
+  );
   await queryPage();
   await flushPromises();
   const tags = wrapper.findAll('.category-tag');
@@ -239,12 +242,12 @@ it('类型较多时按次数降序分页展示图例，保留停用项名称并�
     dictLabel: `类型${i}`,
     isEnabled: 1,
   }));
-  mocks.dictionary
-    .mockResolvedValueOnce({ items: types, total: 201 })
-    .mockResolvedValueOnce({
-      items: [{ id: disabledId, dictLabel: longName, isEnabled: 0 }],
-      total: 201,
-    });
+  mocks.dictionary.mockResolvedValueOnce(
+    directory([
+      ...types,
+      { id: disabledId, dictLabel: longName, isEnabled: 0 },
+    ]),
+  );
   const point = (exerciseTypeId: string, exerciseDate = '2026-10-19') => ({
     exerciseTypeId,
     exerciseDate,
@@ -259,11 +262,7 @@ it('类型较多时按次数降序分页展示图例，保留停用项名称并�
   ]);
   await queryPage();
   await vi.advanceTimersByTimeAsync(100);
-  expect(mocks.dictionary).toHaveBeenLastCalledWith({
-    page: 2,
-    pageSize: 200,
-    condition: { dictType: 'exercise_type' },
-  });
+  expect(mocks.dictionary).toHaveBeenCalledTimes(1);
   const pie = mocks.render.mock.calls.find(
     ([chart]) => chart.series[0]?.type === 'pie',
   )?.[0];
@@ -320,7 +319,7 @@ it('运动日历按类型分行，五个图标后显示剩余类型数，按运�
       recordCount: j === 0 ? 2 : 1,
     })),
   );
-  mocks.dictionary.mockResolvedValueOnce({ items: categories, total: 7 });
+  mocks.dictionary.mockResolvedValueOnce(directory(categories));
   mocks.summary.mockResolvedValueOnce(points);
   await wrapper
     .findComponent({ name: 'RangePicker' })
@@ -353,4 +352,45 @@ it('运动日历按类型分行，五个图标后显示剩余类型数，按运�
     calendar.get('[aria-label="运动日历上个月"]').attributes('disabled'),
   ).toBeDefined();
   expect(mocks.summary).toHaveBeenCalledTimes(1);
+});
+
+it('同名运动按二级 ID 分开统计，不同分组在图例中显示路径', async () => {
+  const another = '9223372036854775001';
+  mocks.dictionary.mockResolvedValueOnce([
+    parent,
+    { id: '92', dictLabel: '其他训练' },
+    { id: typeId, parentId: parent.id, dictLabel: '臂屈伸' },
+    { id: another, parentId: '92', dictLabel: '臂屈伸' },
+  ]);
+  mocks.summary.mockResolvedValueOnce(
+    [typeId, another].map((exerciseTypeId) => ({
+      exerciseTypeId,
+      exerciseDate: '2026-12-21',
+      exerciseCount: 10,
+      recordCount: 1,
+    })),
+  );
+  await queryPage();
+  await vi.advanceTimersByTimeAsync(100);
+  const bars = mocks.render.mock.calls.find(
+    ([chart]) => chart.series[0]?.type === 'bar',
+  )?.[0];
+  expect(bars.legend.data).toEqual(['模拟分组 / 臂屈伸', '其他训练 / 臂屈伸']);
+  expect(
+    bars.series.slice(0, 2).map((item: { data: number[] }) => item.data),
+  ).toEqual([[1], [1]]);
+});
+
+it('切换运动筛选后，先发后到的旧列表不能盖掉当前筛选', async () => {
+  let resolve!: (value: unknown) => void;
+  mocks.query.mockReturnValueOnce(
+    new Promise((done) => {
+      resolve = done;
+    }),
+  );
+  const older = queryPage(1, { exerciseTypeId: parent.id });
+  await flushPromises();
+  const current = await queryPage(1, { exerciseTypeId: typeId });
+  resolve({ items: [], total: 0 });
+  expect(await older).toEqual(current);
 });

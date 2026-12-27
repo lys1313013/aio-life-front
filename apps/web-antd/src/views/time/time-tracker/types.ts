@@ -9,6 +9,7 @@ export interface TimeSlot {
   color?: string; // 颜色
   date: string; // 日期（YYYY-MM-DD格式）
   exercises?: ExerciseDetail[]; // 多个运动明细
+  exerciseVersion?: string; // 仅详情返回，替换明细时回传
   relateId?: string; // 关联业务ID
   relateType?: number; // 关联业务类型：1-阅读，2-观影
 }

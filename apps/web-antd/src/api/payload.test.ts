@@ -58,7 +58,12 @@ describe('最小请求契约', () => {
       { exerciseTypeId: '77', exerciseCount: 20 },
     ];
     const before = structuredClone(exercises);
-    expect(pickPayload('TimeRecordSaveReq', { exercises })).toEqual({
+    const exerciseVersion = 'version-at-open';
+    expect(pickPayload('TimeRecordUpdateReq', { exercises: [], exerciseVersion })).toEqual({
+      exercises: [],
+      exerciseVersion,
+    });
+    expect(pickPayload('TimeRecordSaveReq', { exercises, exerciseVersion })).toEqual({
       exercises: [
         {
           id: '9223372036854775001',

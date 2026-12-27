@@ -1,8 +1,20 @@
-import type { ApiRequests } from '#/api/payload';
+import type { ApiRequests, ExerciseTypeVO } from '#/api/payload';
 
 import { pickPayload } from '#/api/payload';
 import { getQuery } from '#/api/query';
 import { requestClient } from '#/api/request';
+
+export type ExerciseType = ExerciseTypeVO & { dictLabel: string; id: string };
+
+/** 包括停用项供历史回显。目录一次取齐，避免按一级分组逐个请求。 */
+export async function getExerciseTypes(): Promise<ExerciseType[]> {
+  const types = await getQuery<ExerciseTypeVO[]>('/exerciseRecord/types');
+  return types.map((type) => {
+    if (!type.id || typeof type.id !== 'string')
+      throw new TypeError('运动类型缺少 ID');
+    return { ...type, id: type.id, dictLabel: type.dictLabel || '未命名运动' };
+  });
+}
 
 /**
  * 查询运动记录列表
@@ -117,7 +129,7 @@ export interface ExerciseDashboardItemVO {
 
 export interface ExerciseDashboardDayVO {
   date?: string;
-  totalCount?: number;
+  totalCount?: null | number;
   items?: ExerciseDashboardItemVO[];
 }
 

@@ -257,6 +257,7 @@ describe('时迹服务端 ID', () => {
       id: 'current',
       relateId: '123',
       relateType: 1,
+      exerciseVersion: 'initial',
       exercises: [{ id: '456', exerciseTypeId: '789', exerciseCount: 12 }],
     };
     mocks.getById.mockResolvedValue(record);
@@ -271,7 +272,34 @@ describe('时迹服务端 ID', () => {
     const request = mocks.update.mock.calls.at(-1)?.[0];
     expect(request).toMatchObject({ relateId: null, relateType: null });
     expect(request).not.toHaveProperty('exercises');
+    expect(request).not.toHaveProperty('exerciseVersion');
     wrapper.unmount();
+  });
+  it('清空明细只带打开时的详情版本，冲突保留弹窗且不得自动重试', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const record = { ...recommendation(540, 569), id: 'current' };
+    mocks.getById.mockResolvedValue({
+      ...record,
+      exerciseVersion: 'opened',
+      exercises: [{ id: '456', exerciseTypeId: '789', exerciseCount: 12 }],
+    });
+    mocks.query.mockResolvedValue([{ ...record, exerciseVersion: 'newer' }]);
+    mocks.update.mockRejectedValueOnce(new Error('运动明细已变更'));
+    const wrapper = mount(TimeTrackerModal);
+    await wrapper.vm.open(record, undefined, [record]);
+    const editor = wrapper.findComponent(TimeSlotEditForm);
+    editor.vm.$emit('save', { ...record, exercises: [] });
+    await flushPromises();
+    expect(mocks.update).toHaveBeenCalledExactlyOnceWith({
+      id: record.id,
+      exerciseVersion: 'opened',
+      exercises: [],
+    });
+    expect(wrapper.emitted('success')).toBeUndefined();
+    expect(wrapper.findComponent(TimeSlotEditForm).vm).toBe(editor.vm);
+    expect(mocks.getById).toHaveBeenCalledTimes(1);
+    wrapper.unmount();
+    log.mockRestore();
   });
   it('编辑保留历史 ID，保存失败不发出成功事件', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});

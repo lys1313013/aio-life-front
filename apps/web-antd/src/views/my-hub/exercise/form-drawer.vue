@@ -1,40 +1,20 @@
 <script lang="ts" setup>
 import type { ApiRequests } from '#/api/payload';
 
-import { onMounted, ref, watch } from 'vue';
+import { markRaw, ref, watch } from 'vue';
 
 import dayjs from 'dayjs';
 
 import { useAppForm, z } from '#/adapter/form';
 import { add, update } from '#/api/core/exerciseRecord';
-import { getByDictType } from '#/api/core/userDictType';
 import { AppModalFooter } from '#/components/app-modal';
+import ExerciseTypeField from '#/components/ExerciseTypeField.vue';
 
 const props = defineProps<{
   values: any;
 }>();
 
 const emit = defineEmits(['table-reload', 'close']);
-
-const exerciseTypeOptions = ref<Array<{ label: string; value: string }>>([]);
-
-// 加载运动类型数据
-const loadExerciseTypes = async () => {
-  try {
-    const res = await getByDictType('exercise_type');
-    exerciseTypeOptions.value = res.dictDetailList.map((item: any) => ({
-      label: item.dictLabel || item.label,
-      value: String(item.id),
-    }));
-  } catch (error) {
-    console.error('加载运动类型失败:', error);
-  }
-};
-
-// 监听 values 变化
-onMounted(() => {
-  loadExerciseTypes();
-});
 
 const [Form, formApi] = useAppForm({
   schema: [
@@ -49,15 +29,9 @@ const [Form, formApi] = useAppForm({
       },
     },
     {
-      component: 'Select',
-      componentProps: {
-        placeholder: '请选择',
-        options: exerciseTypeOptions,
-        showSearch: true, // 支持输入查询
-        optionFilterProp: 'label', // 按标签过滤
-        style: { width: '100%' },
-        fieldNames: { label: 'label', value: 'value' },
-      },
+      component: markRaw(ExerciseTypeField),
+      modelPropName: 'value',
+      componentProps: { class: 'w-full' },
       fieldName: 'exerciseTypeId',
       label: '类型',
       rules: 'selectRequired',

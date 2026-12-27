@@ -410,7 +410,7 @@ const handleSave = async () => {
     submitLoading.value = true;
 
     const draft = { ...formState.value };
-    if (draft.dictType === 'exercise_type') {
+    if (draft.dictType === 'exercise_type' && draft.parentId) {
       Object.assign(
         draft,
         exerciseMinutePatch(
@@ -621,7 +621,7 @@ const handleSave = async () => {
             <Input v-model:value="formState.dictLabel" aria-label="名称" />
           </Form.Item>
           <ExerciseMinuteSwitch
-            v-if="formState.dictType === 'exercise_type'"
+            v-if="formState.dictType === 'exercise_type' && formState.parentId"
             v-model="measureInMinutes"
           />
         </div>

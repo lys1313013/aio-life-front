@@ -1,4 +1,4 @@
-function exerciseOptions(
+export function exerciseOptions(
   extraData?: null | string,
 ): null | Record<string, unknown> {
   if (!extraData) return {};

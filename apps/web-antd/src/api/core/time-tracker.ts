@@ -49,7 +49,9 @@ export async function queryByDateRange(data: any): Promise<TimeRecordEntity[]> {
 /**
  * 根据ID获取详情
  */
-export async function getById(id: string): Promise<TimeRecordEntity> {
+export async function getById(
+  id: string,
+): Promise<TimeRecordEntity & { exerciseVersion: string }> {
   return await requestClient.get(`/timeRecord/${id}`);
 }
 

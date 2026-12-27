@@ -30,7 +30,6 @@ import {
   Card,
   Popconfirm,
   RangePicker,
-  Select,
   Spin,
   Tag,
 } from 'ant-design-vue';
@@ -42,11 +41,12 @@ import {
   getStatisticsSummary,
   query,
 } from '#/api/core/exerciseRecord';
-import { query as queryDictData } from '#/api/core/userDictData';
-import { fetchAllPages, MAX_PAGE_SIZE } from '#/api/pagination';
+import { MAX_PAGE_SIZE } from '#/api/pagination';
 import { AppModal as Modal } from '#/components/app-modal';
+import ExerciseTypeField from '#/components/ExerciseTypeField.vue';
 import GlobalFloatBtn from '#/components/global-float-btn/index.vue';
 import { getCategoryIcon } from '#/utils/dict-icon';
+import { useExerciseTypes } from '#/utils/exercise-types';
 
 import ExerciseCalendar from './components/ExerciseCalendar.vue';
 import FormDrawerDemo from './form-drawer.vue';
@@ -74,33 +74,53 @@ const selectedExerciseType = ref<string | undefined>(undefined);
 // 每日统计时间区间筛选
 const globalDateRange = ref<[Dayjs, Dayjs] | undefined>(undefined);
 
-interface ExerciseType {
-  id: string;
-  dictLabel: string;
-  icon?: null | string;
-  color?: null | string;
-  isEnabled?: number;
-}
-
-const exerciseTypes = ref<ExerciseType[]>([]);
-const typesById = computed(
-  () =>
-    new Map(
-      exerciseTypes.value.map((item) => [
+const filterTypeId = ref<string>();
+const {
+  types: exerciseTypes,
+  failed: typesFailed,
+  load: loadExerciseTypes,
+} = useExerciseTypes();
+const typesById = computed(() => {
+  const items = exerciseTypes.value.filter((item) => item.parentId);
+  const parents = new Map(
+    exerciseTypes.value
+      .filter((item) => !item.parentId)
+      .map((item) => [item.id, item.dictLabel]),
+  );
+  const counts = new Map<string, number>();
+  for (const item of items)
+    counts.set(item.dictLabel, (counts.get(item.dictLabel) ?? 0) + 1);
+  const seen = new Map<string, number>();
+  return new Map(
+    items.map((item) => {
+      const parent = parents.get(item.parentId!);
+      const path = parent
+        ? [parent, item.dictLabel].join(' / ')
+        : item.dictLabel;
+      const title = counts.get(item.dictLabel) === 1 ? item.dictLabel : path;
+      const occurrence = (seen.get(title) ?? 0) + 1;
+      seen.set(title, occurrence);
+      return [
         item.id,
         {
-          label: item.dictLabel,
-          icon: getCategoryIcon(item.icon || undefined),
-          color: item.color || undefined,
+          label: occurrence === 1 ? title : `${title}（${occurrence}）`,
+          path,
+          icon: getCategoryIcon(item.icon),
+          color: item.color,
         },
-      ]),
-    ),
-);
-const dictOptions = computed(() =>
-  exerciseTypes.value
-    .filter((item) => item.isEnabled !== 0)
-    .map((item) => ({ label: item.dictLabel, value: item.id })),
-);
+      ] as const;
+    }),
+  );
+});
+const dailyTypes = computed(() => {
+  const id = filterTypeId.value;
+  if (!id) return exerciseTypes.value;
+  const row = exerciseTypes.value.find((item) => item.id === id);
+  return exerciseTypes.value.filter(
+    (item) =>
+      item.id === id || item.id === row?.parentId || item.parentId === id,
+  );
+});
 
 const statisticsData = ref<ExerciseStatisticsPoint[]>([]);
 const statisticsLoading = ref(false);
@@ -108,23 +128,8 @@ const statisticsError = ref(false);
 let statisticsGeneration = 0;
 let statisticsKey = '';
 const calendarRange = ref<{ endDate?: string; startDate?: string }>();
-let dailyTypeInitialized = false;
-let typesRequest: Promise<void> | undefined;
-
-const loadExerciseTypes = () => {
-  // 历史记录可能关联停用项，显示名称时需要完整字典。
-  typesRequest ??= fetchAllPages<ExerciseType>((params) =>
-    queryDictData({ ...params, condition: { dictType: 'exercise_type' } }),
-  )
-    .then((items) => {
-      exerciseTypes.value = items;
-    })
-    .catch((error) => {
-      typesRequest = undefined;
-      console.error('加载运动类型失败:', error);
-    });
-  return typesRequest;
-};
+let listRevision = 0;
+let latestPage: ReturnType<typeof query>;
 
 const getExerciseTypeLabel = (id: string) =>
   typesById.value.get(id)?.label || '未知类型';
@@ -155,9 +160,8 @@ const monthlyStats = computed(() => {
   const monthlyData: Record<string, Record<string, number>> = {};
   for (const point of statisticsData.value) {
     const month = point.exerciseDate.slice(0, 7);
-    const typeLabel = getExerciseTypeLabel(point.exerciseTypeId);
     const values = (monthlyData[month] ??= {});
-    values[typeLabel] = (values[typeLabel] ?? 0) + 1;
+    values[point.exerciseTypeId] = (values[point.exerciseTypeId] ?? 0) + 1;
   }
   return monthlyData;
 });
@@ -165,12 +169,14 @@ const monthlyStats = computed(() => {
 const exerciseTypeStats = computed(() => {
   const counts = new Map<string, number>();
   for (const point of statisticsData.value) {
-    const label = getExerciseTypeLabel(point.exerciseTypeId);
-    counts.set(label, (counts.get(label) ?? 0) + 1);
+    const id = point.exerciseTypeId;
+    counts.set(id, (counts.get(id) ?? 0) + 1);
   }
-  return Array.from(counts, ([name, value]) => ({ name, value })).sort(
-    (a, b) => b.value - a.value,
-  );
+  return Array.from(counts, ([id, value]) => ({
+    id,
+    name: getExerciseTypeLabel(id),
+    value,
+  })).sort((a, b) => b.value - a.value);
 });
 
 const exerciseDays = computed(
@@ -197,10 +203,7 @@ const dailyStats = computed(() => {
   statisticsData.value.forEach((row) => {
     if (row.exerciseDate) {
       // 如果选择了特定运动类型，只统计该类型
-      if (
-        selectedExerciseType.value &&
-        row.exerciseTypeId !== selectedExerciseType.value
-      ) {
+      if (row.exerciseTypeId !== selectedExerciseType.value) {
         return;
       }
 
@@ -250,13 +253,13 @@ const updateCharts = () => {
     return total;
   });
 
-  const seriesData = allTypes.map((type) => {
+  const seriesData = typeData.map(({ id, name }) => {
     return {
-      name: type,
+      name,
       type: 'bar',
       stack: '总量', // 堆叠显示
       data: monthKeys.map((monthKey) => {
-        return monthlyData[monthKey]?.[type] || 0;
+        return monthlyData[monthKey]?.[id] || 0;
       }),
       label: {
         show: true,
@@ -475,7 +478,7 @@ watch([selectedExerciseType], () => {
 });
 
 // 监听全局时间区间变化，更新表格数据（会自动触发图表更新）
-watch(globalDateRange, () => {
+watch([globalDateRange, filterTypeId], () => {
   gridApi?.reload();
 });
 
@@ -601,13 +604,13 @@ const reloadStatsData = async (formValues: any, force = true) => {
       startDate: condition.startDate,
       endDate: condition.endDate,
     };
-    if (!dailyTypeInitialized) {
-      const firstType =
-        result[0]?.exerciseTypeId ?? dictOptions.value[0]?.value;
-      selectedExerciseType.value = dictOptions.value.find(
-        (item) => item.value === firstType,
-      )?.value;
-      dailyTypeInitialized = true;
+    if (
+      !selectedExerciseType.value ||
+      !result.some((row) => row.exerciseTypeId === selectedExerciseType.value)
+    ) {
+      selectedExerciseType.value =
+        result[0]?.exerciseTypeId ??
+        dailyTypes.value.find((type) => type.parentId)?.id;
     }
     setTimeout(() => {
       updateCharts();
@@ -638,20 +641,6 @@ const formOptions: VbenFormProps = {
   // 手机端默认折叠，桌面端默认展开
   collapsed: isMobile.value,
   schema: [
-    // 搜索
-    {
-      component: 'Select',
-      componentProps: {
-        placeholder: '请选择',
-        options: dictOptions, // 绑定类型选项
-        allowClear: true, // 添加清除选项功能
-        showSearch: true, // 支持输入查询
-        optionFilterProp: 'label', // 按标签过滤
-        fieldNames: { label: 'label', value: 'value' }, // 指定 label 和 value 的字段名
-      },
-      fieldName: 'exerciseTypeId',
-      label: '类型',
-    },
     {
       component: 'Input',
       fieldName: 'description',
@@ -716,6 +705,8 @@ const gridOptions = computed<VxeGridProps<RowType>>(() => ({
   footerMethod: ({ columns, data }) => {
     const footerData = columns.map((column) => {
       if (column.field === 'exerciseCount') {
+        if (new Set(data.map((row) => row.exerciseTypeId)).size !== 1)
+          return '';
         const total = data.reduce(
           (sum, row) => sum + (Number(row.exerciseCount) || 0),
           0,
@@ -813,18 +804,22 @@ const gridOptions = computed<VxeGridProps<RowType>>(() => ({
   proxyConfig: {
     ajax: {
       query: async ({ page }, formValues) => {
+        const revision = ++listRevision;
         await loadExerciseTypes();
         // 处理查询条件
         const processedCondition = processQueryCondition(formValues);
         mobileLoadState.formValues = formValues ?? {};
+        // 过期请求回到当前页的结果，避免网格将迟到的旧分组重新渲染出来。
+        latestPage = query({
+          page: page.currentPage,
+          pageSize: page.pageSize,
+          condition: processedCondition,
+        });
         const [result] = await Promise.all([
-          query({
-            page: page.currentPage,
-            pageSize: page.pageSize,
-            condition: processedCondition,
-          }),
+          latestPage,
           reloadStatsData(formValues, page.currentPage === 1),
         ]);
+        if (revision !== listRevision) return latestPage;
 
         // 手机端滚动加载：记录分页状态供 loadMore 使用
         if (isMobile.value) {
@@ -874,6 +869,7 @@ const loadMoreMobile = async () => {
 
   mobileLoadState.loading = true;
   try {
+    const revision = listRevision;
     const nextPage = mobileLoadState.page + 1;
     const condition = processQueryCondition(mobileLoadState.formValues);
     const result = await query({
@@ -881,6 +877,7 @@ const loadMoreMobile = async () => {
       pageSize: mobileLoadState.pageSize,
       condition,
     });
+    if (revision !== listRevision) return;
     const items = result?.items ?? [];
     if (items.length === 0) {
       mobileLoadState.finished = true;
@@ -997,6 +994,7 @@ const handleCardTouchEnd = () => {
 // 处理查询条件，将日期区间转换为开始时间和结束时间
 const processQueryCondition = (formValues: any) => {
   const condition = { ...formValues };
+  if (filterTypeId.value) condition.exerciseTypeId = filterTypeId.value;
 
   // 处理全局时间区间
   if (globalDateRange.value && globalDateRange.value.length === 2) {
@@ -1013,12 +1011,17 @@ const processQueryCondition = (formValues: any) => {
 };
 
 const tableReload = () => {
+  void loadExerciseTypes(true);
   gridApi.reload();
 };
 </script>
 
 <template>
   <div class="vp-raw exercise-wrapper w-full">
+    <div v-if="typesFailed" role="alert" class="mb-2">
+      运动类型加载失败
+      <Button type="link" @click="tableReload">重试</Button>
+    </div>
     <!-- 图表区域 -->
     <Spin :spinning="statisticsLoading">
       <div class="charts-section">
@@ -1051,9 +1054,18 @@ const tableReload = () => {
               </div>
             </div>
             <div
-              class="flex w-full flex-col items-center gap-2 sm:w-auto sm:flex-row"
+              class="flex w-full flex-col items-center gap-2 sm:w-auto lg:flex-row"
             >
-              <span class="text-sm text-white/90 sm:text-base">统计时间：</span>
+              <ExerciseTypeField
+                v-model:value="filterTypeId"
+                label="筛选运动类型"
+                class="w-full sm:w-[240px]"
+                :types="exerciseTypes"
+                allow-clear
+                allow-groups
+                history
+                placeholder="全部运动"
+              />
               <RangePicker
                 v-model:value="globalDateRange"
                 picker="month"
@@ -1086,13 +1098,12 @@ const tableReload = () => {
           <!-- 按天统计图表 -->
           <Card class="daily-chart-card mb-3" title="每日运动统计">
             <template #extra>
-              <Select
+              <ExerciseTypeField
                 v-model:value="selectedExerciseType"
-                placeholder="全部运动类型"
-                allow-clear
-                class="w-full sm:w-[180px]"
-                :options="dictOptions"
-                :field-names="{ label: 'label', value: 'value' }"
+                :types="dailyTypes"
+                history
+                label="每日运动量类型"
+                class="w-full sm:w-[220px]"
               />
             </template>
             <EchartsUI ref="dailyChartRef" style="width: 100%; height: 300px" />
@@ -1145,6 +1156,7 @@ const tableReload = () => {
         <template #exerciseType="{ row }">
           <Tag
             class="type-tag category-tag"
+            :title="typesById.get(row.exerciseTypeId)?.path"
             :style="{ color: typesById.get(row.exerciseTypeId)?.color }"
           >
             <component

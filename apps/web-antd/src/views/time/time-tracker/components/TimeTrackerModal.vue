@@ -276,6 +276,13 @@ const handleSave = async (formData: TimeSlotFormData) => {
         const relationChanged =
           original.relateId !== newSlot.relateId ||
           original.relateType !== newSlot.relateType;
+        const exercisesChanged =
+          newSlot.exercises !== undefined &&
+          JSON.stringify(newSlot.exercises) !== JSON.stringify(original.exercises ?? []);
+        if (exercisesChanged && !original.exerciseVersion) {
+          message.error('未取得运动明细版本，请重新打开时迹');
+          return;
+        }
         await update({
           id: newSlot.id,
           ...(newSlot.startMinute !== original.startMinute && { startMinute: newSlot.startMinute }),
@@ -287,8 +294,10 @@ const handleSave = async (formData: TimeSlotFormData) => {
             relateId: newSlot.relateId ?? null,
             relateType: newSlot.relateType ?? null,
           }),
-          ...(JSON.stringify(newSlot.exercises ?? []) !== JSON.stringify(original.exercises ?? []) &&
-            newSlot.exercises && { exercises: newSlot.exercises }),
+          ...(exercisesChanged && {
+            exerciseVersion: original.exerciseVersion,
+            exercises: newSlot.exercises,
+          }),
         });
         visible.value = false;
         emit('success', { action: 'update', slot: newSlot });

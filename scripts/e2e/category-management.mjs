@@ -55,15 +55,18 @@ try {
         { name: 'TimeTrackerCategoryAdmin', path: adminPath, component: 'time/time-tracker/admin/index', meta: { title: '时迹分类', authority: ['admin'], hideInMenu: true, menuId: '1304' } },
       ] },
     ],
-    '/userDictType/dictTypeEnum': dictionaries.map(([value, , label]) => ({ value, label, maxLevel: value === 'household_type' ? 2 : 1 })),
+    '/userDictType/dictTypeEnum': dictionaries.map(([value, , label]) => ({ value, label, maxLevel: ['household_type','exercise_type'].includes(value) ? 2 : 1 })),
     '/timeTrackerCategory/list': [{ id: '9223372036854775806', parentId: null, userId: '7', name: '模拟个人时迹分类', color: '#52c41a', isEnabled: 1, isTrackTime: 1, sortOrder: 10 }],
     '/timeTrackerCategory/hidden': [],
     '/system/wardrobe-categories': [{ id: '12', name: '模拟公共衣橱分类', parentId: null, sortOrder: 0 }],
     '/timeTrackerCategory/admin/list': [{ id: '9223372036854775805', parentId: null, userId: '0', name: '模拟公共时迹分类', color: '#1890ff', isEnabled: 1, isTrackTime: 1, sortOrder: 10 }],
   };
-  const run = { id: '9223372036854775702', preset: true, dictType: 'exercise_type', dictLabel: '跑步', color: '#65b52a', icon: 'mdi:run', isReadonly: 1, isEnabled: 1, sortOrder: 10, extraData: '{"keep":7}' };
+  const root = {id:'9223372036854775701', preset:true,dictType:'exercise_type',dictLabel:'走跑与户外',color:'#65b52a',isEnabled:1,sortOrder:10};
+  const run = { parentId: root.id, id: '9223372036854775702', preset: true, dictType: 'exercise_type', dictLabel: '跑步', color: '#65b52a', icon: 'mdi:run', isReadonly: 1, isEnabled: 1, sortOrder: 10, extraData: '{"keep":7}' };
   const presets = [run];
   const adminWrites = [];
+  const moves = [];
+  const second = { ...run, id: '9223372036854775799', isReadonly: 0, dictLabel: '模拟第二项' };
   let exerciseExtra = '{"keep":7}';
   await page.route('**/api/**', async route => {
     const pathname = new URL(route.request().url()).pathname;
@@ -71,7 +74,7 @@ try {
     const path = pathname.replace(/^\/api/, '');
     if (path === '/userDictData/admin/query') {
       const dictType = new URL(route.request().url()).searchParams.get('dictType');
-      const items = dictType === 'exercise_type' ? presets : [{ ...run, dictType, dictLabel: '公共' + dictType }];
+      const items = dictType === 'exercise_type' ? (new URL(route.request().url()).searchParams.get('parentId') === root.id ? presets : [root]) : [{ ...root, dictType, dictLabel: '公共' + dictType }];
       return route.fulfill({ json: { code: 0, message: null, data: { items, total: items.length } } });
     }
     if (path === '/userDictData/admin/' + run.id && route.request().method() === 'PUT') {
@@ -86,10 +89,19 @@ try {
       presets.push({ ...data, id: '9223372036854775703', preset: true });
       return route.fulfill({ json: { code: 0, message: null, data: true } });
     }
+    if (path === '/userDictData/reSort' && route.request().method() === 'POST') {
+      moves.push(route.request().postDataJSON());
+      return route.fulfill({ json: { code: 0, data: [{ id: second.id, sortOrder: 0 }, { id: '9223372036854775807', sortOrder: 10 }] } });
+    }
     if (path === '/userDictData/query' && route.request().method() === 'GET') {
       const dictType = new URL(route.request().url()).searchParams.get('dictType');
-      const items = [{ extraData: exerciseExtra, id: '9223372036854775807', dictType, dictLabel: '模拟' + dictType, color: '#1890ff', isEnabled: 1, sortOrder: 0 }];
-      return route.fulfill({ json: { code: 0, message: null, data: { items, total: 1 } } });
+      const parentId = new URL(route.request().url()).searchParams.get('parentId');
+      const items = dictType === 'exercise_type' && parentId !== root.id ? [root] : [{ parentId, extraData: exerciseExtra, id: '9223372036854775807', dictType, dictLabel: '模拟' + dictType, color: '#1890ff', isEnabled: 1, sortOrder: 0 }];
+      if (dictType === 'exercise_type' && parentId === root.id) {
+        items[0].sortOrder = moves.length ? 10 : 0;
+        items.push({ ...second, sortOrder: moves.length ? 0 : 10 });
+      }
+      return route.fulfill({ json: { code: 0, message: null, data: { items, total: items.length } } });
     }
     if (path === '/userDictData' && route.request().method() === 'PUT') {
       const patch = route.request().postDataJSON();
@@ -124,10 +136,34 @@ try {
       await entry.click();
       await expect(entry).toHaveAttribute('aria-pressed', 'true');
       const content = page.getByRole('region', { name, exact: true });
+      if (type === 'exercise_type') {
+        await content.getByRole('button',{name:'编辑走跑与户外',exact:true}).click();
+        const rootEditor = page.getByRole('dialog');
+        await expect(rootEditor.getByRole('switch',{name:'按分钟计量'})).toHaveCount(0);
+        await rootEditor.getByRole('button',{name:/^取\s*消$/}).click();
+        await content.getByRole('button',{name:'管理走跑与户外子分类'}).click();
+      }
       await expect(content.getByText('模拟' + type, { exact: true })).toBeVisible();
       await expect(content.getByRole('tab')).toHaveCount(0);
     }
     await page.screenshot({ path: `${output}/${width}-${theme}-directory.png` });
+    if (width === 1440 && theme === 'light') {
+      const region = page.getByRole('region', { name: '运动分类', exact: true });
+      const rows = region.locator('tr[data-row-key]');
+      await expect(rows).toHaveCount(2);
+      await settleMotion();
+      const handle = rows.nth(1).locator('.drag-handle');
+      await handle.scrollIntoViewIfNeeded();
+      const start = await handle.boundingBox();
+      const target = await rows.first().boundingBox();
+      await page.mouse.move(start.x + 4, start.y + 4);
+      await page.mouse.down();
+      await page.mouse.move(start.x + 4, target.y + 5, { steps: 16 });
+      await page.mouse.up();
+      await expect.poll(() => moves.length).toBe(1);
+      assert.deepEqual(moves[0], { dictType: 'exercise_type', dragId: second.id, targetId: '9223372036854775807', position: 'before' });
+      await expect(rows.first()).toContainText('模拟第二项');
+    }
     await page.getByRole('button', { name: '编辑模拟exercise_type', exact: true }).click();
     const dialog = page.getByRole('dialog');
     const minutes = dialog.getByRole('switch', { name: '按分钟计量', exact: true });
@@ -164,6 +200,13 @@ try {
   for (const [type, name] of [...dictionaries].reverse()) {
     await adminNav.getByRole('button', { name, exact: true }).click();
     const content = page.getByRole('region', { name, exact: true });
+    if (type === 'exercise_type') {
+      await content.getByRole('button',{name:'编辑走跑与户外',exact:true}).first().click();
+      const rootEditor = page.getByRole('dialog');
+      await expect(rootEditor.getByRole('switch',{name:'按分钟计量'})).toHaveCount(0);
+      await rootEditor.getByRole('button',{name:/^取\s*消$/}).click();
+      await content.getByRole('button',{name:'管理走跑与户外子分类'}).first().click();
+    }
     await expect(content.getByText(type === 'exercise_type' ? '跑步' : '公共' + type, { exact: true }).first()).toBeVisible();
     await expect(content.getByRole('tab')).toHaveCount(0);
   }
@@ -201,6 +244,7 @@ try {
   await measure.click();
   await save.click();
   await expect(modal).toHaveCount(0);
+  assert.equal(adminWrites[2].parentId, root.id);
   assert.equal(adminWrites[2].extraData, '{"measureInMinutes":true}');
   await expect(page.getByRole('button', { name: '编辑瑜伽', exact: true }).first()).toBeVisible();
   await page.goto(`${origin}${adminPath}`);

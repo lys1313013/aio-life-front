@@ -9,6 +9,8 @@ import type {
   TimeSlotFormData,
 } from '../types';
 
+import type { ExerciseType } from '#/api/core/exerciseRecord';
+
 import { computed, onMounted, ref, watch } from 'vue';
 
 import { createIconifyIcon } from '@vben/icons';
@@ -25,19 +27,19 @@ import {
   Input,
   InputNumber,
   message,
-  Spin,
   Textarea,
   theme,
 } from 'ant-design-vue';
 
 import { getRelateTypes } from '#/api/core/time-tracker';
-import { getByDictType } from '#/api/core/userDictType';
 import {
   AppModalDelete,
   AppModalFooter,
   AppModal as Modal,
 } from '#/components/app-modal';
+import ExerciseTypePicker from '#/components/ExerciseTypePicker.vue';
 import { measuresMinutes } from '#/utils/exercise-minutes';
+import { exercisePath, useExerciseTypes } from '#/utils/exercise-types';
 
 import { categoryPath, orderCategoryTree } from '../category-tree';
 import { getCategoryColor, getCategoryIconById } from '../config';
@@ -134,16 +136,12 @@ const formState = ref<LocalFormState>({
   relateType: undefined,
 });
 
-interface ExerciseTypeOption {
-  measureInMinutes: boolean;
-  label: string;
-  value: string;
-  icon?: string;
-  color?: string;
-}
-
-const exerciseTypeOptions = ref<ExerciseTypeOption[]>([]);
-const exerciseTypesLoading = ref(false);
+const {
+  types: exerciseTypeOptions,
+  loading: exerciseTypesLoading,
+  failed: typesFailed,
+  load: loadExerciseTypes,
+} = useExerciseTypes();
 const exerciseTypeModalVisible = ref(false);
 const currentEditingExerciseIndex = ref(-1);
 const exerciseEditorVisible = ref(false);
@@ -243,31 +241,15 @@ const currentRelateType = computed(() => {
   return matchedEnum ? Number(matchedEnum.value) : undefined;
 });
 
-// 加载运动类型
-const loadExerciseTypes = async () => {
-  exerciseTypesLoading.value = true;
-  try {
-    const res = await getByDictType('exercise_type');
-    if (res && res.dictDetailList) {
-      exerciseTypeOptions.value = res.dictDetailList.map((item) => ({
-        measureInMinutes: measuresMinutes(item.extraData),
-        label: item.dictLabel,
-        value: item.id,
-        icon: item.icon || 'lucide:dumbbell',
-        color: item.color || '#1890ff',
-      }));
-    }
-  } catch (error) {
-    console.error('加载运动类型失败:', error);
-  } finally {
-    exerciseTypesLoading.value = false;
-  }
-};
+watch(
+  showExercises,
+  (visible) => {
+    if (visible) void loadExerciseTypes();
+  },
+  { immediate: true },
+);
 
-onMounted(() => {
-  loadExerciseTypes();
-  loadRelateTypes();
-});
+onMounted(loadRelateTypes);
 
 const startMinute = computed(() => parseTimeInput(formState.value.startMinute));
 const endMinute = computed(() => parseTimeInput(formState.value.endMinute));
@@ -501,7 +483,7 @@ const addExercise = () => {
 };
 
 const defaultExerciseCount = (typeId: string) => {
-  if (getExerciseTypeOption(typeId)?.measureInMinutes)
+  if (measuresMinutes(getExerciseTypeOption(typeId)?.extraData))
     return durationMinutes.value;
   let previous: ExerciseDetail | undefined;
   for (const item of formState.value.exercises) {
@@ -529,15 +511,15 @@ const openExerciseTypeModal = () => {
   exerciseTypeModalVisible.value = true;
 };
 
-const handleExerciseTypeSelect = (option: ExerciseTypeOption) => {
+const handleExerciseTypeSelect = (typeId: string) => {
   if (props.busy) return;
   exerciseTypeModalVisible.value = false;
   if (addingExerciseType.value) {
-    openExerciseEditor(-1, option.value);
+    openExerciseEditor(-1, typeId);
   } else {
-    exerciseTypeDraft.value = option.value;
+    exerciseTypeDraft.value = typeId;
     if (currentEditingExerciseIndex.value < 0 && !exerciseCountEdited.value) {
-      exerciseCountDraft.value = defaultExerciseCount(option.value);
+      exerciseCountDraft.value = defaultExerciseCount(typeId);
     }
   }
 };
@@ -576,19 +558,22 @@ const saveExerciseSet = () => {
 };
 
 // 根据 exerciseTypeId 获取运动类型选项
-const getExerciseTypeOption = (
-  typeId: string,
-): ExerciseTypeOption | undefined => {
-  return exerciseTypeOptions.value.find((opt) => opt.value === typeId);
+const getExerciseTypeOption = (typeId: string): ExerciseType | undefined => {
+  return exerciseTypeOptions.value.find((opt) => opt.id === typeId);
 };
+
+function canAddExerciseSet(id: string) {
+  const item = getExerciseTypeOption(id);
+  return !!item?.parentId && item.isEnabled !== 0;
+}
 
 const exerciseName = (typeId: string) =>
   typeId
-    ? getExerciseTypeOption(typeId)?.label || '已选运动'
+    ? getExerciseTypeOption(typeId)?.dictLabel || '已选运动'
     : '请选择运动类型';
 
 // 渲染运动类型图标
-const renderExerciseTypeIcon = (option: ExerciseTypeOption | undefined) => {
+const renderExerciseTypeIcon = (option: ExerciseType | undefined) => {
   if (!option?.icon) return null;
   try {
     return createIconifyIcon(option.icon);
@@ -600,16 +585,16 @@ const renderExerciseTypeIcon = (option: ExerciseTypeOption | undefined) => {
 
 const handleExerciseTypeChange = (value: any, index: number) => {
   if (index === 0 && value && typeof value === 'string') {
-    const option = exerciseTypeOptions.value.find((opt) => opt.value === value);
-    if (option && option.label) {
+    const option = getExerciseTypeOption(value);
+    if (option?.dictLabel) {
       const currentTitle = formState.value.title;
       const isDefaultTitle =
         !currentTitle ||
         exerciseTypeOptions.value.some(
-          (opt) => !!opt.label && opt.label === currentTitle,
+          (opt) => !!opt.parentId && opt.dictLabel === currentTitle,
         );
       if (isDefaultTitle) {
-        formState.value.title = option.label;
+        formState.value.title = option.dictLabel;
       }
     }
   }
@@ -790,6 +775,7 @@ const handleDelete = () => {
             </button>
           </div>
           <button
+            v-if="canAddExerciseSet(activeExerciseGroup.typeId)"
             type="button"
             class="exercise-set-tile exercise-set-add"
             :disabled="busy || exerciseTypesLoading"
@@ -911,6 +897,7 @@ const handleDelete = () => {
             :style="{ color: getExerciseTypeOption(exerciseTypeDraft)?.color }"
           />
           <span class="exercise-type-name">{{
+            exercisePath(exerciseTypeOptions, exerciseTypeDraft) ||
             exerciseName(exerciseTypeDraft)
           }}</span>
           <RightOutlined class="trigger-arrow" />
@@ -947,56 +934,16 @@ const handleDelete = () => {
       </template>
     </Modal>
 
-    <Modal
-      v-model:open="exerciseTypeModalVisible"
-      aria-label="选择运动"
-      :closable="false"
-      :centered="true"
-      :footer="false"
-      width="min(95vw, 500px)"
-      :destroy-on-close="true"
-    >
-      <Spin :spinning="exerciseTypesLoading">
-        <div class="category-grid exercise-type-grid">
-          <button
-            type="button"
-            v-for="option in exerciseTypeOptions"
-            :key="option.value"
-            class="category-grid-item"
-            :class="{
-              active: !addingExerciseType && exerciseTypeDraft === option.value,
-            }"
-            :aria-label="option.label"
-            :aria-pressed="
-              !addingExerciseType && exerciseTypeDraft === option.value
-            "
-            :disabled="busy"
-            @click="handleExerciseTypeSelect(option)"
-          >
-            <div class="category-icon-wrapper">
-              <component
-                v-if="renderExerciseTypeIcon(option)"
-                :is="renderExerciseTypeIcon(option)!"
-                class="category-icon-large"
-                :style="{ color: option.color }"
-              />
-              <div
-                v-else
-                class="category-color-dot-large"
-                :style="{ backgroundColor: option.color }"
-              ></div>
-            </div>
-            <span class="category-name-large">{{ option.label }}</span>
-          </button>
-          <div
-            v-if="!exerciseTypesLoading && exerciseTypeOptions.length === 0"
-            class="exercise-type-empty"
-          >
-            暂无运动类型
-          </div>
-        </div>
-      </Spin>
-    </Modal>
+    <ExerciseTypePicker
+      v-if="exerciseTypeModalVisible"
+      :types="exerciseTypeOptions"
+      :selected-id="addingExerciseType ? undefined : exerciseTypeDraft"
+      :loading="exerciseTypesLoading"
+      :failed="typesFailed"
+      @retry="loadExerciseTypes()"
+      @select="handleExerciseTypeSelect"
+      @close="exerciseTypeModalVisible = false"
+    />
   </div>
 </template>
 
@@ -1332,14 +1279,6 @@ const handleDelete = () => {
   overflow-y: auto;
 }
 
-.exercise-type-grid {
-  scrollbar-width: none;
-}
-
-.exercise-type-grid::-webkit-scrollbar {
-  display: none;
-}
-
 .category-grid-item {
   display: flex;
   min-height: 76px;
@@ -1385,12 +1324,5 @@ const handleDelete = () => {
   color: v-bind('token.colorText');
   text-align: center;
   overflow-wrap: anywhere;
-}
-
-.exercise-type-empty {
-  grid-column: 1 / -1;
-  padding: 24px;
-  color: v-bind('token.colorTextSecondary');
-  text-align: center;
 }
 </style>

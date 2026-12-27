@@ -51,6 +51,7 @@ try {
         description: '保留记录备注',
         durationMinutes: 9,
         isManual: 1,
+        exerciseVersion: 'opened',
         exercises: structuredClone(initialExercises),
       };
       let saved;
@@ -100,33 +101,46 @@ try {
           },
         ],
         '/timeRecord/relateTypes': [],
-        '/userDictType/getByDictType': {
-          dictDetailList: [
-            {
-              id: pushupId,
-              dictLabel: '俯卧撑',
-              icon: 'lucide:dumbbell',
-              color: '#1890ff',
-            },
-            {
-              id: squatId,
-              dictLabel: '深蹲',
-              icon: 'lucide:dumbbell',
-              color: '#18a058',
-            },
-            {
-              id: '9007199254741004',
-              dictLabel: '瑜伽',
-              extraData: '{"measureInMinutes":true}',
-            },
-            {
-              id: longId,
-              dictLabel: longName,
-              icon: 'lucide:dumbbell',
-              color: '#9856d9',
-            },
-          ],
-        },
+        '/exerciseRecord/types': [
+          { id: '9007199254742001', dictLabel: '胸部训练' },
+          { id: '9007199254742002', dictLabel: '腿臀训练' },
+          { id: '9007199254742003', dictLabel: '传统健身与舒展' },
+          {
+            id: '9007199254742004',
+            parentId: '9007199254742003',
+            dictLabel: '停用项目',
+            isEnabled: 0,
+          },
+          {
+            id: pushupId,
+            parentId: '9007199254742001',
+            recentRank: 1,
+            dictLabel: '俯卧撑',
+            icon: 'lucide:dumbbell',
+            color: '#1890ff',
+          },
+          {
+            id: squatId,
+            parentId: '9007199254742002',
+            frequentRank: 1,
+            dictLabel: '深蹲',
+            icon: 'lucide:dumbbell',
+            color: '#18a058',
+          },
+          {
+            id: '9007199254741004',
+            parentId: '9007199254742003',
+            dictLabel: '瑜伽',
+            extraData: '{"measureInMinutes":true,"aliases":["Yoga"]}',
+          },
+          {
+            id: longId,
+            parentId: '9007199254742001',
+            dictLabel: longName,
+            icon: 'lucide:dumbbell',
+            color: '#9856d9',
+          },
+        ],
       };
       await page.route('**/api/**', async (route) => {
         const request = route.request();
@@ -280,7 +294,13 @@ try {
       await editor
         .getByRole('button', { name: '修改运动类型', exact: true })
         .click();
-      await selector.getByRole('button', { name: '深蹲', exact: true }).click();
+      await selector
+        .getByRole('button', { name: '腿臀训练', exact: true })
+        .click();
+      await selector
+        .getByRole('button', { name: '腿臀训练 / 深蹲', exact: true })
+        .click();
+      await expect(editor).toContainText('腿臀训练 / 深蹲');
       await saveGroup();
       await expect(tab('深蹲，2组，合计32')).toHaveAttribute(
         'aria-pressed',
@@ -288,7 +308,7 @@ try {
       );
       await main.getByRole('button', { name: '添加运动', exact: true }).click();
       await selector
-        .getByRole('button', { name: '俯卧撑', exact: true })
+        .getByRole('button', { name: '胸部训练 / 俯卧撑', exact: true })
         .click();
       await saveGroup();
       await expect(tab('俯卧撑，3组，合计42')).toBeVisible();
@@ -300,6 +320,7 @@ try {
         '未修改的时迹备注应省略',
       );
       assert.equal(detail.description, '保留记录备注');
+      assert.equal(saved.exerciseVersion, detail.exerciseVersion);
       assert.equal(saved.exercises[0].id, initialExercises[0].id);
       assert.equal(saved.exercises[0].description, '保留组备注');
       assert.equal(saved.exercises[0].exerciseCount, 18);
@@ -327,7 +348,7 @@ try {
       await snapshot('empty');
       await main.getByRole('button', { name: '添加运动', exact: true }).click();
       await selector
-        .getByRole('button', { name: '俯卧撑', exact: true })
+        .getByRole('button', { name: '胸部训练 / 俯卧撑', exact: true })
         .click();
       await countInput.fill('0');
       await saveGroup();
@@ -338,13 +359,27 @@ try {
       });
       await endInput.fill('19:03');
       await tab('添加运动').click();
-      await selector.getByRole('button', { name: '瑜伽', exact: true }).click();
+      await selector
+        .getByRole('button', { name: '传统健身与舒展', exact: true })
+        .click();
+      await expect(selector.getByText('停用项目')).toHaveCount(0);
+      await expect(
+        selector.getByRole('button', { name: '全部传统健身与舒展' }),
+      ).toHaveCount(0);
+      await selector
+        .getByRole('button', { name: '传统健身与舒展 / 瑜伽', exact: true })
+        .click();
       await expect(countInput).toHaveValue('1');
       await cancelGroup();
       await endInput.fill('19:47');
       await tab('添加运动').click();
-      const pick = (name) =>
-        selector.getByRole('button', { name, exact: true }).click();
+      const pick = async (name) => {
+        const search = selector.getByLabel('搜索运动', { exact: true });
+        await search.fill(name === '瑜伽' ? 'yOgA' : name);
+        const path =
+          name === '瑜伽' ? '传统健身与舒展 / 瑜伽' : '胸部训练 / 俯卧撑';
+        await selector.getByRole('button', { name: path, exact: true }).click();
+      };
       const change = () =>
         editor.getByRole('button', { name: '修改运动类型' }).click();
       await pick('瑜伽');

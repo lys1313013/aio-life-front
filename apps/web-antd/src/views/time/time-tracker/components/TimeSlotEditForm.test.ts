@@ -9,8 +9,8 @@ import TimeSlotEditForm from './TimeSlotEditForm.vue';
 import TimeWheelPicker from './TimeWheelPicker.vue';
 
 vi.mock('#/api/core/time-tracker', () => ({ getRelateTypes: async () => [] }));
-vi.mock('#/api/core/userDictType', () => ({
-  getByDictType: async () => ({ dictDetailList: [] }),
+vi.mock('#/api/core/exerciseRecord', () => ({
+  getExerciseTypes: async () => [],
 }));
 vi.mock('@vben/icons', () => ({ createIconifyIcon: () => 'span' }));
 

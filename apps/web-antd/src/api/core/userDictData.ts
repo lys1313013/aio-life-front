@@ -67,6 +67,13 @@ export interface UserDictDataSortItem {
   id: string;
 }
 
+export function reorderExercise(dragId: string, targetId: string, position: 'after' | 'before') {
+  return requestClient.post<UserDictDataSortItem[]>(
+    '/userDictData/reSort',
+    pickPayload('UserDictDataReSortReq', { dictType: 'exercise_type', dragId, targetId, position }),
+  );
+}
+
 export async function adminReSort(data: ApiRequests['UserDictDataReSortReq']) {
   return await requestClient.post<UserDictDataSortItem[]>(
     '/userDictData/admin/reSort',
