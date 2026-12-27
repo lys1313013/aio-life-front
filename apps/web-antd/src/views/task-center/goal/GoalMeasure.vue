@@ -9,6 +9,7 @@ import { FormItem, Select } from 'ant-design-vue';
 import {
   aggregates,
   initMeasure,
+  needsExerciseItem,
   options,
 } from '#/views/data-query/views/fields';
 import StatisticFilters from '#/views/data-query/views/StatisticFilters.vue';
@@ -83,6 +84,7 @@ function selectField(m: StatisticMeasureReq, field: string) {
       v-model="measure.filters"
       :view="measure.view"
       :fields="available(measure)"
+      :single-exercise="needsExerciseItem(measure.field, measure.function)"
     />
   </template>
 </template>

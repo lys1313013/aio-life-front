@@ -19,6 +19,35 @@ describe('周期目标与统计视图', () => {
     );
     expect(now.hour()).toBe(12);
   });
+  it('运动求和和平均都需要明确项目，记录数仍可统计整组', () => {
+    const rule = defaultCycle();
+    const row = rule.conditions[0]!;
+    row.value = 20;
+    for (const fn of ['sum', 'avg']) {
+      row.measure = {
+        view: 'fitness',
+        field: 'quantity',
+        function: fn,
+        filters: [],
+      };
+      expect(() => validateCycle(rule, true, 20)).toThrow(/具体运动项目/);
+      row.measure.filters.push({
+        field: 'exerciseType',
+        operator: 'ne',
+        value: '9007199254740993123',
+      });
+      expect(() => validateCycle(rule, true, 20)).toThrow(/具体运动项目/);
+      row.measure.filters[0]!.operator = 'eq';
+      validateCycle(rule, true, 20);
+    }
+    row.measure = {
+      view: 'fitness',
+      field: 'records',
+      function: 'count',
+      filters: [],
+    };
+    validateCycle(rule, true, 20);
+  });
   it('独立保存多条件，不传用户、额外字段或显示信息', () => {
     const rule = defaultCycle();
     rule.conditions = [
@@ -166,4 +195,23 @@ describe('编辑目标草稿', () => {
       validateCycle({ ...defaultCycle(), interval: 11 }, false, 1, 6),
     ).toThrow(/1 至 10/);
   });
+});
+
+it('忽略重复筛选和顺序，数字尾零不影响指标去重', () => {
+  const rule = defaultCycle();
+  const upper = { field: 'amount', operator: 'lte', value: '12' };
+  const lower = { field: 'amount', operator: 'gte', value: '2' };
+  const measure = { view: 'custom', field: 'amount', function: 'avg', filters: [lower, upper] };
+  const other = { ...lower, value: '2.00' };
+  rule.conditions = [
+    { value: 1, measure },
+    { value: 2, measure: { ...measure, filters: [upper, other, upper] } },
+  ];
+  const views = [{ code: 'custom', name: '模拟', dateName: '日期',
+    fields: [{ code: 'amount', name: '金额', unit: '元', dictionary: '', relation: '',
+      kind: 'number', functions: ['avg'], filterable: true, options: [] }] }];
+  const validate = () => validateCycle(rule, true, 1, 2, views);
+  expect(validate).toThrow(/重复/);
+  other.value = '3';
+  expect(validate).not.toThrow();
 });

@@ -167,9 +167,9 @@ async function previewQuery() {
   previewText.value = '';
   queryError.value = '';
   try {
-    validatePeriod();
+    validatePeriod(views.value);
     if (formState.value.cycleRule) {
-      const result = await previewPeriod(goalDraft());
+      const result = await previewPeriod(goalDraft(), formState.value.id);
       if (tag === revision) previewText.value = cycleSummary(result);
       return;
     }
@@ -280,7 +280,7 @@ const handleSave = async () => {
   submitLoading.value = true;
   try {
     await formRef.value.validate();
-    validatePeriod();
+    validatePeriod(views.value);
 
     const { id } = formState.value;
     const draft = goalDraft();

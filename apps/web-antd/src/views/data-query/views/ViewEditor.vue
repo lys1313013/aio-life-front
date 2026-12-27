@@ -19,7 +19,9 @@ import dayjs from 'dayjs';
 
 import { previewView, saveView } from '#/api/core/statistics';
 
-import { aggregates, checkDraft, options } from './fields';
+import ExerciseTypeField from '#/components/ExerciseTypeField.vue';
+
+import { aggregates, checkDraft, needsExerciseItem, options } from './fields';
 import StatisticFilters from './StatisticFilters.vue';
 
 const props = defineProps<{
@@ -73,6 +75,10 @@ const start = ref(dayjs().startOf('month').format('YYYY-MM-DD'));
 const end = ref(dayjs().format('YYYY-MM-DD'));
 const measure = ref('');
 const fn = ref('');
+const previewExercise = ref<string>();
+const singleExercise = computed(() =>
+  needsExerciseItem(measure.value, fn.value),
+);
 const measures = computed(() =>
   draft.value.fields.filter((f) => f.functions.length),
 );
@@ -88,7 +94,7 @@ watch(draft, () => emit('dirty', JSON.stringify(draft.value) !== initial), {
   deep: true,
 });
 watch(
-  [draft, start, end, measure, fn],
+  [draft, start, end, measure, fn, previewExercise],
   () => {
     sequence++;
     result.value = undefined;
@@ -176,6 +182,10 @@ async function preview() {
     error.value = '请检查预览日期';
     return;
   }
+  if (singleExercise.value && !previewExercise.value) {
+    error.value = '请选择预览运动项目';
+    return;
+  }
   const tag = ++sequence;
   previewing.value = true;
   result.value = undefined;
@@ -190,7 +200,16 @@ async function preview() {
           view: draft.value.code,
           field: measure.value,
           function: fn.value,
-          filters: [],
+          filters:
+            singleExercise.value && previewExercise.value
+              ? [
+                  {
+                    field: 'exerciseType',
+                    operator: 'eq',
+                    value: previewExercise.value,
+                  },
+                ]
+              : [],
         },
       },
     });
@@ -359,6 +378,13 @@ async function save() {
               v-model:value="fn"
               aria-label="预览统计方式"
               :options="aggregates(selectedMeasure?.functions ?? [])"
+            />
+            <ExerciseTypeField
+              v-if="singleExercise"
+              v-model:value="previewExercise"
+              label="预览运动项目"
+              placeholder="选择预览运动项目"
+              history
             />
             <DatePicker
               v-model:value="start"

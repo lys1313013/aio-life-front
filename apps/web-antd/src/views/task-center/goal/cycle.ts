@@ -3,6 +3,8 @@ import type { GoalCycleReq, StatisticMeasureReq } from '#/api/payload';
 
 import dayjs from 'dayjs';
 
+import { checkExerciseItem } from '#/views/data-query/views/fields';
+
 export const cycleUnits = ['天', '周', '月', '季度', '半年', '年'];
 export const cycleScopes = [
   { value: 'all', label: '全部日期' },
@@ -52,11 +54,23 @@ export function cycleTarget(cycle: GoalCycleReq, target?: number) {
     ? cycle.required
     : Number(cycle.conditions[0]?.value);
 }
+function measureKey(measure: StatisticMeasureReq, views: View[]) {
+  const fields = views.find(view => view.code === measure.view)?.fields;
+  const filters = measure.filters.map(({ field, operator, value }) => {
+    const numeric = fields?.find(item => item.code === field)?.kind === 'number';
+    // 按字段类型处理，字典 ID 和文本即使只含数字也不能转为 number。
+    const normalized = numeric && /^-?\d{1,12}(\.\d{1,2})?$/.test(value) ? String(Number(value)) : value;
+    return JSON.stringify([field, operator, normalized]);
+  });
+  return JSON.stringify([measure.view, measure.field, measure.function, [...new Set(filters)].sort()]);
+}
+
 export function validateCycle(
   rule: GoalCycleReq,
   automatic: boolean,
   target?: number,
   type = 1,
+  views: View[] = [],
 ) {
   const limit = intervalLimit(type);
   if (
@@ -67,12 +81,19 @@ export function validateCycle(
     throw new Error(`请填写 1 至 ${limit} 的周期间隔`);
   if (['monthdays', 'weekdays'].includes(rule.scope) && rule.dates.length === 0)
     throw new Error('请选择有效日期');
+  const measures = new Set<string>();
   for (const row of rule.conditions) {
     if (
       automatic &&
       (!row.measure?.view || !row.measure.field || !row.measure.function)
     )
       throw new Error('请选择数据源、统计字段和统计方式');
+    if (automatic && row.measure) {
+      checkExerciseItem(row.measure);
+      const key = measureKey(row.measure, views);
+      if (measures.has(key)) throw new Error('请勿重复添加同一指标');
+      measures.add(key);
+    }
     if (row.measure?.filters.some((f) => !f.value.trim()))
       throw new Error('请补全筛选条件');
     if (!(Number(row.value) > 0)) throw new Error('每项要求必须大于 0');

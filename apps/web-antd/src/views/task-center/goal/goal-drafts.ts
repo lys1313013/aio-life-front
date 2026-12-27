@@ -2,6 +2,7 @@ import type { Dayjs } from 'dayjs';
 
 import type { Ref } from 'vue';
 
+import type { View } from '#/api/core/statistics';
 import type { GoalEntity } from '#/api/core/goal';
 import type { ProgressStatus } from '#/api/core/progress-status';
 import type { ApiRequests, GoalCycleReq } from '#/api/payload';
@@ -12,7 +13,10 @@ import dayjs from 'dayjs';
 import quarterOfYear from 'dayjs/plugin/quarterOfYear';
 
 import { PROGRESS_STATUS } from '#/api/core/progress-status';
-import { initMeasure } from '#/views/data-query/views/fields';
+import {
+  checkExerciseItem,
+  initMeasure,
+} from '#/views/data-query/views/fields';
 
 import { cycleStart, cycleTarget, defaultCycle, validateCycle } from './cycle';
 
@@ -154,13 +158,14 @@ export function useGoalDrafts(formState: Ref<FormState>) {
     form.targetValue = modeTargets.get(mode) ?? (mode === 'rate' ? 90 : 1);
     rule.mode = mode;
   }
-  function validatePeriod() {
+  function validatePeriod(views: View[] = []) {
     const form = formState.value;
     if (!form.cycleRule) {
       if (form.progressMode !== 'view') return;
       const m = form.viewMeasure;
       if (!m?.view || !m.field || !m.function)
         throw new Error('请选择数据源、统计字段和统计方式');
+      checkExerciseItem(m);
       if (m.filters.some((f) => !f.value.trim()))
         throw new Error('请补全筛选条件');
       if (
@@ -181,6 +186,7 @@ export function useGoalDrafts(formState: Ref<FormState>) {
       form.progressMode === 'view',
       cycleTarget(form.cycleRule, form.targetValue),
       form.type,
+      views,
     );
   }
   function chooseProgress(mode: FormState['progressMode']) {

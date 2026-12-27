@@ -151,9 +151,9 @@ export function previewGoalProgress(
   );
 }
 
-export async function previewPeriod(data: ApiRequests['GoalCreateReq']) {
+export async function previewPeriod(data: ApiRequests['GoalCreateReq'], id?: string) {
   return requestClient.post<GoalEntity>(
-    '/goals/period/preview',
+    id ? `/goals/${id}/period/preview` : '/goals/period/preview',
     pickPayload('GoalCreateReq', data),
   );
 }

@@ -111,8 +111,22 @@ try {
           },
         ],
         '/statistics/admin/sources': [source],
+        '/exerciseRecord/types': [
+          { id: '9007199254740993122', dictLabel: '胸部训练', isEnabled: 1 },
+          {
+            id: '9007199254740993123',
+            parentId: '9007199254740993122',
+            dictLabel: '模拟俯卧撑',
+            isEnabled: 1,
+          },
+        ],
         '/statistics/views/fitness/options': [
-          { code: '9007199254740993123', name: '模拟俯卧撑' },
+          { code: '9007199254740993122', name: '胸部训练' },
+          {
+            code: '9007199254740993123',
+            name: '胸部训练 / 模拟俯卧撑',
+            parentId: '9007199254740993122',
+          },
         ],
       };
       const shot = async (name) =>
@@ -156,6 +170,10 @@ try {
                 assert.equal(body.endDate, '2026-12-31 23:59:59');
                 assert.equal(body.viewMeasure.view, 'fitness');
                 assert.equal(body.viewMeasure.field, 'quantity');
+                assert.equal(
+                  body.viewMeasure.filters[0].value,
+                  '9007199254740993123',
+                );
                 assert.equal(body.progressQuery, undefined);
                 data = {
                   currentValue: 60,
@@ -172,6 +190,15 @@ try {
                 break;
               }
               case 'POST /statistics/admin/preview': {
+                const { definition, query } = req.postDataJSON();
+                assert.deepEqual(definition.filters, []);
+                assert.deepEqual(query.measure.filters, [
+                  {
+                    field: 'exerciseType',
+                    operator: 'eq',
+                    value: '9007199254740993123',
+                  },
+                ]);
                 data = { value: 42, days: [{ date: '2026-12-01', value: 42 }] };
                 break;
               }
@@ -210,7 +237,13 @@ try {
                     view: 'fitness',
                     field: 'quantity',
                     function: 'sum',
-                    filters: [],
+                    filters: [
+                      {
+                        field: 'exerciseType',
+                        operator: 'eq',
+                        value: '9007199254740993123',
+                      },
+                    ],
                   },
                 });
                 data = Object.assign(goals[1], patch, {
@@ -223,7 +256,7 @@ try {
               }
               default: {
                 if (
-                  ['POST /goals', 'POST /goals/period/preview'].includes(key)
+                  ['POST /goals', 'POST /goals/period/preview', 'POST /goals/9007199254740993125/period/preview'].includes(key)
                 ) {
                   data = {
                     ...req.postDataJSON(),
@@ -317,6 +350,9 @@ try {
         await choose('主表', '运动 · exercise_record');
         await page.getByText('运动类型 · 用户字典', { exact: true }).click();
         await page.getByLabel('运动类型显示名称').fill('训练项目');
+        await choose('预览字段', '运动数量');
+        await button('预览运动项目').click();
+        await button('胸部训练 / 模拟俯卧撑').click();
         await button('预览').click();
         await expect(
           page.getByRole('status').filter({ hasText: '42' }),
@@ -353,7 +389,8 @@ try {
         await choose('统计字段 1', '运动数量');
         await button('添加筛选').click();
         await choose('筛选字段 1', '训练项目');
-        await choose('筛选值 1', '模拟俯卧撑');
+        await button('筛选值 1').click();
+        await button('胸部训练 / 模拟俯卧撑').click();
         await page.getByLabel('单项要求 1', { exact: true }).fill('50');
         await page.getByLabel('本期要求', { exact: true }).fill('3');
         await button('手动记录').click();
@@ -400,6 +437,12 @@ try {
           ],
         });
         await page.getByText('模拟每周目标', { exact: true }).click();
+        const edited = page.waitForResponse((response) =>
+          response.url().endsWith('/goals/9007199254740993125/period/preview'),
+        );
+        await button('预览本期').click();
+        await edited;
+        await expect(page.getByRole('status').filter({ hasText: '2 / 3 天' })).toBeVisible();
         await button('查看周期与记录').click();
         await expect(
           page.getByText('2026-12-21', { exact: true }),
@@ -427,6 +470,11 @@ try {
         await button('自动统计').click();
         await choose('数据源 1', '模拟健身');
         await choose('统计字段 1', '运动数量');
+        await button('添加筛选').click();
+        await choose('筛选字段 1', '训练项目');
+        await button('筛选值 1').click();
+        await expect(button('全部胸部训练')).toHaveCount(0);
+        await button('胸部训练 / 模拟俯卧撑').click();
         await button('执行预览').click();
         await expect(
           page.getByText('当前值 60 · 99% · 未达标', { exact: true }),

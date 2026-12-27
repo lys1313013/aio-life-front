@@ -12,7 +12,7 @@ import type {
 import { pickPayload, pickQuery } from '#/api/payload';
 import { requestClient } from '#/api/request';
 
-export type Choice = { code: string; name: string };
+export type Choice = { code: string; name: string; parentId?: string };
 export type StatisticField = ApiRequests['StatisticFieldReq'] & {
   dictionary: string;
   kind: string;
@@ -44,7 +44,11 @@ function required<T>(value: null | T | undefined): T {
   return value;
 }
 function option(row: StatisticOptionVO): Choice {
-  return { code: required(row.code), name: required(row.name) };
+  return {
+    code: required(row.code),
+    name: required(row.name),
+    ...(row.parentId && { parentId: row.parentId }),
+  };
 }
 function field(row: StatisticFieldVO): StatisticField {
   return {
