@@ -62,7 +62,7 @@ const hasMore = ref(true);
 const records = ref<MovieApi.MovieVO[]>([]);
 const total = ref(0);
 const gridScrollRef = ref<HTMLElement>();
-let resizeTimer: ReturnType<typeof setTimeout> | undefined;
+let applied: MovieApi.MovieQuery | undefined;
 
 const rankingOptions = ref<RankingOption[]>([]);
 const queryForm = ref({
@@ -113,11 +113,19 @@ const statusMap: Record<ProgressStatus, { color: string; label: string }> = {
 };
 
 let listRequest = 0;
-const loadData = async (isLoadMore = false) => {
-  if (isLoadMore && (loading.value || !hasMore.value)) return;
+async function loadData(isLoadMore = false) {
+  if (isLoadMore && (loading.value || !hasMore.value || !applied)) return;
   const revision = ++listRequest;
   const page = isLoadMore ? queryForm.value.page + 1 : 1;
-  const params = { ...queryForm.value, page };
+  // 同一次翻页固定筛选和页大小。布局、未提交的搜索文字变化都不能改变分页边界。
+  if (!isLoadMore) {
+    applied = {
+      ...queryForm.value,
+      statuses: [...queryForm.value.statuses],
+      pageSize: calculatePageSize(),
+    };
+  }
+  const params = { ...applied, page };
   loading.value = true;
   listFailed.value = false;
 
@@ -139,8 +147,8 @@ const loadData = async (isLoadMore = false) => {
     }
 
     hasMore.value =
-      newRecords.length === params.pageSize &&
-      (res.total === null || page * params.pageSize < res.total);
+      newRecords.length > 0 &&
+      (res.total === null || records.value.length < res.total);
   } catch {
     if (revision === listRequest) {
       retryAppend = isLoadMore;
@@ -149,7 +157,24 @@ const loadData = async (isLoadMore = false) => {
   } finally {
     if (revision === listRequest) loading.value = false;
   }
-};
+  if (revision === listRequest && !listFailed.value) {
+    await nextTick();
+    if (revision === listRequest) fillViewport();
+  }
+}
+
+function fillViewport() {
+  const grid = gridScrollRef.value;
+  if (
+    grid &&
+    !rankingListId.value &&
+    grid.clientHeight > 0 &&
+    grid.scrollHeight <= grid.clientHeight &&
+    !listFailed.value
+  ) {
+    void loadData(true);
+  }
+}
 
 const handleScroll = (e: Event) => {
   const target = e.target as HTMLElement;
@@ -164,8 +189,7 @@ const handleScroll = (e: Event) => {
 
 async function loadRecords() {
   await nextTick();
-  queryForm.value.pageSize = calculatePageSize();
-  loadData();
+  void loadData();
   void fetchRankings('movie')
     .then((options) => {
       rankingOptions.value = options;
@@ -183,20 +207,10 @@ watch(
   { immediate: true },
 );
 
-useResizeObserver(gridScrollRef, () => {
-  clearTimeout(resizeTimer);
-  resizeTimer = setTimeout(() => {
-    if (rankingListId.value) return;
-    const nextPageSize = calculatePageSize();
-    if (nextPageSize !== queryForm.value.pageSize) {
-      queryForm.value.pageSize = nextPageSize;
-      loadData();
-    }
-  }, 200);
-});
+useResizeObserver(gridScrollRef, fillViewport);
 
 onBeforeUnmount(() => {
-  clearTimeout(resizeTimer);
+  listRequest++;
 });
 
 const handleSearch = () => {
@@ -345,11 +359,10 @@ const tableReload = () => {
             <div
               v-for="(item, index) in records"
               :key="item.id"
-              class="movie-card-enter group relative flex cursor-pointer flex-col items-center opacity-0"
-              :style="{
-                animationDelay: `${Math.min(index * 0.06, 0.72)}s`,
-                animationFillMode: 'forwards',
-              }"
+              class="movie-card-enter group relative flex cursor-pointer flex-col items-center"
+              :style="
+                index < 8 ? { animationDelay: `${index * 20}ms` } : undefined
+              "
               @click="openFormModal(item)"
             >
               <!-- 封面图部分 -->
@@ -474,8 +487,8 @@ const tableReload = () => {
   }
 }
 
-.movie-card-enter {
-  animation: movie-card-enter 0.52s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+.movie-card-enter:nth-child(-n + 8) {
+  animation: movie-card-enter 0.25s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .initial-loading-area {
@@ -488,8 +501,7 @@ const tableReload = () => {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .movie-card-enter {
-    opacity: 1;
+  .movie-card-enter:nth-child(-n + 8) {
     animation: none;
   }
 }
