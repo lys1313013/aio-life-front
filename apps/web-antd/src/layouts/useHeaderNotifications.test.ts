@@ -79,7 +79,13 @@ describe('顶部通知随登录会话隔离', () => {
     const own = messages('1', '当前通知').items[0]!;
     page.mockResolvedValueOnce({
       items: [
-        { ...own, content: '其他账号', id: '2', receiverId: '2', senderId: '88' },
+        {
+          ...own,
+          content: '其他账号',
+          id: '2',
+          receiverId: '2',
+          senderId: '88',
+        },
         { ...own, content: '已读', id: '3', isRead: true, senderId: '99' },
         own,
       ],
@@ -91,6 +97,38 @@ describe('顶部通知随登录会话隔离', () => {
       '当前通知',
     ]);
     expect(avatar).toHaveBeenCalledExactlyOnceWith('77');
+  });
+
+  it('同一发送人的未读消息和重叠刷新共用请求，失败后可重新读取', async () => {
+    const batch = messages('1', '模拟消息');
+    batch.items = Array.from({ length: 20 }, (_, index) => ({
+      ...batch.items[0]!,
+      id: String(9_007_199_254_740_993n + BigInt(index)),
+    }));
+    page.mockResolvedValue({ ...batch, total: batch.items.length });
+    const pendingAvatar = pending<{ avatar: string }>();
+    avatar.mockReturnValueOnce(pendingAvatar.promise);
+    const header = start();
+    await vi.advanceTimersByTimeAsync(0);
+    const refresh = header.refreshNotifications();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(avatar).toHaveBeenCalledExactlyOnceWith('77');
+    pendingAvatar.resolve({ avatar: 'shared' });
+    await refresh;
+    expect(header.notifications.value).toHaveLength(20);
+    expect(
+      header.notifications.value.every((row) => row.avatar === 'shared'),
+    ).toBe(true);
+    await header.refreshNotifications();
+    expect(avatar).toHaveBeenCalledTimes(1);
+    avatar.mockRejectedValueOnce(new Error('模拟失败'));
+    access.accessToken = 'fixture-new';
+    await vi.advanceTimersByTimeAsync(0);
+    expect(avatar).toHaveBeenCalledTimes(2);
+    expect(header.notifications.value[0]?.avatar).toBe('');
+    await header.refreshNotifications();
+    expect(avatar).toHaveBeenCalledTimes(3);
+    expect(header.notifications.value[0]?.avatar).toBe('avatar-A');
   });
 
   it('过期立即清空，换号首次加载失败不显示旧通知，刷新使用新头像', async () => {

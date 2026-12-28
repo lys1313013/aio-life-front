@@ -16,7 +16,7 @@ import {
 import { getUserBasicInfoApi } from '#/api/core/user';
 
 interface NotificationSession {
-  avatars: Map<string, string>;
+  avatars: Map<string, Promise<string>>;
   lastCount: number;
   owner: string;
   revision: number;
@@ -52,6 +52,20 @@ export function useHeaderNotifications() {
     { flush: 'sync', immediate: true },
   );
 
+  function senderAvatar(current: NotificationSession, sender: string) {
+    const cached = current.avatars.get(sender);
+    if (cached) return cached;
+    // 同一批消息也会并行处理。先存入在途请求，失败不缓存，下次刷新可重试。
+    const request = getUserBasicInfoApi(sender)
+      .then((info) => info.avatar || '')
+      .catch(() => {
+        current.avatars.delete(sender);
+        return '';
+      });
+    current.avatars.set(sender, request);
+    return request;
+  }
+
   async function refreshNotifications() {
     const current = session;
     if (!current) return;
@@ -69,16 +83,8 @@ export function useHeaderNotifications() {
           .map(async (msg) => {
             const system = isSystemMessage(msg);
             const sender = system ? undefined : msg.senderId;
-            let avatar = msg.avatar || '';
-            if (!avatar && sender) {
-              if (!current.avatars.has(sender)) {
-                const info = await getUserBasicInfoApi(sender).catch(
-                  () => null,
-                );
-                current.avatars.set(sender, info?.avatar || '');
-              }
-              avatar = current.avatars.get(sender) || '';
-            }
+            const avatar =
+              msg.avatar || (sender ? await senderAvatar(current, sender) : '');
             return {
               avatar,
               date: formatDate(msg.createTime),
