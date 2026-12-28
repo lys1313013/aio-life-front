@@ -11,6 +11,9 @@ const mocks = vi.hoisted(() => ({
   detail: vi.fn(),
   push: vi.fn(),
   exerciseReload: vi.fn(),
+  openExercise: vi.fn(),
+  openTime: vi.fn(),
+  enabled: vi.fn(),
   thoughts: vi.fn(),
   watched: vi.fn(),
   updateTask: vi.fn(),
@@ -28,7 +31,7 @@ vi.mock('#/api/core/todo', () => ({ changeTaskState: mocks.updateTask }));
 vi.mock('#/api/core/user-bind', () => ({ getUserBindListApi: async () => [] }));
 vi.mock('#/store/home-cards', () => ({
   useHomeCardsStore: () => ({
-    enabled: () => true,
+    enabled: mocks.enabled,
     order: () => 0,
     items: [],
     resetting: false,
@@ -65,13 +68,13 @@ vi.mock('ant-design-vue', () => ({
   Skeleton: { template: '<div />' },
 }));
 vi.mock('../../my-hub/exercise/components/ExerciseAddModal.vue', () => ({
-  default: { template: '<div />' },
+  default: { template: '<div />', methods: { open: mocks.openExercise } },
 }));
 vi.mock('../../my-hub/think/ThinkModal.vue', () => ({
   default: { template: '<div />' },
 }));
 vi.mock('../../time/time-tracker/components/TimeTrackerModal.vue', () => ({
-  default: { template: '<div />' },
+  default: { template: '<div />', methods: { open: mocks.openTime } },
 }));
 vi.mock('./analytics-time-tracker.vue', () => ({
   default: { template: '<div />', methods: { loadData: vi.fn() } },
@@ -125,6 +128,7 @@ enableAutoUnmount(afterEach);
 describe('首页卡片失败恢复', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.enabled.mockReturnValue(true);
     mocks.sections.splice(0);
     mocks.thoughts.mockReset().mockResolvedValue([]);
     mocks.watched.mockReset().mockResolvedValue([]);
@@ -150,6 +154,16 @@ describe('首页卡片失败恢复', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it('只开启闪念时不查询概览目录或挂载运动编辑器', async () => {
+    mocks.enabled.mockImplementation((key) => key === 'section.thoughts');
+    mocks.sections.push({ cardKey: 'section.thoughts' });
+    const wrapper = mount(Home);
+    await flushPromises();
+    expect(mocks.tasks).not.toHaveBeenCalled();
+    expect(mocks.thoughts).toHaveBeenCalledOnce();
+    expect(wrapper.findComponent(ExerciseAddModal).exists()).toBe(false);
   });
 
   it('首次失败结束加载，重试期间去重，成功后显示数据并清除错误', async () => {
@@ -512,6 +526,11 @@ describe('首页卡片失败恢复', () => {
     mocks.sections.push({ cardKey: 'section.exercise' });
     const wrapper = mount(Home);
     await flushPromises();
+    expect(wrapper.findComponent(ExerciseAddModal).exists()).toBe(false);
+    await wrapper.get('button[aria-label="新增运动"]').trigger('click');
+    await vi.dynamicImportSettled();
+    await flushPromises();
+    expect(mocks.openExercise).toHaveBeenCalledTimes(1);
     const exercise = wrapper.getComponent(ExerciseSummaryCard);
     exercise.vm.$emit('loaded', true);
     await flushPromises();

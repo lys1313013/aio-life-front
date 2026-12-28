@@ -1,3 +1,18 @@
+<script lang="ts">
+// 模块加载与数据加载两个阶段共用同一组列表占位尺寸。
+export function businessSkeleton(kind: string) {
+  return {
+    count:
+      kind === 'membership'
+        ? 4
+        : ['device', 'goal', 'memo', 'video', 'wardrobe'].includes(kind)
+          ? 3
+          : 1,
+    rowHeight: kind === 'anniversary' ? 56 : 64,
+  };
+}
+</script>
+
 <script setup lang="ts">
 withDefaults(
   defineProps<{

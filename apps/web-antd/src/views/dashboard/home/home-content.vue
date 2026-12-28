@@ -3,11 +3,13 @@ import type { Component } from 'vue';
 
 import type { HomeSectionKind } from '#/api/core/home-sections';
 import type { Task } from '#/api/core/todo';
+import type { TimeSlot } from '#/views/time/time-tracker/types';
 
 import {
   computed,
   defineAsyncComponent,
   h,
+  nextTick,
   onActivated,
   onDeactivated,
   onMounted,
@@ -23,6 +25,7 @@ import { useAccessStore, useUserStore } from '@vben/stores';
 import { openWindow } from '@vben/utils';
 
 import { PushpinOutlined } from '@ant-design/icons-vue';
+import { message } from 'ant-design-vue';
 import dayjs from 'dayjs';
 
 import {
@@ -34,7 +37,6 @@ import { getPinnedThoughts } from '#/api/core/think';
 import { changeTaskState } from '#/api/core/todo';
 import { getUserBindListApi } from '#/api/core/user-bind';
 import BusinessIcon from '#/components/BusinessIcon.vue';
-import FinanceCalendarCard from '#/components/finance-calendar/FinanceCalendarCard.vue';
 import RefreshableCardHeader from '#/components/RefreshableCardHeader.vue';
 import {
   ACTION_OPEN_EXERCISE_MODAL,
@@ -47,43 +49,28 @@ import { useSecondaryLockStore } from '#/store/secondary-lock';
 import { accountBindingNavigationRevision } from '#/utils/binding-navigation';
 import { findMenuChain } from '#/utils/menu-chain';
 
-import ExerciseAddModal from '../../my-hub/exercise/components/ExerciseAddModal.vue';
-import ThinkModal from '../../my-hub/think/ThinkModal.vue';
-import TaskEditModal from '../../task-center/todo/task-edit-modal.vue';
-import TimeTrackerModal from '../../time/time-tracker/components/TimeTrackerModal.vue';
 import AnalysisCard from './components/analysis-card.vue';
-import BusinessCards from './components/BusinessCards.vue';
 import BusinessCardSkeleton from './components/BusinessCardSkeleton.vue';
 import ExerciseSummaryCard from './components/ExerciseSummaryCard.vue';
 import GithubRecentCommits from './components/GithubRecentCommits.vue';
+import HomeCardPending from './components/HomeCardPending.vue';
 import HomeCardSortGrid from './components/HomeCardSortGrid.vue';
-import QuickNavSection from './components/QuickNavSection.vue';
-import SummaryHomeCard from './components/SummaryHomeCard.vue';
 import { useHomeRequest } from './utils/useHomeRequest';
 
-// 仅在启用相关卡片时下载图表。时迹已有固定高度的外框，阅读卡片自行占位。
-function chartCard<T extends Component>(
+// 仅为已启用的卡片下载代码，等待期间按业务结构预留空间。
+function lazyCard<T extends Component>(
   load: () => Promise<{ default: T }>,
-  insideCard = false,
+  fallback = '',
 ) {
   const retry = shallowRef<() => void>();
-  const classes = [
-    'flex items-center justify-center text-sm text-muted-foreground',
-    insideCard
-      ? 'size-full'
-      : 'h-[240px] rounded-xl border border-border bg-card sm:h-[250px] lg:h-[280px]',
-  ];
   return defineAsyncComponent<T>({
     loader: () => load().then((module) => module.default),
     delay: 0,
-    loadingComponent: () =>
-      retry.value
-        ? h(
-            'button',
-            { type: 'button', class: classes, onClick: retry.value },
-            '加载失败，重试',
-          )
-        : h('div', { class: classes, role: 'status' }, '加载中'),
+    loadingComponent: ({ only, kind }: { kind?: string; only?: string }) =>
+      h(HomeCardPending, {
+        kind: only ?? kind ?? fallback,
+        retry: retry.value,
+      }),
     onError(_error, reload) {
       retry.value = () => {
         retry.value = undefined;
@@ -93,15 +80,28 @@ function chartCard<T extends Component>(
   });
 }
 
-const AnalyticsTimeTracker = chartCard(
+const FinanceCalendarCard = lazyCard(
+  () => import('#/components/finance-calendar/FinanceCalendarCard.vue'),
+);
+const BusinessCards = lazyCard(() => import('./components/BusinessCards.vue'));
+const QuickNavSection = lazyCard(
+  () => import('./components/QuickNavSection.vue'),
+  'links',
+);
+const SummaryHomeCard = lazyCard(
+  () => import('./components/SummaryHomeCard.vue'),
+);
+const AnalyticsTimeTracker = lazyCard(
   () => import('./analytics-time-tracker.vue'),
-  true,
+  'time',
 );
-const WereadRecentCard = chartCard(
+const WereadRecentCard = lazyCard(
   () => import('./components/WereadRecentCard.vue'),
+  'weread',
 );
-const WereadStatsCard = chartCard(
+const WereadStatsCard = lazyCard(
   () => import('./components/WereadStatsCard.vue'),
+  'weread-stats',
 );
 
 interface OverviewItem {
@@ -218,6 +218,61 @@ const overviewCards = computed<OverviewItem[]>(() => {
 });
 let active = true;
 let dataGeneration = 0;
+const openingEditor = ref('');
+let openRevision = 0;
+
+// 保留首次点击参数，模块加载完成并挂载后再打开。后续操作或离开首页使旧点击失效。
+function homeEditor(key: string, load: () => Promise<{ default: Component }>) {
+  const component = shallowRef<Component>();
+  async function open(show: () => void, id?: null | string) {
+    if (!active || lockedCardMenu(key)) return;
+    const revision = ++openRevision;
+    const generation = dataGeneration;
+    const token = menuAccess.accessToken;
+    const current = () =>
+      active &&
+      revision === openRevision &&
+      generation === dataGeneration &&
+      token === menuAccess.accessToken &&
+      !menuAccess.loginExpired &&
+      document.visibilityState !== 'hidden' &&
+      !lockedCardMenu(key);
+    openingEditor.value = '';
+    if (!component.value) {
+      openingEditor.value = id ? `${key}:${id}` : key;
+      try {
+        const editor = await load();
+        if (!current()) return;
+        component.value = editor.default;
+        await nextTick();
+      } catch {
+        if (current()) message.error('编辑器加载失败，请重新点击');
+        return;
+      } finally {
+        if (revision === openRevision) openingEditor.value = '';
+      }
+    }
+    if (current()) show();
+  }
+  return { component, open };
+}
+const { component: TimeTrackerModal, open: launchTime } = homeEditor(
+  'section.time',
+  () => import('../../time/time-tracker/components/TimeTrackerModal.vue'),
+);
+const { component: ExerciseAddModal, open: launchExercise } = homeEditor(
+  'section.exercise',
+  () => import('../../my-hub/exercise/components/ExerciseAddModal.vue'),
+);
+const { component: ThinkModal, open: launchThought } = homeEditor(
+  'section.thoughts',
+  () => import('../../my-hub/think/ThinkModal.vue'),
+);
+const { component: TaskEditModal, open: launchTask } = homeEditor(
+  'section.watched',
+  () => import('../../task-center/todo/task-edit-modal.vue'),
+);
+
 const cardVersions = new Map<string, number>();
 const homeUser = useUserStore();
 const overviewItems = ref<OverviewItem[]>([]);
@@ -302,6 +357,16 @@ const githubRecentCommitsRef = ref();
 const githubBound = ref(false);
 const githubUsername = ref('');
 
+function editTime(slot?: TimeSlot, date?: string, records?: TimeSlot[]) {
+  void launchTime(() => {
+    if (date && date !== timeTrackerDate.value) return;
+    void timeTrackerModalRef.value?.open(slot, date, records);
+  });
+}
+function openExercise() {
+  void launchExercise(() => exerciseModalRef.value?.open());
+}
+
 function openTimeTracker() {
   if (
     !timeTrackerCardRef.value?.date ||
@@ -309,12 +374,12 @@ function openTimeTracker() {
     timeTrackerCardRef.value?.ignoreClick()
   )
     return;
-  timeTrackerModalRef.value?.open(undefined, timeTrackerCardRef.value.date);
+  editTime(undefined, timeTrackerCardRef.value.date);
 }
 
 async function refreshTimeTracker() {
   if (!homeCards.enabled('section.time')) return;
-  await timeTrackerCardRef.value?.loadData();
+  await timeTrackerCardRef.value?.loadData?.();
 }
 
 // 本地缓存的 GitHub 绑定决策 + 用户名：秒填，让最近提交区块与其它区块同时出现
@@ -378,7 +443,12 @@ const githubBindingRequest = useHomeRequest({
 const editingWatchedTask = ref<null | Task>(null);
 
 function openEditTaskModal(task: Task) {
-  if (!taskBusy.value.has(task.id)) editingWatchedTask.value = task;
+  if (taskBusy.value.has(task.id)) return;
+  void launchTask(() => {
+    if (!taskBusy.value.has(task.id))
+      editingWatchedTask.value =
+        watchedTasks.value.find((item) => item.id === task.id) ?? null;
+  }, task.id);
 }
 
 const refreshTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -418,14 +488,11 @@ function replaceWatched(task: Task) {
   if (index !== -1) watchedTasks.value[index] = task;
 }
 
-function openNewThought() {
-  editingThoughtId.value = null;
-  thinkModalVisible.value = true;
-}
-
-function openThinkModal(id: string) {
-  editingThoughtId.value = id;
-  thinkModalVisible.value = true;
+function openThinkModal(id: null | string) {
+  void launchThought(() => {
+    editingThoughtId.value = id;
+    thinkModalVisible.value = true;
+  }, id);
 }
 
 function onThoughtSaved() {
@@ -506,6 +573,8 @@ function setupCardRefresh(item: OverviewItem) {
 
 function pauseOverview() {
   dataGeneration++;
+  openRevision++;
+  openingEditor.value = '';
   refreshTimers.forEach((timer) => clearTimeout(timer));
   refreshTimers.clear();
   overviewItems.value.forEach((item) => {
@@ -559,8 +628,14 @@ function startNowTimer() {
 }
 onMounted(startNowTimer);
 
+const needsOverview = () =>
+  homeCards.enabled('section.github') ||
+  homeCards.items.some(
+    (item) => item.group === 'overview' && item.isEnabled === 1,
+  );
 const overviewRequest = useHomeRequest({
-  initialLoading: true,
+  enabled: needsOverview,
+  initialLoading: needsOverview(),
   fetch: getDashboardTasks,
   apply: (tasks) => {
     // GITHUB 卡出现 ⟺ 后端 Redis 决策判定展示（未绑定则无此卡）；以任务列表为准修正本地缓存
@@ -690,7 +765,7 @@ function handleCardClick(item: OverviewItem) {
 
 function handleCardAction(url: string) {
   if (url === ACTION_OPEN_TIME_TRACKER_MODAL) {
-    timeTrackerModalRef.value?.open();
+    editTime();
   } else if (url === ACTION_OPEN_EXERCISE_MODAL) {
     // 点击「今日运动」标题进入运动页面，而非弹出录入弹窗
     navTo({ url: '/record/exercise' });
@@ -711,7 +786,7 @@ function refreshCardsByTypes(types: string[]) {
 
 function handleTimeTrackerSuccess() {
   // 1. 时迹区块
-  void timeTrackerCardRef.value?.loadData(true);
+  void timeTrackerCardRef.value?.loadData?.(true);
   // 2. 时迹波及的卡片（写入后刷新使旧请求失效）
   refreshCardsByTypes(TIME_TRACKER_RELATED_CARDS);
   // 3. 运动区块（时迹分类可能带运动明细）
@@ -876,7 +951,12 @@ watch(
               type="button"
               class="relative flex min-w-11 items-center justify-center gap-1 rounded-full bg-secondary/60 px-2 py-1 transition-colors before:absolute before:inset-x-0 before:top-1/2 before:h-11 before:-translate-y-1/2 hover:bg-secondary disabled:opacity-50"
               aria-label="记录时迹"
-              :disabled="!timeTrackerDate || timeTrackerCardRef?.loading"
+              :aria-busy="openingEditor === 'section.time'"
+              :disabled="
+                !timeTrackerDate ||
+                timeTrackerCardRef?.loading ||
+                openingEditor === 'section.time'
+              "
               @click.stop="openTimeTracker"
             >
               <span
@@ -885,7 +965,14 @@ watch(
               >
                 {{ timeTrackerCardRef.unrecordedText }}
               </span>
-              <span class="text-sm leading-none text-muted-foreground">+</span>
+              <VbenIcon
+                v-if="openingEditor === 'section.time'"
+                icon="lucide:loader-circle"
+                class="size-4 animate-spin"
+              />
+              <span v-else class="text-sm leading-none text-muted-foreground"
+                >+</span
+              >
             </button>
           </RefreshableCardHeader>
           <div class="flex-1 overflow-hidden p-1.5 pt-0 sm:p-2 sm:pt-0">
@@ -898,7 +985,7 @@ watch(
               :sorting="dragging"
               :now-minutes="nowMinutes"
               :today="timeTrackerToday"
-              @success="handleTimeTrackerSuccess"
+              @edit="editTime"
               @update:date="(v) => (timeTrackerDate = v)"
             />
           </div>
@@ -1016,13 +1103,19 @@ watch(
                 </span>
                 <button
                   :disabled="taskBusy.has(task.id)"
-                  class="cursor-pointer break-all text-left text-xs font-medium leading-snug text-foreground transition-colors hover:text-primary"
+                  :aria-busy="openingEditor === `section.watched:${task.id}`"
+                  class="relative cursor-pointer break-all text-left text-xs font-medium leading-snug text-foreground transition-colors hover:text-primary"
                   :class="{
                     'text-muted-foreground line-through': task.status === 2,
                   }"
                   @click.stop="openEditTaskModal(task)"
                 >
                   {{ task.title }}
+                  <VbenIcon
+                    v-if="openingEditor === `section.watched:${task.id}`"
+                    icon="lucide:loader-circle"
+                    class="absolute -right-5 top-0 size-4 animate-spin"
+                  />
                 </button>
                 <span
                   v-if="task.projectName"
@@ -1084,9 +1177,15 @@ watch(
               type="button"
               class="flex size-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-primary"
               aria-label="记录闪念"
-              @click.stop="openNewThought"
+              :aria-busy="openingEditor === 'section.thoughts'"
+              @click.stop="openThinkModal(null)"
             >
-              <VbenIcon icon="mdi:plus" class="size-5" />
+              <VbenIcon
+                v-if="openingEditor === 'section.thoughts'"
+                icon="lucide:loader-circle"
+                class="size-5 animate-spin"
+              />
+              <VbenIcon v-else icon="mdi:plus" class="size-5" />
             </button>
           </RefreshableCardHeader>
 
@@ -1131,6 +1230,7 @@ watch(
               type="button"
               v-for="(thought, index) in pinnedThoughts"
               :key="thought.id"
+              :aria-busy="openingEditor === `section.thoughts:${thought.id}`"
               class="group relative flex w-full cursor-pointer items-start gap-2 rounded-xl p-2 text-left transition-all hover:bg-accent hover:text-accent-foreground"
               :style="{ animationDelay: `${index * 50}ms` }"
               @click="openThinkModal(thought.id)"
@@ -1143,7 +1243,18 @@ watch(
               <span
                 class="mt-0.5 flex-shrink-0 whitespace-nowrap text-[10px] text-muted-foreground"
               >
-                {{ formatThoughtTime(thought.createTime) }}
+                <VbenIcon
+                  v-if="openingEditor === `section.thoughts:${thought.id}`"
+                  icon="lucide:loader-circle"
+                  class="absolute right-2 size-4 animate-spin"
+                />
+                <span
+                  :class="{
+                    invisible:
+                      openingEditor === `section.thoughts:${thought.id}`,
+                  }"
+                  >{{ formatThoughtTime(thought.createTime) }}</span
+                >
               </span>
             </button>
           </div>
@@ -1237,9 +1348,15 @@ watch(
               type="button"
               aria-label="新增运动"
               class="flex size-8 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-primary"
-              @click="exerciseModalRef?.open()"
+              :aria-busy="openingEditor === 'section.exercise'"
+              @click.stop="openExercise"
             >
-              <VbenIcon icon="mdi:plus" class="size-5" />
+              <VbenIcon
+                v-if="openingEditor === 'section.exercise'"
+                icon="lucide:loader-circle"
+                class="size-5 animate-spin"
+              />
+              <VbenIcon v-else icon="mdi:plus" class="size-5" />
             </button>
           </RefreshableCardHeader>
           <ExerciseSummaryCard
@@ -1310,23 +1427,25 @@ watch(
       </template>
     </HomeCardSortGrid>
     <TimeTrackerModal
-      v-if="!lockedCardMenu('section.time')"
+      v-if="TimeTrackerModal && !lockedCardMenu('section.time')"
       ref="timeTrackerModalRef"
+      :category-options="timeTrackerCardRef?.categoryOptions"
       @success="handleTimeTrackerSuccess"
     />
     <ExerciseAddModal
-      v-if="!lockedCardMenu('section.exercise')"
+      v-if="ExerciseAddModal && !lockedCardMenu('section.exercise')"
       ref="exerciseModalRef"
       @success="handleExerciseSuccess"
     />
     <ThinkModal
+      v-if="ThinkModal"
       v-model:visible="thinkModalVisible"
       :thought-id="editingThoughtId"
       @saved="onThoughtSaved"
       @deleted="onThoughtDeleted"
     />
     <TaskEditModal
-      v-if="editingWatchedTask"
+      v-if="TaskEditModal && editingWatchedTask"
       :task="editingWatchedTask"
       @close="editingWatchedTask = null"
       @saved="savedWatched"

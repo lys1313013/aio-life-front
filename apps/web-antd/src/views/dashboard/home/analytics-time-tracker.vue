@@ -16,8 +16,11 @@ import {
 import dayjs from 'dayjs';
 
 import { queryByDateRange } from '#/api/core/time-tracker';
-import { listCategories } from '#/api/core/time-tracker-category';
-import TimeTrackerModal from '#/views/time/time-tracker/components/TimeTrackerModal.vue';
+import {
+  listCategories,
+  timeCategoryRevision,
+} from '#/api/core/time-tracker-category';
+import { slotCategories } from '#/views/time/time-tracker/category-tree';
 import {
   freeMinutesBefore,
   freeTimeRanges,
@@ -34,12 +37,11 @@ const props = defineProps<{
   today: string;
 }>();
 const emit = defineEmits<{
-  success: [];
+  edit: [record: TimeSlot, date: string, records: TimeSlot[]];
   'update:date': [value: string];
 }>();
 
 const viewport = ref<HTMLDivElement>();
-const timeTrackerModalRef = ref<InstanceType<typeof TimeTrackerModal>>();
 const displayedDate = ref('');
 // 空值跟随今天，历史日期在刷新和返回首页时保留。
 let selectedDate = '';
@@ -90,13 +92,19 @@ function targetDate() {
   return selectedDate || dayjs().format('YYYY-MM-DD');
 }
 
+const categoriesRevision = ref(-1);
 const request = useHomeRequest({
   intervalSeconds: 300,
   initialLoading: true,
   onStart: () => {
     requestedDate = targetDate();
   },
+  onResume() {
+    if (categoriesRevision.value !== timeCategoryRevision.value)
+      void loadData();
+  },
   fetch: async () => {
+    const revision = timeCategoryRevision.value;
     const today = dayjs().format('YYYY-MM-DD');
     const date = requestedDate;
     const startDate = shiftDate(date, -1);
@@ -110,10 +118,10 @@ const request = useHomeRequest({
       days[day] = [];
     }
     for (const record of records) days[record.date]?.push(record);
-    return { date, days, nextCategories };
+    return { date, days, nextCategories, revision };
   },
-  apply: ({ date, days, nextCategories }) => {
-    if (date !== targetDate()) {
+  apply: ({ date, days, nextCategories, revision }) => {
+    if (date !== targetDate() || revision !== timeCategoryRevision.value) {
       void Promise.resolve().then(() => loadData(true));
       return;
     }
@@ -121,6 +129,7 @@ const request = useHomeRequest({
       animateChartDate.value = displayedDate.value ? '' : date;
       snapshots.value = days;
       categories.value = nextCategories;
+      categoriesRevision.value = revision;
       display(date);
     };
     // 滑动时保留两侧已有图表，吸附完成后再更新数据和标题。
@@ -261,10 +270,11 @@ function handleWheel(event: WheelEvent) {
 
 function handleEditRecord(record: TimeSlot) {
   if (loading.value || ignoreClick()) return;
-  timeTrackerModalRef.value?.open(
+  emit(
+    'edit',
     record,
     displayedDate.value,
-    snapshots.value[displayedDate.value],
+    snapshots.value[displayedDate.value] ?? [],
   );
 }
 
@@ -294,6 +304,13 @@ onBeforeUnmount(() => {
 });
 
 defineExpose({
+  categoryOptions: computed(() =>
+    loaded.value &&
+    !failed.value &&
+    categoriesRevision.value === timeCategoryRevision.value
+      ? slotCategories(categories.value)
+      : undefined,
+  ),
   date: displayedDate,
   unrecordedText,
   ignoreClick,
@@ -360,7 +377,6 @@ defineExpose({
         </div>
       </div>
     </div>
-    <TimeTrackerModal ref="timeTrackerModalRef" @success="emit('success')" />
   </div>
 </template>
 

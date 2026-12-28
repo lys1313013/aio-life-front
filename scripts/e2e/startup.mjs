@@ -231,6 +231,23 @@ try {
       '菜单失败仅提示一次，遮罩清除，无未处理拒绝，刷新后重新鉴权进入首页',
     );
   }
+  async function checkHomeRequests(page, timeEnabled) {
+    if (process.env.STARTUP_BASELINE === '1') return;
+    const paths = await page.evaluate(() =>
+      performance
+        .getEntriesByType('resource')
+        .map((e) => new URL(e.name).pathname),
+    );
+    assert.equal(
+      paths.filter((path) => path === '/api/timeTrackerCategory/all').length,
+      timeEnabled ? 1 : 0,
+      '仅时迹卡片启用时读取一次分类',
+    );
+    assert.ok(
+      !paths.includes('/api/dashboard/tasks'),
+      '未启用概览和提交时跳过目录',
+    );
+  }
   async function measure(page, phase) {
     await page.waitForLoadState('networkidle');
     const resources = await page.evaluate(() =>
@@ -290,6 +307,7 @@ try {
   const restored = await open(state);
   await restored.getByText('首屏测试闪念', { exact: true }).waitFor();
   const authenticated = await measure(restored, 'cold home');
+  await checkHomeRequests(restored, false);
   assert.ok(authenticated.has(manifest[home].file));
   assert.ok(!authenticated.has(manifest[policy].file));
   await restored.goto(`${origin}/#/auth/policy?kind=privacy`);
@@ -316,6 +334,7 @@ try {
   await chart.locator('.time-day-page-active canvas').first().waitFor();
   await chart.getByText('首屏测试闪念', { exact: true }).waitFor();
   const withChart = await measure(chart, 'cold home + time');
+  await checkHomeRequests(chart, true);
   const time =
     manifest['src/views/dashboard/home/analytics-time-tracker.vue'].file;
   assert.ok(withChart.has(time));

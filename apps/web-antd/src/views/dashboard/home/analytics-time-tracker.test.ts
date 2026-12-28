@@ -3,6 +3,8 @@ import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import dayjs from 'dayjs';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+import { timeCategoryRevision } from '#/api/core/time-tracker-category';
+
 import TimeTracker from './analytics-time-tracker.vue';
 
 const mocks = vi.hoisted(() => ({
@@ -11,9 +13,10 @@ const mocks = vi.hoisted(() => ({
   render: vi.fn(),
 }));
 vi.mock('#/api/core/time-tracker', () => ({ queryByDateRange: mocks.records }));
-vi.mock('#/api/core/time-tracker-category', () => ({
-  listCategories: mocks.categories,
-}));
+vi.mock('#/api/core/time-tracker-category', async () => {
+  const { ref } = await import('vue');
+  return { listCategories: mocks.categories, timeCategoryRevision: ref(0) };
+});
 vi.mock('@vben/icons', () => ({
   IconifyIcon: { props: ['icon'], template: '<svg :data-icon="icon" />' },
 }));
@@ -23,9 +26,6 @@ vi.mock('@vben/plugins/echarts', () => ({
     getChartInstance: () => null,
     renderEcharts: mocks.render,
   }),
-}));
-vi.mock('#/views/time/time-tracker/components/TimeTrackerModal.vue', () => ({
-  default: { template: '<div />' },
 }));
 beforeEach(() => {
   vi.clearAllMocks();
@@ -75,6 +75,47 @@ it('明细只显示时间、时长和分类图标，提示和编辑名称保留�
   expect(row.get('svg').attributes('data-icon')).toBe('lucide:code');
   expect(row.attributes('title')).toBe('工作 / 开发');
   expect(row.attributes('aria-label')).toBe('编辑时迹 01:00 31m 工作 / 开发');
+});
+
+it('编辑使用卡片当前日期、记录与分类，不再挂载第二个弹窗', async () => {
+  const wrapper = mountCard();
+  await flushPromises();
+  await currentRecord(wrapper).trigger('click');
+  const date = dayjs().format('YYYY-MM-DD');
+  const record = expect.objectContaining({ id: '9223372036854775806', date });
+  expect(wrapper.emitted('edit')).toEqual([[record, date, [record]]]);
+  expect(wrapper.vm.categoryOptions).toMatchObject([
+    { id: 'category', name: '工作' },
+  ]);
+  expect(mocks.categories).toHaveBeenCalledOnce();
+});
+
+it('本地修改分类后，短时间返回也更新卡片与编辑器快照', async () => {
+  const wrapper = mountCard();
+  await flushPromises();
+  const visibility = vi
+    .spyOn(document, 'visibilityState', 'get')
+    .mockReturnValue('hidden');
+  try {
+    document.dispatchEvent(new Event('visibilitychange'));
+    timeCategoryRevision.value++;
+    await flushPromises();
+    expect(wrapper.vm.categoryOptions).toBeUndefined();
+    expect(mocks.categories).toHaveBeenCalledOnce();
+    mocks.categories.mockResolvedValueOnce([
+      { id: 'category', name: '更新后分类', isTrackTime: 1, color: '#556677' },
+    ]);
+    visibility.mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await flushPromises();
+    expect(mocks.categories).toHaveBeenCalledTimes(2);
+    expect(wrapper.vm.categoryOptions).toMatchObject([
+      { id: 'category', name: '更新后分类' },
+    ]);
+    expect(currentRecord(wrapper).attributes('title')).toBe('更新后分类');
+  } finally {
+    visibility.mockRestore();
+  }
 });
 
 it('待记录时长累加零点至当前分钟的空档，时钟更新不重新请求', async () => {

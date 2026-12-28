@@ -41,6 +41,7 @@ import {
   requirePinnedRows,
   sortMemberships,
 } from './business-card-data';
+import { businessSkeleton } from './BusinessCardSkeleton.vue';
 import BusinessListCard from './BusinessListCard.vue';
 
 const props = defineProps<{ only?: string }>();
@@ -334,10 +335,8 @@ const membershipRecord = computed(
       "
       @visibility="cardVisibility[card.key] = $event"
       :title="card.title"
-      :skeleton-count="
-        card.key === 'membership' ? 4 : card.key === 'goal' ? 3 : 1
-      "
-      :skeleton-row-height="card.key === 'anniversary' ? 56 : 64"
+      :skeleton-count="businessSkeleton(card.key).count"
+      :skeleton-row-height="businessSkeleton(card.key).rowHeight"
       :goal="card.key === 'goal'"
       :icon="card.icon"
       :media="card.key === 'reading' || card.key === 'movie'"
