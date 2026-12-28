@@ -380,6 +380,10 @@ watch(
         if (newSlot.title !== oldSlot.title) {
           formState.value.title = newSlot.title;
         }
+        // 日列表可以省略备注。同一条记录的详情到达后补齐，避免只改标题时清空备注。
+        if (newSlot.description !== oldSlot.description) {
+          formState.value.description = newSlot.description ?? '';
+        }
         // 同步更新时间字段
         if (
           newSlot.date !== oldSlot.date ||

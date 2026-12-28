@@ -1,7 +1,18 @@
 import type { ApiRequests, TimeTrackerCategoryOrderVO } from '#/api/payload';
 
+import { ref } from 'vue';
+
 import { pickPayload, pickPayloadList } from '#/api/payload';
 import { requestClient } from '#/api/request';
+
+// 仅记录本地成功写入的版本，不跨页面或账号缓存分类数据。
+export const timeCategoryRevision = ref(0);
+
+async function changeCategory<T>(operation: Promise<T>): Promise<T> {
+  const result = await operation;
+  timeCategoryRevision.value++;
+  return result;
+}
 
 /**
  * 时间追踪分类实体
@@ -52,9 +63,11 @@ export async function listHiddenCategories(): Promise<
 export async function saveCategory(
   data: ApiRequests['TimeTrackerCategoryCreateReq'],
 ): Promise<boolean> {
-  return await requestClient.post(
-    '/timeTrackerCategory',
-    pickPayload('TimeTrackerCategoryCreateReq', normalizeParent(data)),
+  return changeCategory(
+    requestClient.post(
+      '/timeTrackerCategory',
+      pickPayload('TimeTrackerCategoryCreateReq', normalizeParent(data)),
+    ),
   );
 }
 
@@ -64,9 +77,11 @@ export async function saveCategory(
 export async function updateCategory(
   data: ApiRequests['TimeTrackerCategoryUpdateReq'],
 ): Promise<boolean> {
-  return await requestClient.put(
-    '/timeTrackerCategory',
-    pickPayload('TimeTrackerCategoryUpdateReq', normalizeParent(data)),
+  return changeCategory(
+    requestClient.put(
+      '/timeTrackerCategory',
+      pickPayload('TimeTrackerCategoryUpdateReq', normalizeParent(data)),
+    ),
   );
 }
 
@@ -74,7 +89,7 @@ export async function updateCategory(
  * 删除分类
  */
 export async function deleteCategory(id: string): Promise<boolean> {
-  return await requestClient.delete(`/timeTrackerCategory/${id}`);
+  return changeCategory(requestClient.delete(`/timeTrackerCategory/${id}`));
 }
 
 /**
@@ -83,9 +98,11 @@ export async function deleteCategory(id: string): Promise<boolean> {
 export async function reSortCategories(
   list: ApiRequests['TimeTrackerCategorySortReq'][],
 ): Promise<void> {
-  return await requestClient.post(
-    '/timeTrackerCategory/reSort',
-    pickPayloadList('TimeTrackerCategorySortReq', list),
+  return changeCategory(
+    requestClient.post(
+      '/timeTrackerCategory/reSort',
+      pickPayloadList('TimeTrackerCategorySortReq', list),
+    ),
   );
 }
 
@@ -104,30 +121,38 @@ export async function adminListCategories(): Promise<
 export async function adminSaveCategory(
   data: ApiRequests['TimeTrackerCategoryAdminCreateReq'],
 ): Promise<boolean> {
-  return await requestClient.post(
-    '/timeTrackerCategory/admin',
-    pickPayload('TimeTrackerCategoryAdminCreateReq', normalizeParent(data)),
+  return changeCategory(
+    requestClient.post(
+      '/timeTrackerCategory/admin',
+      pickPayload('TimeTrackerCategoryAdminCreateReq', normalizeParent(data)),
+    ),
   );
 }
 
 export async function adminMoveCategory(
   data: ApiRequests['TimeTrackerCategoryAdminMoveReq'],
 ): Promise<TimeTrackerCategoryOrderVO[]> {
-  return await requestClient.put(
-    '/timeTrackerCategory/admin/order',
-    pickPayload('TimeTrackerCategoryAdminMoveReq', data),
+  return changeCategory(
+    requestClient.put(
+      '/timeTrackerCategory/admin/order',
+      pickPayload('TimeTrackerCategoryAdminMoveReq', data),
+    ),
   );
 }
 
 export async function adminUpdateCategory(
   data: ApiRequests['TimeTrackerCategoryAdminUpdateReq'] & { id: string },
 ): Promise<boolean> {
-  return await requestClient.put(
-    `/timeTrackerCategory/admin/${data.id}`,
-    pickPayload('TimeTrackerCategoryAdminUpdateReq', normalizeParent(data)),
+  return changeCategory(
+    requestClient.put(
+      `/timeTrackerCategory/admin/${data.id}`,
+      pickPayload('TimeTrackerCategoryAdminUpdateReq', normalizeParent(data)),
+    ),
   );
 }
 
 export async function adminDeleteCategory(id: string): Promise<boolean> {
-  return await requestClient.delete(`/timeTrackerCategory/admin/${id}`);
+  return changeCategory(
+    requestClient.delete(`/timeTrackerCategory/admin/${id}`),
+  );
 }

@@ -143,6 +143,24 @@ describe('时迹编辑器的闭区间输入', () => {
     wrapper.unmount();
   });
 
+  it('同一条时迹从日列表切到完整详情后，提交保留详情备注', async () => {
+    const wrapper = mountForm(540, 569);
+    const slot = { ...wrapper.props('slot'), description: '模拟详情备注' };
+    await wrapper.setProps({ slot });
+    await wrapper.setProps({ slot: { ...slot, title: '只改标题' } });
+    wrapper.getComponent(Form).vm.$emit('finish');
+    await flushPromises();
+    expect(wrapper.emitted('save')).toEqual([
+      [
+        expect.objectContaining({
+          title: '只改标题',
+          description: '模拟详情备注',
+        }),
+      ],
+    ]);
+    wrapper.unmount();
+  });
+
   it('切换日期时重置手动修改的时间，即使两天推荐时间相同', async () => {
     const wrapper = mountForm(540, 569);
     wrapper

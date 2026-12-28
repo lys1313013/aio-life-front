@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { TimeSlot, TimeSlotFormData } from '../types';
+import type { TimeSlot, TimeSlotCategory, TimeSlotFormData } from '../types';
 
 import { computed, onMounted, onUnmounted, ref, useId } from 'vue';
 
@@ -19,11 +19,12 @@ import {
 import { listCategories } from '#/api/core/time-tracker-category';
 import { AppModal as Modal } from '#/components/app-modal';
 
-import { defaultConfig } from '../config';
+import { slotCategories } from '../category-tree';
 import { endBounds, freeTimeRanges } from '../time-selection';
 import { isValidSlot } from '../utils';
 import TimeSlotEditForm from './TimeSlotEditForm.vue';
 
+const props = defineProps<{ categoryOptions?: TimeSlotCategory[] }>();
 const emit = defineEmits(['success']);
 const CalendarIcon = createIconifyIcon('lucide:calendar');
 const dateInputId = useId();
@@ -33,7 +34,7 @@ const loading = ref(false);
 const editingSlot = ref<null | TimeSlot>(null);
 const existingSlots = ref<TimeSlot[]>([]);
 const isMobile = ref(window.innerWidth < 1024);
-const categories = ref(defaultConfig.categories);
+const categories = ref<TimeSlotCategory[]>([]);
 const isEditMode = ref(false);
 const centeredMessageStyle = {
   position: 'fixed' as const,
@@ -44,35 +45,11 @@ const centeredMessageStyle = {
   transform: 'translateY(-50%)',
 };
 
-// 加载分类配置
-const loadCategories = async () => {
-  try {
-    const data = await listCategories(true);
-    if (data) {
-      categories.value = data.map((cat) => {
-        const isPublic = cat.preset === true;
-        const isOverride = !!cat.templateId;
-        return {
-          id: cat.id as string,
-          parentId: cat.parentId,
-          realId: cat.id as string,
-          name: cat.name,
-          color: cat.color,
-          icon: cat.icon,
-          description: cat.description,
-          isTrackTime: cat.isTrackTime === 1,
-          categoryType: isPublic ? 'public' : isOverride ? 'public' : 'private',
-          isOverridden: isOverride,
-          isHidden: cat.isEnabled === 0,
-          originalId: cat.templateId?.toString() || cat.id,
-          sortOrder: cat.sortOrder,
-        };
-      }) as any;
-    }
-  } catch (error) {
-    console.error('加载分类配置失败:', error);
-  }
-};
+// 编辑期间使用打开时的分类快照。概览快捷入口可能没有相应的时迹卡片。
+async function loadCategories() {
+  categories.value =
+    props.categoryOptions ?? slotCategories(await listCategories(true));
+}
 
 const dateFormat = computed(() => {
   const date = dayjs(editingSlot.value?.date);
@@ -88,7 +65,6 @@ const updateIsMobile = () => {
 
 onMounted(() => {
   window.addEventListener('resize', updateIsMobile);
-  loadCategories();
 });
 
 onUnmounted(() => {
@@ -118,7 +94,10 @@ const open = async (
       style: centeredMessageStyle,
     });
     try {
-      const result = await recommendNext({ date: targetDate });
+      const [result] = await Promise.all([
+        recommendNext({ date: targetDate }),
+        loadCategories(),
+      ]);
       if (!result.recommend) {
         message.info({
           content: '该天已录入完毕',
@@ -154,7 +133,13 @@ const open = async (
   editingSlot.value = { ...slot };
 
   // 异步加载数据
-  const promises: Promise<void>[] = [];
+  const promises: Promise<void>[] = [
+    loadCategories().catch(() => {
+      // 请求客户端已提示。分类不完整时不能用旧数据提交。
+      visible.value = false;
+      editingSlot.value = null;
+    }),
+  ];
 
   if (contextExistingSlots) {
     existingSlots.value = contextExistingSlots;
@@ -278,18 +263,29 @@ const handleSave = async (formData: TimeSlotFormData) => {
           original.relateType !== newSlot.relateType;
         const exercisesChanged =
           newSlot.exercises !== undefined &&
-          JSON.stringify(newSlot.exercises) !== JSON.stringify(original.exercises ?? []);
+          JSON.stringify(newSlot.exercises) !==
+            JSON.stringify(original.exercises ?? []);
         if (exercisesChanged && !original.exerciseVersion) {
           message.error('未取得运动明细版本，请重新打开时迹');
           return;
         }
         await update({
           id: newSlot.id,
-          ...(newSlot.startMinute !== original.startMinute && { startMinute: newSlot.startMinute }),
-          ...(newSlot.endMinute !== original.endMinute && { endMinute: newSlot.endMinute }),
-          ...(newSlot.categoryId !== original.categoryId && { categoryId: newSlot.categoryId }),
-          ...((newSlot.title ?? '') !== (original.title ?? '') && { title: newSlot.title || null }),
-          ...((newSlot.description ?? '') !== (original.description ?? '') && { description: newSlot.description || null }),
+          ...(newSlot.startMinute !== original.startMinute && {
+            startMinute: newSlot.startMinute,
+          }),
+          ...(newSlot.endMinute !== original.endMinute && {
+            endMinute: newSlot.endMinute,
+          }),
+          ...(newSlot.categoryId !== original.categoryId && {
+            categoryId: newSlot.categoryId,
+          }),
+          ...((newSlot.title ?? '') !== (original.title ?? '') && {
+            title: newSlot.title || null,
+          }),
+          ...((newSlot.description ?? '') !== (original.description ?? '') && {
+            description: newSlot.description || null,
+          }),
           ...(relationChanged && {
             relateId: newSlot.relateId ?? null,
             relateType: newSlot.relateType ?? null,

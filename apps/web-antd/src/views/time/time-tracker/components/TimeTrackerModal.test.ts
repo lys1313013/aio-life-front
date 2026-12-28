@@ -78,6 +78,21 @@ describe('新增时迹前检查当天剩余时间', () => {
     vi.restoreAllMocks();
   });
 
+  it('挂载不查询分类，打开时复用当前页面的分类快照', async () => {
+    const categoryOptions = [{ id: 'read', name: '阅读', color: '#445566' }];
+    const wrapper = mount(TimeTrackerModal, { props: { categoryOptions } });
+    await flushPromises();
+    expect(mocks.listCategories).not.toHaveBeenCalled();
+    const slot = { ...recommendation(30, 59), id: '9007199254740993' };
+    await wrapper.vm.open(slot, slot.date, [slot]);
+    await flushPromises();
+    expect(mocks.listCategories).not.toHaveBeenCalled();
+    expect(wrapper.getComponent(TimeSlotEditForm).props('categories')).toEqual(
+      categoryOptions,
+    );
+    wrapper.unmount();
+  });
+
   it('满日仅提示，等待检查结果时也不创建编辑弹窗', async () => {
     const result = {
       recommend: null,
@@ -301,6 +316,30 @@ describe('时迹服务端 ID', () => {
     wrapper.unmount();
     log.mockRestore();
   });
+  it.each([
+    ['只改标题', '原备注', { title: '新标题' }],
+    ['同时清空备注', '', { title: '新标题', description: null }],
+  ] as const)(
+    '编辑时迹%s时仅提交变化的字段',
+    async (_, description, changes) => {
+      const record = { ...recommendation(540, 569), id: '9007199254740993' };
+      mocks.getById.mockResolvedValue({ ...record, description: '原备注' });
+      mocks.update.mockResolvedValueOnce(undefined);
+      const wrapper = mount(TimeTrackerModal);
+      await wrapper.vm.open(record, record.date, [record]);
+      wrapper.getComponent(TimeSlotEditForm).vm.$emit('save', {
+        ...record,
+        title: '新标题',
+        description,
+      });
+      await flushPromises();
+      expect(mocks.update).toHaveBeenCalledExactlyOnceWith({
+        id: record.id,
+        ...changes,
+      });
+      wrapper.unmount();
+    },
+  );
   it('编辑保留历史 ID，保存失败不发出成功事件', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const record = { ...recommendation(540, 569), id: 'legacy-id' };

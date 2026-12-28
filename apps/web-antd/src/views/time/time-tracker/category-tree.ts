@@ -1,5 +1,27 @@
 import type { TimeSlot, TimeSlotCategory } from './types';
 
+import type { TimeTrackerCategoryEntity } from '#/api/core/time-tracker-category';
+
+export function slotCategories(
+  rows: TimeTrackerCategoryEntity[],
+): TimeSlotCategory[] {
+  return rows.map((row) => ({
+    id: row.id!,
+    parentId: row.parentId,
+    realId: row.id,
+    name: row.name,
+    color: row.color,
+    icon: row.icon,
+    description: row.description,
+    isTrackTime: row.isTrackTime === 1,
+    categoryType: row.preset || row.templateId ? 'public' : 'private',
+    isOverridden: !!row.templateId,
+    isHidden: row.isEnabled === 0,
+    originalId: row.templateId || row.id,
+    sortOrder: row.sortOrder,
+  }));
+}
+
 interface CategoryNode {
   id?: string;
   parentId?: null | string;
@@ -35,7 +57,9 @@ export function categoryMatches(
 export function orderCategoryTree<T extends CategoryNode>(
   categories: T[],
 ): T[] {
-  const sorted = [...categories].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+  const sorted = [...categories].sort(
+    (a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0),
+  );
   const roots = sorted.filter((category) => isRootCategory(category));
   const result = roots.flatMap((root) => [
     root,

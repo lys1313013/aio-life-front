@@ -4,6 +4,7 @@ import type { DragOperation, TimeSlot } from './types';
 import {
   computed,
   nextTick,
+  onActivated,
   onDeactivated,
   onMounted,
   onUnmounted,
@@ -40,10 +41,13 @@ import {
   save,
   update,
 } from '#/api/core/time-tracker';
-import { listCategories } from '#/api/core/time-tracker-category';
+import {
+  listCategories,
+  timeCategoryRevision,
+} from '#/api/core/time-tracker-category';
 import GlobalFloatBtn from '#/components/global-float-btn/index.vue';
 
-import { categoryMatches, categoryPath } from './category-tree';
+import { categoryMatches, categoryPath, slotCategories } from './category-tree';
 import CategoryFilter from './components/CategoryFilter.vue';
 import CategoryTrendLineChart from './components/CategoryTrendLineChart.vue';
 import DailyCategoryBarChart from './components/DailyCategoryBarChart.vue';
@@ -131,32 +135,21 @@ const quotes = [
 ];
 
 // 配置
-const config = ref(defaultConfig);
+const config = ref({ ...defaultConfig });
+const categoriesRevision = ref(-1);
+const categoriesLoaded = computed(
+  () => categoriesRevision.value === timeCategoryRevision.value,
+);
+let preparingCategories: Promise<void> | undefined;
 
 // 加载分类配置
 const loadCategories = async () => {
+  const revision = timeCategoryRevision.value;
   try {
     const data = await listCategories(true);
-    if (data) {
-      config.value.categories = data.map((item) => {
-        const isPublic = item.preset === true;
-        const isOverride = !!item.templateId;
-        return {
-          id: item.id as string,
-          parentId: item.parentId,
-          realId: item.id as string,
-          name: item.name,
-          color: item.color,
-          icon: item.icon,
-          description: item.description,
-          isTrackTime: item.isTrackTime === 1,
-          categoryType: isPublic ? 'public' : isOverride ? 'public' : 'private',
-          isOverridden: isOverride,
-          isHidden: item.isEnabled === 0,
-          originalId: item.templateId?.toString() || item.id,
-          sortOrder: item.sortOrder,
-        };
-      });
+    if (data && revision === timeCategoryRevision.value) {
+      config.value.categories = slotCategories(data);
+      categoriesRevision.value = revision;
 
       // 如果当前默认分类不在新加载的分类中，则将第一个分类设为默认分类
       if (
@@ -447,32 +440,44 @@ const getCurrentSelectedDate = () => {
   return selectedDate.value.format('YYYY-MM-DD');
 };
 
-// 生命周期
-onMounted(async () => {
-  currentQuote.value = quotes[Math.floor(Math.random() * quotes.length)] || '';
-  await loadCategories();
-  loadData();
-  startCurrentTimeUpdater();
+// 分类与当期、上期记录并行请求。直到本次分类就绪才提交记录，避免先显示错误的分类。
+let active = false;
+function activateTracker() {
+  if (active) return;
+  active = true;
+  if (!categoriesLoaded.value) preparingCategories = loadCategories();
+  syncClock();
   updateIsMobile();
+  document.addEventListener('visibilitychange', syncClock);
   window.addEventListener('resize', updateIsMobile);
   window.addEventListener('resize', updateMobileTimelineHeight);
   window.addEventListener('resize', syncTimelineHeight);
-  nextTick(() => {
-    updateMobileTimelineHeight();
-    syncTimelineHeight();
-  });
-});
+  void nextTick(syncTimelineHeight);
+}
 
-onUnmounted(() => {
-  stopCurrentTimeUpdater();
-  removeTrackPointerListeners();
+function suspendTracker() {
+  active = false;
+  syncClock();
+  document.removeEventListener('visibilitychange', syncClock);
   window.removeEventListener('resize', updateIsMobile);
   window.removeEventListener('resize', updateMobileTimelineHeight);
   window.removeEventListener('resize', syncTimelineHeight);
+  removeTrackPointerListeners();
+}
+
+onMounted(() => {
+  currentQuote.value = quotes[Math.floor(Math.random() * quotes.length)] || '';
+  activateTracker();
+  void loadData();
+});
+onActivated(activateTracker);
+onUnmounted(() => {
+  loadGeneration++;
+  suspendTracker();
 });
 
 onDeactivated(() => {
-  removeTrackPointerListeners();
+  suspendTracker();
   const drag = dragOperation.value;
   if (
     drag?.slotId &&
@@ -568,7 +573,10 @@ const loadData = async () => {
       promises.push(query({ condition: { date: prevDate } }));
     }
 
-    const [currentResponse, prevResponse] = await Promise.all(promises);
+    const [currentResponse, prevResponse] = await Promise.all([
+      ...promises,
+      preparingCategories,
+    ]);
     if (generation !== loadGeneration) return;
 
     timeSlots.value = currentResponse;
@@ -584,7 +592,6 @@ const loadData = async () => {
   } finally {
     if (generation === loadGeneration) {
       loading.value = false; // 结束加载
-      trendRefreshKey.value++;
       nextTick(() => syncTimelineHeight());
     }
   }
@@ -666,22 +673,18 @@ const disabledDate = (_current: dayjs.Dayjs) => {
 };
 
 // 当前时间更新器
-let timeUpdater: number;
-const startCurrentTimeUpdater = () => {
+let timeUpdater: number | undefined;
+function syncClock() {
+  window.clearInterval(timeUpdater);
+  timeUpdater = undefined;
+  if (!active || document.visibilityState === 'hidden') return;
   const updateCurrentTime = () => {
     const now = new Date();
     currentTime.value = now.getHours() * 60 + now.getMinutes();
   };
-
   updateCurrentTime();
-  timeUpdater = setInterval(updateCurrentTime, 60_000) as unknown as number; // 每分钟更新一次
-};
-
-const stopCurrentTimeUpdater = () => {
-  if (timeUpdater) {
-    clearInterval(timeUpdater);
-  }
-};
+  timeUpdater = window.setInterval(updateCurrentTime, 60_000);
+}
 
 const updateIsMobile = () => {
   isMobile.value = window.innerWidth < 1024;
@@ -1072,6 +1075,7 @@ const handleTrackPointerUp = async () => {
           const { id: _id, ...payload } = newSlot;
           newSlot.id = await save(payload);
           timeSlots.value.push(newSlot);
+          trendRefreshKey.value++;
         } catch (error) {
           console.error('创建时间段失败', error);
         } finally {
@@ -1178,6 +1182,7 @@ const handleAddSlot = async () => {
 };
 
 const handleModalSuccess = () => {
+  trendRefreshKey.value++;
   loadData();
 };
 
@@ -1845,7 +1850,11 @@ const getDaySlots = (date: string): TimeSlot[] => {
     <GlobalFloatBtn @click="handleAddSlot" :disabled="loading" />
 
     <!-- 时间段编辑模态框 -->
-    <TimeTrackerModal ref="timeTrackerModalRef" @success="handleModalSuccess" />
+    <TimeTrackerModal
+      ref="timeTrackerModalRef"
+      :category-options="categoriesLoaded ? config.categories : undefined"
+      @success="handleModalSuccess"
+    />
   </div>
 </template>
 

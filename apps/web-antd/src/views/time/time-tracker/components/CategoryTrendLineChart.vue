@@ -3,14 +3,13 @@ import type { EchartsUIType } from '@vben/plugins/echarts';
 
 import type { MergedCategory, TimeSlot, TimeSlotCategory } from '../types';
 
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 
 import { EchartsUI, useEcharts } from '@vben/plugins/echarts';
 
 import { Card } from 'ant-design-vue';
 import dayjs from 'dayjs';
 import isoWeek from 'dayjs/plugin/isoWeek';
-import weekOfYear from 'dayjs/plugin/weekOfYear';
 
 import { queryByDateRange } from '#/api/core/time-tracker';
 
@@ -28,48 +27,53 @@ interface Props {
 
 const props = defineProps<Props>();
 
-dayjs.extend(weekOfYear);
 dayjs.extend(isoWeek);
 
 const chartRef = ref<EchartsUIType>();
 const { renderEcharts } = useEcharts(chartRef);
-const loading = ref(false);
-const trendData = ref<TimeSlot[]>([]);
+const loading = ref(true);
+const trendData = shallowRef<TimeSlot[]>([]);
+const periods = computed(() => {
+  const unit = props.statMode === 'week' ? 'isoWeek' : props.statMode;
+  return Array.from({ length: 10 }, (_, i) => {
+    const date = props.selectedDate.subtract(9 - i, props.statMode);
+    return {
+      start: date.startOf(unit).format('YYYY-MM-DD'),
+      end: date.endOf(unit).format('YYYY-MM-DD'),
+      label:
+        unit === 'isoWeek'
+          ? `${date.isoWeek()}周`
+          : date.format(unit === 'day' ? 'MM/DD' : 'M月'),
+    };
+  });
+});
 
-const fetchTrendData = async () => {
-  loading.value = true;
-  try {
-    let startDate: string;
-    let endDate: string;
-
-    if (props.statMode === 'day') {
-      startDate = props.selectedDate.subtract(9, 'day').format('YYYY-MM-DD');
-      endDate = props.selectedDate.format('YYYY-MM-DD');
-    } else if (props.statMode === 'week') {
-      startDate = props.selectedDate
-        .subtract(9, 'week')
-        .startOf('isoWeek')
-        .format('YYYY-MM-DD');
-      endDate = props.selectedDate.endOf('isoWeek').format('YYYY-MM-DD');
-    } else {
-      startDate = props.selectedDate
-        .subtract(9, 'month')
-        .startOf('month')
-        .format('YYYY-MM-DD');
-      endDate = props.selectedDate.endOf('month').format('YYYY-MM-DD');
-    }
-
-    const data = await queryByDateRange({
-      condition: { startDate, endDate },
+// 接口按日期范围返回全部记录，切换分类只需在本地重算。较早的响应不能覆盖新日期。
+watch(
+  [
+    () => periods.value[0]!.start,
+    () => periods.value.at(-1)!.end,
+    () => props.refreshKey,
+  ],
+  async ([startDate, endDate], _, onCleanup) => {
+    let current = true;
+    onCleanup(() => {
+      current = false;
     });
-
-    trendData.value = Array.isArray(data) ? data : (data as any)?.items || [];
-  } catch {
-    trendData.value = [];
-  } finally {
-    loading.value = false;
-  }
-};
+    loading.value = true;
+    try {
+      const rows = await queryByDateRange({
+        condition: { startDate, endDate },
+      });
+      if (current) trendData.value = rows;
+    } catch {
+      if (current) trendData.value = [];
+    } finally {
+      if (current) loading.value = false;
+    }
+  },
+  { immediate: true },
+);
 
 const statistics = computed(() =>
   categoryStatistics(
@@ -78,114 +82,50 @@ const statistics = computed(() =>
     props.selectedFilterCategoryIds,
   ),
 );
-const chartData = computed(() => {
-  const xAxisData: string[] = [];
-  const seriesData: Record<string, number[]> = {};
-
-  const filteredCategories = statistics.value.categories;
-
-  filteredCategories.forEach((cat) => {
-    seriesData[cat.id] = [];
-  });
-
-  if (props.statMode === 'day') {
-    for (let i = 9; i >= 0; i--) {
-      const date = props.selectedDate.subtract(i, 'day');
-      xAxisData.push(date.format('MM/DD'));
-      const dateStr = date.format('YYYY-MM-DD');
-
-      filteredCategories.forEach((cat) => {
-        const duration = statistics.value.timeSlots
-          .filter((s) => s.date === dateStr && s.categoryId === cat.id)
-          .reduce((sum, s) => sum + getSlotDuration(s), 0);
-        seriesData[cat.id]!.push(duration);
-      });
-    }
-  } else if (props.statMode === 'week') {
-    for (let i = 9; i >= 0; i--) {
-      const weekStart = props.selectedDate
-        .subtract(i, 'week')
-        .startOf('isoWeek');
-      const weekEnd = weekStart.endOf('isoWeek');
-      const weekNum = weekStart.isoWeek();
-      xAxisData.push(`${weekNum}周`);
-
-      // 统计该周有记录的天数（不区分分类）
-      const weekDates = new Set(
-        trendData.value
-          .filter((s) => {
-            const d = dayjs(s.date);
-            return (
-              (d.isAfter(weekStart, 'day') || d.isSame(weekStart, 'day')) &&
-              (d.isBefore(weekEnd, 'day') || d.isSame(weekEnd, 'day'))
-            );
-          })
-          .map((s) => s.date),
-      );
-      const activeDays = weekDates.size || 1;
-
-      filteredCategories.forEach((cat) => {
-        const total = statistics.value.timeSlots
-          .filter((s) => {
-            const slotDate = dayjs(s.date);
-            return (
-              s.categoryId === cat.id &&
-              (slotDate.isAfter(weekStart, 'day') ||
-                slotDate.isSame(weekStart, 'day')) &&
-              (slotDate.isBefore(weekEnd, 'day') ||
-                slotDate.isSame(weekEnd, 'day'))
-            );
-          })
-          .reduce((sum, s) => sum + getSlotDuration(s), 0);
-        seriesData[cat.id]!.push(Math.round(total / activeDays));
-      });
-    }
-  } else {
-    for (let i = 9; i >= 0; i--) {
-      const monthStart = props.selectedDate
-        .subtract(i, 'month')
-        .startOf('month');
-      xAxisData.push(monthStart.format('M月'));
-
-      const monthEnd = monthStart.endOf('month');
-
-      // 统计该月有记录的天数（不区分分类）
-      const monthDates = new Set(
-        trendData.value
-          .filter((s) => {
-            const d = dayjs(s.date);
-            return (
-              (d.isAfter(monthStart, 'day') || d.isSame(monthStart, 'day')) &&
-              (d.isBefore(monthEnd, 'day') || d.isSame(monthEnd, 'day'))
-            );
-          })
-          .map((s) => s.date),
-      );
-      const activeDays = monthDates.size || 1;
-
-      filteredCategories.forEach((cat) => {
-        const total = statistics.value.timeSlots
-          .filter((s) => {
-            const slotDate = dayjs(s.date);
-            return (
-              s.categoryId === cat.id &&
-              (slotDate.isAfter(monthStart, 'day') ||
-                slotDate.isSame(monthStart, 'day')) &&
-              (slotDate.isBefore(monthEnd, 'day') ||
-                slotDate.isSame(monthEnd, 'day'))
-            );
-          })
-          .reduce((sum, s) => sum + getSlotDuration(s), 0);
-        seriesData[cat.id]!.push(Math.round(total / activeDays));
-      });
-    }
+// 周、月的分母始终是该周期全部有记录的日期数，不随分类筛选变化。
+const calendar = computed(() => {
+  const byDate = new Map<string, number>();
+  const active = periods.value.map(() => 0);
+  for (const { date } of trendData.value) {
+    if (byDate.has(date)) continue;
+    const index = periods.value.findIndex(
+      ({ start, end }) => date >= start && date <= end,
+    );
+    if (index === -1) continue;
+    byDate.set(date, index);
+    active[index] = (active[index] ?? 0) + 1;
   }
-
-  return { xAxisData, seriesData, filteredCategories };
+  return { active, byDate };
 });
 
-const renderChart = async () => {
-  await nextTick();
+const chartData = computed(() => {
+  const { active, byDate } = calendar.value;
+  const { categories: filteredCategories, timeSlots } = statistics.value;
+  const seriesData = new Map(
+    filteredCategories.map((cat) => [
+      cat.id,
+      Array.from({ length: periods.value.length }, () => 0),
+    ]),
+  );
+  for (const slot of timeSlots) {
+    const index = byDate.get(slot.date);
+    const row = seriesData.get(slot.categoryId);
+    if (row && index !== undefined)
+      row[index] = (row[index] ?? 0) + getSlotDuration(slot);
+  }
+  for (const row of seriesData.values()) {
+    row.forEach((value, index) => {
+      row[index] = Math.round(value / (active[index] || 1));
+    });
+  }
+  return {
+    xAxisData: periods.value.map((period) => period.label),
+    seriesData,
+    filteredCategories,
+  };
+});
+
+function renderChart() {
   if (!chartRef.value) return;
 
   const { xAxisData, seriesData, filteredCategories } = chartData.value;
@@ -199,7 +139,7 @@ const renderChart = async () => {
 
   const series = filteredCategories
     .map((cat) => {
-      const rawData = seriesData[cat.id] || [];
+      const rawData = seriesData.get(cat.id) ?? [];
       const maxVal = Math.max(...rawData, 0);
       return {
         name: getCategoryName(cat.id, statistics.value.categories),
@@ -231,7 +171,7 @@ const renderChart = async () => {
       return sumB - sumA;
     });
 
-  // 无筛选时只展示 Top 8 分类，减少折线杂乱
+  // 没有筛选时只展示前五个分类。
   const displaySeries =
     !props.selectedFilterCategoryIds ||
     props.selectedFilterCategoryIds.length === 0
@@ -265,27 +205,16 @@ const renderChart = async () => {
     series: displaySeries,
   };
 
-  renderEcharts(options as any);
-};
+  void renderEcharts(options as any);
+}
 
 watch(
-  [
-    () => props.statMode,
-    () => props.selectedDate,
-    () => props.selectedFilterCategoryIds,
-    () => props.refreshKey,
-  ],
-  () => {
-    fetchTrendData();
+  () => (loading.value ? undefined : chartData.value),
+  (value) => {
+    if (value) renderChart();
   },
-  { immediate: true },
+  { flush: 'post' },
 );
-
-watch(chartData, () => renderChart(), { immediate: true });
-
-onMounted(() => {
-  renderChart();
-});
 </script>
 
 <template>

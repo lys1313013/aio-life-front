@@ -55,6 +55,13 @@ try {
         exercises: structuredClone(initialExercises),
       };
       let saved;
+      const dayReads = [];
+      let trendReads = 0;
+      let categoryReads = 0;
+      let releaseCategories;
+      const categoryGate = new Promise((resolve) => {
+        releaseCategories = resolve;
+      });
       const fixtures = {
         '/auth/login': { accessToken: 'fixture-time-exercises' },
         '/user/info': {
@@ -150,6 +157,11 @@ try {
         const ok = (data) =>
           route.fulfill({ json: { code: 0, message: null, data } });
         const currentDetail = () => ({ ...detail, ...saved });
+        if (path === '/timeTrackerCategory/all') {
+          categoryReads++;
+          await categoryGate;
+          return ok(fixtures[path]);
+        }
         if (path === `/timeRecord/${recordId}`) {
           if (request.method() === 'PUT') {
             saved = request.postDataJSON();
@@ -160,8 +172,13 @@ try {
         if (
           path === '/timeRecord/query' ||
           path === '/timeRecord/queryByDateRange'
-        )
-          return ok([currentDetail()]);
+        ) {
+          if (path === '/timeRecord/query') {
+            dayReads.push(new URL(request.url()).searchParams.get('date'));
+          } else trendReads++;
+          const { description: _description, ...row } = currentDetail();
+          return ok([row]);
+        }
         if (path in fixtures) return ok(fixtures[path]);
         unexpected.push(`${request.method()} ${path}`);
         return route.fulfill({
@@ -180,6 +197,14 @@ try {
         .filter({ hasText: /^登录$/ })
         .click();
       await page.waitForURL('**/time/time-tracker');
+      try {
+        await expect.poll(() => categoryReads).toBe(1);
+        await expect.poll(() => dayReads.length).toBe(2);
+        assert.equal(new Set(dayReads).size, 2, '当日和前一日各读一次');
+        await expect.poll(() => trendReads).toBe(1);
+      } finally {
+        releaseCategories();
+      }
       await page.evaluate(
         async ({ module, dark }) => {
           const { updatePreferences } = await import(module);
@@ -192,6 +217,11 @@ try {
         .filter({ hasText: '模拟运动记录' })
         .click();
       const main = page.getByRole('dialog', { name: '时迹录入', exact: true });
+      await expect(main.locator('[aria-label="记录备注"]')).toHaveValue(
+        detail.description,
+      );
+      assert.equal(categoryReads, 1, '编辑时使用当前页面的分类');
+      assert.equal(trendReads, 1, '日列表就绪后不重复读取趋势');
       const editor = page.getByRole('dialog', {
         name: '编辑运动组',
         exact: true,
