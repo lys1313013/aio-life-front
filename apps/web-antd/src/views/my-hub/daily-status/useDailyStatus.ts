@@ -145,12 +145,13 @@ export function useDailyStatus(
   });
 
   async function refresh() {
-    today.value = calendarToday();
-    const target = year.value;
     const ticket = ++readVersion;
-    loading.value = true;
-    error.value = '';
     try {
+      // 同一作用域内初始化和读取，避免微信二次转译时把压缩后的结果变量提升并遮蔽 today。
+      today.value = calendarToday();
+      const target = year.value;
+      loading.value = true;
+      error.value = '';
       const result = await listDailyStatus(
         `${target}-01-01`,
         `${target}-12-31`,
