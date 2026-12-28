@@ -126,8 +126,7 @@ const sortedAnniversaries = computed(() => {
       <template v-else>
         <div
           v-if="!loading && sortedAnniversaries.length === 0"
-          class="animate-fade-in mt-32 flex flex-col items-center justify-center opacity-0"
-          style="animation-delay: 0.2s; animation-fill-mode: forwards"
+          class="animate-fade-in mt-32 flex flex-col items-center justify-center"
         >
           <div class="mb-4 text-6xl"><AnniversaryIcon icon="🎈" /></div>
           <Empty description="暂无纪念日，开始记录你的美好时光吧" />
@@ -140,11 +139,10 @@ const sortedAnniversaries = computed(() => {
           <div
             v-for="(item, index) in sortedAnniversaries"
             :key="item.id"
-            class="animate-scale-in group relative transform overflow-hidden rounded-2xl opacity-0 shadow-lg transition-all duration-500 hover:-translate-y-1 hover:shadow-2xl md:rounded-3xl"
-            :style="{
-              animationDelay: `${index * 0.1}s`,
-              animationFillMode: 'forwards',
-            }"
+            class="animate-scale-in group relative transform overflow-hidden rounded-2xl shadow-lg transition-all duration-500 hover:-translate-y-1 hover:shadow-2xl md:rounded-3xl"
+            :style="
+              index < 8 ? { animationDelay: `${index * 20}ms` } : undefined
+            "
           >
             <!-- 背景 -->
             <div
@@ -303,14 +301,26 @@ const sortedAnniversaries = computed(() => {
 }
 
 .animate-fade-in {
-  animation: fade-in 0.8s ease-out;
+  animation: fade-in 0.2s ease-out;
 }
 
-.animate-scale-in {
-  animation: scale-in 0.5s ease-out backwards;
+.animate-scale-in:nth-child(-n + 8) {
+  animation: scale-in 0.25s ease-out backwards;
+}
+
+.animate-scale-in:nth-child(n + 9) {
+  animation: none;
 }
 
 .animate-bounce-slow {
   animation: bounce-slow 3s infinite ease-in-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-in,
+  .animate-scale-in:nth-child(-n + 8),
+  .animate-bounce-slow {
+    animation: none;
+  }
 }
 </style>
