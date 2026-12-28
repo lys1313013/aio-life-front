@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import type { ImportIssue } from './douban-import-parser';
+import type { ImportIssue, parseDoubanWorkbook } from './douban-import-parser';
 
 import type { DoubanImportPreview } from '#/api/core/douban-import';
 
@@ -18,17 +18,14 @@ import {
   Upload,
 } from 'ant-design-vue';
 
-import { ReadRecordApi } from '#/api/readRecord';
 import { MovieApi as MovieService } from '#/api/movie';
+import { ReadRecordApi } from '#/api/readRecord';
 import { AppModalFooter } from '#/components/app-modal';
 
-import { parseDoubanWorkbook } from './douban-import-parser';
-
-const props = defineProps<{ kind?: 'read' | 'movie' }>();
-const books = computed(() => props.kind === 'read');
-const service = computed(() => books.value ? ReadRecordApi : MovieService);
-
+const props = defineProps<{ kind?: 'movie' | 'read' }>();
 const emit = defineEmits(['close', 'imported']);
+const books = computed(() => props.kind === 'read');
+const service = computed(() => (books.value ? ReadRecordApi : MovieService));
 
 const queuingCovers = ref(false);
 const coverResult = ref('');
@@ -39,7 +36,10 @@ async function backfillCovers() {
   coverResult.value = '';
   try {
     const count = await MovieService.backfillCovers();
-    coverResult.value = count > 0 ? `已加入后台补图队列：${count} 条` : '没有需要新加入队列的影片';
+    coverResult.value =
+      count > 0
+        ? `已加入后台补图队列：${count} 条`
+        : '没有需要新加入队列的影片';
   } finally {
     queuingCovers.value = false;
   }
@@ -73,7 +73,7 @@ const duplicateIds = computed(
 );
 const orderedRecords = computed(() => {
   const records = request.value?.records ?? [];
-  if (!duplicateIds.value.size) return records;
+  if (duplicateIds.value.size === 0) return records;
   const fresh: typeof records = [];
   const duplicates: typeof records = [];
   for (const row of records) {
@@ -85,14 +85,26 @@ const orderedRecords = computed(() => {
 const columns = computed(() => [
   { title: 'Excel 行', dataIndex: 'rowNumber', width: 84 },
   { title: 'Excel 名称', dataIndex: 'title', ellipsis: true },
-  ...(books.value ? [{ title: '作者', dataIndex: 'author', ellipsis: true }] : []),
-  { title: books.value ? '标记日期' : '看过日期', dataIndex: 'markedDate', width: 112 },
+  ...(books.value
+    ? [{ title: '作者', dataIndex: 'author', ellipsis: true }]
+    : []),
+  {
+    title: books.value ? '标记日期' : '看过日期',
+    dataIndex: 'markedDate',
+    width: 112,
+  },
   { title: '评分', dataIndex: 'rating', width: 72 },
   { title: '判定', key: 'result', width: 96 },
 ]);
 
 async function checkPreview() {
-  if (checking.value || importing.value || !request.value || localIssues.value.length) return;
+  if (
+    checking.value ||
+    importing.value ||
+    !request.value ||
+    localIssues.value.length > 0
+  )
+    return;
   checking.value = true;
   previewFailed.value = false;
   try {
@@ -117,7 +129,13 @@ const beforeUpload = async (file: File) => {
   previewFailed.value = false;
   fileError.value = '';
   try {
-    const parsed = parseDoubanWorkbook(await file.arrayBuffer(), props.kind);
+    const [{ parseDoubanWorkbook: parse }, buffer] = await Promise.all([
+      import('./douban-import-parser').catch(() => {
+        throw new Error('Excel 解析器加载失败，请重新选择文件');
+      }),
+      file.arrayBuffer(),
+    ]);
+    const parsed = parse(buffer, props.kind);
     request.value = parsed.request;
     localIssues.value = parsed.issues;
     total.value = parsed.total;
@@ -131,7 +149,13 @@ const beforeUpload = async (file: File) => {
 };
 
 const submit = async () => {
-  if (busy.value || !request.value || !preview.value || allIssues.value.length) return;
+  if (
+    busy.value ||
+    !request.value ||
+    !preview.value ||
+    allIssues.value.length > 0
+  )
+    return;
   importing.value = true;
   try {
     const result = await service.value.importDouban({
@@ -170,7 +194,9 @@ const submit = async () => {
     </Upload.Dragger>
 
     <div v-if="!books" class="mt-3 flex flex-wrap items-center gap-2">
-      <Button :loading="queuingCovers" @click="backfillCovers">补齐已有影片封面</Button>
+      <Button :loading="queuingCovers" @click="backfillCovers">
+        补齐已有影片封面
+      </Button>
       <span role="status" class="text-sm">{{ coverResult }}</span>
     </div>
 
@@ -178,9 +204,17 @@ const submit = async () => {
       当前文件：{{ fileName }}
     </div>
 
-    <Alert v-if="fileError" class="mt-3" type="error" show-icon :message="fileError" />
+    <Alert
+      v-if="fileError"
+      class="mt-3"
+      type="error"
+      show-icon
+      :message="fileError"
+    />
     <div v-if="previewFailed || (checking && !preview)" class="mt-3">
-      <Button :loading="checking" @click="checkPreview">{{ checking ? '正在预览' : '重试预览' }}</Button>
+      <Button :loading="checking" @click="checkPreview">
+        {{ checking ? '正在预览' : '重试预览' }}
+      </Button>
     </div>
 
     <Descriptions v-if="preview" class="mt-4" bordered size="small" :column="2">
@@ -209,13 +243,19 @@ const submit = async () => {
           {{ issue.rowNumber ? `第 ${issue.rowNumber} 行：` : ''
           }}{{ issue.message }}
         </div>
-        <Pagination v-if="allIssues.length > issuesPerPage" v-model:current="issuePage" simple
-          :total="allIssues.length" :page-size="issuesPerPage" :show-size-changer="false" />
+        <Pagination
+          v-if="allIssues.length > issuesPerPage"
+          v-model:current="issuePage"
+          simple
+          :total="allIssues.length"
+          :page-size="issuesPerPage"
+          :show-size-changer="false"
+        />
       </template>
     </Alert>
 
     <div
-      v-if="preview?.duplicateCount && !allIssues.length"
+      v-if="preview?.duplicateCount && allIssues.length === 0"
       class="mt-4 rounded-lg bg-gray-50 p-3 dark:bg-gray-800/60"
     >
       <div class="mb-2 text-sm font-medium">发现重复记录，统一处理方式</div>
@@ -224,12 +264,16 @@ const submit = async () => {
         <Radio value="overwrite">覆盖当前记录的导入字段</Radio>
       </Radio.Group>
       <div class="mt-2 text-xs text-gray-500">
-        {{ books ? '覆盖书名、阅读状态和文件中有值的导入字段，保留已有封面、进度和阅读起止日期。' : '已有封面、开始时间、进度和创建信息会保留；Excel 空白的导演、日期、评分或备注也不会清空原值。' }}
+        {{
+          books
+            ? '覆盖书名、阅读状态和文件中有值的导入字段，保留已有封面、进度和阅读起止日期。'
+            : '已有封面、开始时间、进度和创建信息会保留；Excel 空白的导演、日期、评分或备注也不会清空原值。'
+        }}
       </div>
     </div>
 
     <Table
-      v-if="preview && !allIssues.length && orderedRecords.length > 0"
+      v-if="preview && allIssues.length === 0 && orderedRecords.length > 0"
       class="mt-4"
       :columns="columns"
       :data-source="orderedRecords"
