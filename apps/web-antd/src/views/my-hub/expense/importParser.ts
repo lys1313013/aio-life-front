@@ -1,8 +1,10 @@
 import type { CsvRecord } from './importCsv';
+import type { BillDateRange } from './importValues';
 
 import * as XLSX from 'xlsx';
 
 import { BillImportError, readAlipayCsv } from './importCsv';
+import { includeBillTime, parseAmount } from './importValues';
 
 export { splitCsvLine } from './importCsv';
 
@@ -42,10 +44,8 @@ export interface Transaction {
   payTypeId: string; // 支付类型ID，关联字典表
 }
 
-export interface ParseResult {
+export interface ParseResult extends BillDateRange {
   transactions: Transaction[];
-  minDate?: Date;
-  maxDate?: Date;
 }
 
 export interface DictOption {
@@ -69,17 +69,6 @@ export interface ParseContext {
   payTypeOptions: DictOption[];
   /** 默认支出类型ID（未匹配到时使用） */
   defaultExpTypeId: string;
-}
-
-// 支出表金额为 numeric(10,2)。先校验整个单元格，不能截断后缀或四舍五入非法小数。
-export function parseAmount(raw: unknown, signed = false): number | undefined {
-  const text = String(raw ?? '')
-    .trim()
-    .replace(/^[¥￥][ \t]*/, '');
-  if (!signed && text.startsWith('-')) return;
-  if (!/^-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(text)) return;
-  const value = Number(text.replaceAll(',', ''));
-  if (Math.abs(value) < 100_000_000) return value;
 }
 
 function readAmount(raw: unknown, line: number, label: string) {
@@ -127,27 +116,6 @@ export function matchExpTypeId(
     }
   }
   return ctx.defaultExpTypeId;
-}
-
-function computeDateRange(validTimes: Date[]): {
-  maxDate?: Date;
-  minDate?: Date;
-} {
-  if (validTimes.length === 0) {
-    return {};
-  }
-  return {
-    minDate: new Date(Math.min(...validTimes.map((d) => d.getTime()))),
-    maxDate: new Date(Math.max(...validTimes.map((d) => d.getTime()))),
-  };
-}
-
-function pushValidTime(timeStr: string, validTimes: Date[]): void {
-  if (!timeStr) return;
-  const d = new Date(timeStr);
-  if (!Number.isNaN(d.getTime())) {
-    validTimes.push(d);
-  }
 }
 
 /**
@@ -322,14 +290,14 @@ function checkDesktopTail(
 
 function parseDesktopRows(rows: BillRows, ctx: ParseContext): ParseResult {
   const transactions: Transaction[] = [];
-  const validTimes: Date[] = [];
+  const dates: BillDateRange = {};
   const alipayTypeId = findPayTypeId(ctx.payTypeOptions, '1', '支付宝');
 
   for (const row of rows) {
     const { columns, line } = row;
     const createdTime = columns[2] || '';
     const expenseTime = columns[3] || createdTime;
-    pushValidTime(expenseTime, validTimes);
+    includeBillTime(dates, expenseTime);
     if (columns[10] !== '支出' || columns[11] !== '交易成功') continue;
     const grossAmt = readAmount(columns[9], line, '交易金额');
     checkDesktopTail(row, grossAmt);
@@ -366,7 +334,7 @@ function parseDesktopRows(rows: BillRows, ctx: ParseContext): ParseResult {
     transactions.push(transaction);
   }
 
-  return { transactions, ...computeDateRange(validTimes) };
+  return { transactions, ...dates };
 }
 
 // 手机端退款是独立行，收支方向可能是收入或不计收支。
@@ -374,11 +342,11 @@ function parseMobileRows(rows: BillRows, ctx: ParseContext): ParseResult {
   const transactions: Transaction[] = [];
   const refundRows: Transaction[] = [];
   const originals = new Map<string, null | Transaction>();
-  const validTimes: Date[] = [];
+  const dates: BillDateRange = {};
   const alipayTypeId = findPayTypeId(ctx.payTypeOptions, '1', '支付宝');
 
   for (const { columns, line } of rows) {
-    pushValidTime(columns[0] || '', validTimes);
+    includeBillTime(dates, columns[0] || '');
     const transactionType = columns[1] || '';
     const refund = columns[8] === '退款成功';
     const expense = isExpenseRow(columns[5]!, columns[8]!);
@@ -422,7 +390,7 @@ function parseMobileRows(rows: BillRows, ctx: ParseContext): ParseResult {
   }
   applyMobileRefunds(transactions, refundRows, originals);
 
-  return { transactions, ...computeDateRange(validTimes) };
+  return { transactions, ...dates };
 }
 
 // 将Excel日期序列号转换为日期字符串
@@ -464,7 +432,7 @@ export function parseWechatExcel(
   ctx: ParseContext,
 ): ParseResult {
   const transactions: Transaction[] = [];
-  const validTimes: Date[] = [];
+  const dates: BillDateRange = {};
 
   const wechatTypeId = findPayTypeId(ctx.payTypeOptions, '2', '微信');
 
@@ -566,7 +534,7 @@ export function parseWechatExcel(
     const transactionTimeRaw = getRowValue(row, columnIndex.transactionTime);
     const transactionTime = excelDateToString(transactionTimeRaw);
 
-    pushValidTime(transactionTime, validTimes);
+    includeBillTime(dates, transactionTime);
 
     const transactionType = String(
       getRowValue(row, columnIndex.transactionType) || '',
@@ -637,5 +605,5 @@ export function parseWechatExcel(
     }
   }
 
-  return { transactions, ...computeDateRange(validTimes) };
+  return { transactions, ...dates };
 }

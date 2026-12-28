@@ -56,6 +56,7 @@ const fixtures = {
 };
 let releaseTypes;
 let holdTypes = false;
+let parserUnavailable = false;
 const pendingTypes = new Promise((resolve) => {
   releaseTypes = resolve;
 });
@@ -66,6 +67,9 @@ const hold = new Promise((resolve) => {
 await page.route('**/*', async (route) => {
   const url = new URL(route.request().url());
   if (url.origin !== origin) return route.abort();
+  if (parserUnavailable && url.pathname.includes('/importWorker')) {
+    return route.abort();
+  }
   if (!url.pathname.startsWith('/api/')) return route.continue();
   const key = url.pathname.slice(4);
   const ok = (data) =>
@@ -130,6 +134,14 @@ try {
     .click();
   await page.waitForURL('**/finance/import', { timeout: 60_000 });
   await expect(submit).toBeDisabled();
+  parserUnavailable = true;
+  await upload(csv(row('1', '模拟解析器不可用')));
+  await expect(
+    page.getByText('账单解析器加载失败，请重新选择文件'),
+  ).toBeVisible();
+  await expect(submit).toBeDisabled();
+  await expect(records).toHaveCount(0);
+  parserUnavailable = false;
   for (const [bom, amount, expected] of [
     ['', '"1,234.56"', '1234.56'],
     ['\uFEFF', '￥12.30', '12.30'],
@@ -139,6 +151,32 @@ try {
     await expect(records).toHaveCount(1);
     await expect(preview('水杯,蓝')).toContainText(expected);
   }
+  await upload(
+    csv(
+      ...Array.from({ length: 300 }, (_, i) =>
+        row(String(i + 1), `账单样本${i + 1}`, '1.00'),
+      ),
+    ),
+  );
+  await expect(total).toHaveText('300.00');
+  await expect(preview('账单样本1')).toBeVisible();
+  assert.ok((await records.count()) < 100, '预览只挂载可见行和滚动缓冲行');
+  await preview('账单样本1').locator('.vxe-cell--checkbox').first().click();
+  const scroll = page.locator('.vxe-table--scroll-y-handle');
+  await scroll.evaluate((el) => {
+    el.scrollTop = el.scrollHeight - el.clientHeight - 320;
+  });
+  await expect(records.first()).not.toContainText('账单样本1');
+  await preview('账单样本286').locator('.vxe-cell--checkbox').first().hover();
+  await page.mouse.wheel(0, 420);
+  await expect(preview('账单样本300')).toBeVisible();
+  await preview('账单样本300').locator('.vxe-cell--checkbox').first().click();
+  await page
+    .getByRole('button', { name: /^删\s*除$/ })
+    .first()
+    .click();
+  await confirm('确定要删除选中的记录吗');
+  await expect(total).toHaveText('298.00');
   holdTypes = true;
   await upload(csv(row('2', '等待字典')));
   await expect(page.getByText(/正在处理文件/)).toBeVisible();

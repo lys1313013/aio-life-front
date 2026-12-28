@@ -1,13 +1,22 @@
 <script lang="ts" setup>
 import type { EchartsUIType } from '@vben/plugins/echarts';
 
-import type { ParseContext, Transaction } from './importParser';
+import type { ParseContext, ParseResult, Transaction } from './importParser';
+import type { BillDateRange } from './importValues';
+import type { BillJob, BillReply } from './importWorker';
 
 import type { VxeTableGridOptions } from '#/adapter/vxe-table';
 import type { UserDictDataEntity } from '#/api/core/userDictType';
 import type { ExpenseCreateReq } from '#/api/payload';
 
-import { computed, nextTick, ref } from 'vue';
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  ref,
+  shallowRef,
+  triggerRef,
+} from 'vue';
 
 import { EchartsUI, useEcharts } from '@vben/plugins/echarts';
 
@@ -20,8 +29,7 @@ import { getByDictType } from '#/api/core/userDictType';
 import { getImportRules } from '#/api/system/wechat-bill-rules';
 
 import { BillImportError } from './importCsv';
-import { parseBillFile } from './importFile';
-import { parseAmount } from './importParser';
+import { includeBillTime, parseAmount } from './importValues';
 
 type RowType = Transaction & {
   amountInput: number | string;
@@ -34,7 +42,8 @@ const fileInputRef = ref<HTMLInputElement>();
 const loading = ref(false);
 const submitLoading = ref(false);
 const resultsVisible = ref(false);
-const transactions = ref<RowType[]>([]);
+// 表格有独立行副本。原始预览按批次替换，金额编辑后显式更新合计和校验。
+const transactions = shallowRef<RowType[]>([]);
 const busy = computed(() => loading.value || submitLoading.value);
 const canWrite = computed(() => !busy.value && transactions.value.length > 0);
 const invalidAmount = computed(() =>
@@ -99,6 +108,44 @@ const handleFileChange = (e: Event) => {
   }
 };
 
+let disposed = false;
+let cancelParsing: (() => void) | undefined;
+onBeforeUnmount(() => {
+  disposed = true;
+  cancelParsing?.();
+});
+
+// 每次选择文件创建一个独立解析器，完成、失败或离页即释放工作簿占用的内存。
+async function parseInWorker(file: File, context: ParseContext) {
+  const failure = new BillImportError('账单解析器加载失败，请重新选择文件');
+  let worker: Worker;
+  try {
+    worker = new Worker(new URL('importWorker.ts', import.meta.url), {
+      type: 'module',
+    });
+  } catch {
+    throw failure;
+  }
+  try {
+    return await new Promise<ParseResult>((resolve, reject) => {
+      cancelParsing = () => reject(failure);
+      worker.onerror = (event) => {
+        event.preventDefault();
+        reject(failure);
+      };
+      worker.onmessageerror = cancelParsing;
+      worker.onmessage = ({ data }: MessageEvent<BillReply>) => {
+        if ('error' in data) reject(new BillImportError(data.error));
+        else resolve(data.result);
+      };
+      worker.postMessage({ file, context } satisfies BillJob);
+    });
+  } finally {
+    worker.terminate();
+    cancelParsing = undefined;
+  }
+}
+
 // 处理上传的文件
 const handleFile = async (file: File) => {
   if (busy.value) return;
@@ -115,6 +162,7 @@ const handleFile = async (file: File) => {
       getByDictType('exp_type'),
       getByDictType('pay_type'),
     ]);
+    if (disposed) return;
     wechatRules = rules;
     setImportTypes(expense.dictDetailList, payment.dictDetailList);
   } catch {
@@ -122,10 +170,11 @@ const handleFile = async (file: File) => {
     return;
   }
   try {
-    const result = await parseBillFile(file, {
+    const result = await parseInWorker(file, {
       ...getParseContext(),
       wechatRules,
     });
+    if (disposed) return;
     batch++;
     transactions.value = result.transactions.map((row) => ({
       ...row,
@@ -143,6 +192,7 @@ const handleFile = async (file: File) => {
       data: transactions.value,
     });
   } catch (error) {
+    if (disposed) return;
     resetPreview();
     message.error(
       error instanceof BillImportError
@@ -195,32 +245,14 @@ const updateStats = (
   let totalExpense = 0;
   let expenseCount = 0;
 
-  // 计算开始时间和结束时间
-  let startTime = globalStartTime || '';
-  let endTime = globalEndTime || '';
-
-  if ((!startTime || !endTime) && transactions.length > 0) {
-    // 提取所有有效的时间
-    const validTimes = transactions
-      .map((t) => t.expenseTime || t.createdTime)
-      .filter((time) => time && time.trim() !== '')
-      .map((time) => new Date(time))
-      .filter((date) => !isNaN(date.getTime()));
-
-    if (validTimes.length > 0) {
-      // 找到最早和最晚的时间
-      const earliest = new Date(
-        Math.min(...validTimes.map((d) => d.getTime())),
-      );
-      const latest = new Date(Math.max(...validTimes.map((d) => d.getTime())));
-
-      // 格式化时间显示
-      startTime = formatDate(earliest);
-      endTime = formatDate(latest);
-    }
-  }
-
+  const dates: BillDateRange = {};
+  const recalculateDates = !globalStartTime || !globalEndTime;
   transactions.forEach((transaction) => {
+    if (recalculateDates)
+      includeBillTime(
+        dates,
+        transaction.expenseTime || transaction.createdTime,
+      );
     if (transaction.flow === '支出') {
       totalExpense += Math.round(transaction.bookkeepingAmount * 100);
       expenseCount++;
@@ -228,8 +260,10 @@ const updateStats = (
   });
 
   stats.value = {
-    startTime,
-    endTime,
+    startTime: dates.minDate
+      ? formatDate(dates.minDate)
+      : globalStartTime || '',
+    endTime: dates.maxDate ? formatDate(dates.maxDate) : globalEndTime || '',
     expenseCount,
     totalExpense: totalExpense / 100,
   };
@@ -494,8 +528,12 @@ function refreshGrid() {
 }
 
 // 支出类型和支付方式
-const dictOptions = ref<Array<UserDictDataEntity & { label: string }>>([]);
-const payTypeOptions = ref<Array<UserDictDataEntity & { label: string }>>([]);
+const dictOptions = shallowRef<Array<UserDictDataEntity & { label: string }>>(
+  [],
+);
+const payTypeOptions = shallowRef<
+  Array<UserDictDataEntity & { label: string }>
+>([]);
 const paymentsById = computed(
   () => new Map(payTypeOptions.value.map((item) => [item.id, item.label])),
 );
@@ -534,6 +572,8 @@ const setImportTypes = (
 };
 
 const gridOptions = {
+  // 合计、勾选和提交仍使用完整预览，只挂载可见行及其缓冲区。
+  virtualYConfig: { enabled: true, gt: 30 },
   rowConfig: { keyField: 'previewKey' },
   border: true, // 表格是否显示边框
   stripe: true, // 是否显示斑马纹
@@ -673,7 +713,7 @@ const gridOptions = {
     footerData.push(sums);
     return footerData;
   },
-  keepSource: true,
+  keepSource: false,
 } satisfies VxeTableGridOptions<RowType>;
 
 // Vben 会深拷贝表格数据。只写回本批次对应行的可编辑字段，筛选或重载后仍保留修改。
@@ -693,6 +733,7 @@ function syncEdit({ row }: { row: RowType }) {
   const amount = parseAmount(row.amountInput, true);
   target.amountInput = amount ?? row.amountInput;
   if (amount !== undefined) target.bookkeepingAmount = amount;
+  triggerRef(transactions);
   updateStats(transactions.value, stats.value.startTime, stats.value.endTime);
 }
 
