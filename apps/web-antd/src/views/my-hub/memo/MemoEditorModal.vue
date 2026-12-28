@@ -20,7 +20,7 @@ import { AppModal as Modal } from '#/components/app-modal';
 import ContentLoading from '#/components/ContentLoading.vue';
 
 const props = defineProps<{ memo?: Memo; memoId?: string }>();
-const emit = defineEmits<{ saved: [] }>();
+const emit = defineEmits<{ saved: [memo: typeof formState] }>();
 const modalOpen = defineModel<boolean>('open', { default: false });
 const modalTitle = computed(() =>
   props.memo?.id || props.memoId ? '编辑' : '新建',
@@ -173,17 +173,18 @@ const handleOk = async () => {
     message.warning('请输入内容');
     return;
   }
+  const draft = { ...formState };
   confirmLoading.value = true;
   try {
-    await (formState.id
+    await (draft.id
       ? updateMemoApi({
-          ...formState,
-          title: formState.title || null,
-          content: formState.content || null,
+          ...draft,
+          title: draft.title || null,
+          content: draft.content || null,
         })
-      : createMemoApi({ ...formState }));
+      : createMemoApi(draft));
+    emit('saved', draft);
     modalOpen.value = false;
-    emit('saved');
   } finally {
     confirmLoading.value = false;
   }
@@ -292,11 +293,12 @@ onUnmounted(() => {
         :disabled="confirmLoading || detailLoading || detailError"
         @click="formState.favorite = !formState.favorite"
       >
-        <template #icon
-          ><StarFilled
+        <template #icon>
+          <StarFilled
             v-if="formState.favorite"
-            class="text-yellow-600 dark:text-yellow-400" /><StarOutlined v-else
-        /></template>
+            class="text-yellow-600 dark:text-yellow-400"
+          /><StarOutlined v-else />
+        </template>
       </Button>
       <Tooltip
         :title="

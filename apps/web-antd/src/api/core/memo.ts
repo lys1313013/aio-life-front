@@ -1,6 +1,6 @@
+import type { PageResult } from '#/api/pagination';
 import type { ApiRequests } from '#/api/payload';
 
-import { fetchAllPages } from '#/api/pagination';
 import { pickPayload } from '#/api/payload';
 import { getQuery } from '#/api/query';
 import { requestClient } from '#/api/request';
@@ -16,8 +16,8 @@ export interface Memo {
   updateTime: string;
 }
 
-export async function getMemoListApi() {
-  return fetchAllPages<Memo>((params) => getQuery('/memo/query', params));
+export async function getMemoPageApi(page: number, pageSize: number) {
+  return getQuery<PageResult<Memo>>('/memo/query', { page, pageSize });
 }
 
 export async function getMemoApi(id: string) {

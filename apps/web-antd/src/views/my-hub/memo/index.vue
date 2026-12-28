@@ -11,6 +11,7 @@ import {
   StarFilled,
   StarOutlined,
 } from '@ant-design/icons-vue';
+import { useIntersectionObserver } from '@vueuse/core';
 import {
   Button,
   Card,
@@ -22,59 +23,122 @@ import {
 import { formatDistanceToNow } from 'date-fns';
 import { zhCN } from 'date-fns/locale';
 
-import { deleteMemoApi, getMemoListApi, updateMemoApi } from '#/api/core/memo';
+import {
+  deleteMemoApi,
+  getMemoApi,
+  getMemoPageApi,
+  updateMemoApi,
+} from '#/api/core/memo';
+import CardBlock from '#/components/CardBlock.vue';
 import ContentLoading from '#/components/ContentLoading.vue';
 import GlobalFloatBtn from '#/components/global-float-btn/index.vue';
+import { cardBlocks } from '#/utils/card-blocks';
 
 import MemoEditorModal from './MemoEditorModal.vue';
 
 const memos = ref<Memo[]>([]);
 const loading = ref(false);
 const pendingMemoIds = ref(new Set<string>());
-const toggleFields = ['favorite', 'hiddenContent'] as const;
-type MemoToggleField = (typeof toggleFields)[number];
-interface MemoToggleChange {
-  pending: boolean;
-  revision: number;
-  value: boolean;
-}
-const memoChanges = new Map<
-  string,
-  Partial<Record<MemoToggleField, MemoToggleChange>>
->();
-const deletedMemoIds = new Set<string>();
-let memoRevision = 0;
-let listRevision = 0;
+type MemoToggleField = 'favorite' | 'hiddenContent';
+const syncErrors = ref(new Set<string>());
+// 只跟踪当前请求期间的编辑和删除，避免页面常驻时无限保留历史 ID。
+let reading:
+  | undefined
+  | { deleted: Set<string>; edited: Set<string>; head: boolean };
 const modalOpen = ref(false);
 const editingMemo = ref<Memo>();
 
-const fetchMemos = async () => {
-  const request = ++listRevision;
-  const startedAfter = memoRevision;
+const pageSize = 24;
+const hasMore = ref(false);
+const failed = ref(false);
+const sentinel = ref<HTMLElement>();
+let nextPage = 1;
+let retryHead = false;
+
+async function fetchMemos(head = false) {
+  if (loading.value && !head) return;
+  const request = {
+    head,
+    edited: new Set<string>(),
+    deleted: new Set<string>(),
+  };
+  reading = request;
+  const page = head ? 1 : nextPage;
   loading.value = true;
+  failed.value = false;
   try {
-    const res = await getMemoListApi();
-    if (request !== listRevision) return;
-    memos.value = res
-      .filter((item) => !deletedMemoIds.has(item.id))
-      .map((item) => {
-        const changes = memoChanges.get(item.id);
-        if (!changes) return item;
-        const updated = { ...item };
-        for (const field of toggleFields) {
-          const change = changes[field];
-          if (change && (change.pending || change.revision > startedAfter)) {
-            updated[field] = change.value;
-          }
-        }
-        return updated;
-      });
+    const result = await getMemoPageApi(page, pageSize);
+    if (request !== reading) return;
+    // 新增只取第一页，编辑中的正文、乐观开关和已加载的后页都以本地记录为准。
+    const existing = new Map(memos.value.map((item) => [item.id, item]));
+    const merged = head ? new Map<string, Memo>() : existing;
+    if (head && request.edited.size > 0) {
+      for (const item of memos.value)
+        if (request.edited.has(item.id)) merged.set(item.id, item);
+    }
+    for (const item of result.items) {
+      if (!request.deleted.has(item.id))
+        merged.set(item.id, existing.get(item.id) ?? { ...item });
+    }
+    if (head) {
+      for (const [id, item] of existing)
+        if (!merged.has(id)) merged.set(id, item);
+    }
+    memos.value = [...merged.values()];
+    if (request.deleted.size === 0) nextPage = Math.max(nextPage, page + 1);
+    hasMore.value =
+      result.items.length > 0 &&
+      (result.total === null || memos.value.length < result.total);
   } catch {
-    // 请求客户端已提示。
+    if (request !== reading) return;
+    retryHead = head;
+    failed.value = true;
   } finally {
-    if (request === listRevision) loading.value = false;
+    if (request === reading) {
+      reading = undefined;
+      loading.value = false;
+    }
   }
-};
+}
+
+useIntersectionObserver(
+  sentinel,
+  ([entry]) => {
+    if (entry?.isIntersecting && hasMore.value && !failed.value)
+      void fetchMemos();
+  },
+  { rootMargin: '300px 0px' },
+);
+
+async function memoSaved(
+  draft: Pick<Memo, 'content' | 'favorite' | 'hiddenContent' | 'id' | 'title'>,
+) {
+  if (!draft.id) return fetchMemos(true);
+  const item = memos.value.find((row) => row.id === draft.id);
+  if (!item) return;
+  // 修改正文可能改变排序；已加载集合的大小不变，继续沿用下一页。
+  const { id } = draft;
+  reading?.edited.add(id);
+  Object.assign(item, draft);
+  memos.value = [item, ...memos.value.filter((row) => row.id !== id)];
+  await syncMemo(id);
+}
+
+async function syncMemo(id: string) {
+  if (pendingMemoIds.value.has(id)) return;
+  pendingMemoIds.value.add(id);
+  try {
+    const saved = await getMemoApi(id);
+    syncErrors.value.delete(id);
+    const current = memos.value.find((row) => row.id === id);
+    if (current) Object.assign(current, saved);
+  } catch {
+    // 写入已经成功，保留新正文。重试仅更新这条记录的服务端字段。
+    syncErrors.value.add(id);
+  } finally {
+    pendingMemoIds.value.delete(id);
+  }
+}
 
 const handleAdd = () => {
   editingMemo.value = undefined;
@@ -91,22 +155,12 @@ async function toggleMemo(item: Memo, field: MemoToggleField) {
   const { id } = item;
   if (pendingMemoIds.value.has(id)) return;
   const previous = item[field];
-  const apply = (value: boolean, pending = false) => {
-    memoChanges.set(id, {
-      ...memoChanges.get(id),
-      [field]: { pending, revision: ++memoRevision, value },
-    });
-    const current = memos.value.find((memo) => memo.id === id);
-    if (current) current[field] = value;
-  };
-
   pendingMemoIds.value.add(id);
-  apply(!previous, true);
+  item[field] = !previous;
   try {
     await updateMemoApi({ id, [field]: !previous });
-    apply(!previous);
   } catch {
-    apply(previous);
+    item[field] = previous;
   } finally {
     pendingMemoIds.value.delete(id);
   }
@@ -117,7 +171,14 @@ const handleDelete = async (id: string) => {
   pendingMemoIds.value.add(id);
   try {
     await deleteMemoApi(id);
-    deletedMemoIds.add(id);
+    syncErrors.value.delete(id);
+    // 删除使页边界前移。作废旧追加，但保留用于定位新增记录的首页请求。
+    if (reading?.head) reading.deleted.add(id);
+    else {
+      reading = undefined;
+      loading.value = false;
+    }
+    if (hasMore.value) nextPage = Math.max(1, nextPage - 1);
     memos.value = memos.value.filter((memo) => memo.id !== id);
     message.success('删除成功');
   } catch {
@@ -157,15 +218,16 @@ const memoColumns = computed(() => {
   memos.value.forEach((item, index) => {
     cols[index % columnCount.value]?.push(item);
   });
-  return cols;
+  return cols.map((column) => cardBlocks(column));
 });
 
 onMounted(() => {
   window.addEventListener('resize', onResize);
-  fetchMemos();
+  void fetchMemos();
 });
 
 onUnmounted(() => {
+  reading = undefined;
   window.removeEventListener('resize', onResize);
 });
 </script>
@@ -177,7 +239,7 @@ onUnmounted(() => {
       min-height="calc(100vh - 120px)"
     />
     <template v-else>
-      <template v-if="memos.length === 0 && !loading">
+      <template v-if="memos.length === 0 && !loading && !failed">
         <div class="empty-wrap">
           <Empty description="暂无笔记">
             <Button
@@ -199,94 +261,124 @@ onUnmounted(() => {
           :key="colIndex"
           class="card-column"
         >
-          <Card
-            v-for="item in col"
-            :key="item.id"
-            hoverable
-            :bordered="false"
-            class="memo-card group relative"
-            @click="handleEdit(item)"
+          <CardBlock
+            v-for="block in col"
+            :key="block.key"
+            :initial="block.start === 0"
+            :estimate="block.rows.length * 172"
           >
-            <div
-              class="card-content"
-              :class="{ 'is-hidden': item.hiddenContent }"
+            <Card
+              v-for="item in block.rows"
+              :key="item.id"
+              hoverable
+              :bordered="false"
+              class="memo-card group relative"
+              @click="handleEdit(item)"
             >
-              <h3
-                v-if="item.title"
-                class="mb-1 truncate text-lg font-bold text-slate-800 dark:text-slate-200"
-              >
-                {{ item.title }}
-              </h3>
-              {{ item.content }}
-            </div>
-
-            <div class="card-footer">
-              <Button
-                type="text"
-                shape="circle"
-                :aria-label="item.favorite ? '取消收藏' : '收藏笔记'"
-                :aria-pressed="item.favorite"
-                :disabled="pendingMemoIds.has(item.id)"
-                @click.stop="toggleMemo(item, 'favorite')"
-              >
-                <template #icon>
-                  <StarFilled
-                    v-if="item.favorite"
-                    class="text-yellow-600 dark:text-yellow-400"
-                  /><StarOutlined v-else />
-                </template>
-              </Button>
-              <span class="card-date">{{ formatTime(item.updateTime) }}</span>
               <div
-                class="flex items-center opacity-0 transition-opacity duration-200 group-hover:opacity-100"
+                class="card-content"
+                :class="{ 'is-hidden': item.hiddenContent }"
               >
-                <Tooltip :title="item.hiddenContent ? '显示内容' : '隐藏内容'">
-                  <Button
-                    type="text"
-                    size="small"
-                    shape="circle"
-                    class="!text-slate-500 hover:bg-white/50 dark:hover:bg-black/20"
-                    :aria-label="
-                      item.hiddenContent ? '显示笔记内容' : '隐藏笔记内容'
-                    "
-                    :disabled="pendingMemoIds.has(item.id)"
-                    @click.stop="toggleMemo(item, 'hiddenContent')"
-                  >
-                    <template #icon>
-                      <EyeOutlined v-if="item.hiddenContent" />
-                      <EyeInvisibleOutlined v-else />
-                    </template>
-                  </Button>
-                </Tooltip>
-                <Popconfirm
-                  title="确定要删除这条记录吗？"
-                  ok-text="是"
-                  cancel-text="否"
-                  @confirm="handleDelete(item.id)"
-                  @click.stop
+                <h3
+                  v-if="item.title"
+                  class="mb-1 truncate text-lg font-bold text-slate-800 dark:text-slate-200"
                 >
-                  <Tooltip title="删除">
+                  {{ item.title }}
+                </h3>
+                {{ item.content }}
+              </div>
+
+              <div class="card-footer">
+                <Button
+                  type="text"
+                  shape="circle"
+                  :aria-label="item.favorite ? '取消收藏' : '收藏笔记'"
+                  :aria-pressed="item.favorite"
+                  :disabled="pendingMemoIds.has(item.id)"
+                  @click.stop="toggleMemo(item, 'favorite')"
+                >
+                  <template #icon>
+                    <StarFilled
+                      v-if="item.favorite"
+                      class="text-yellow-600 dark:text-yellow-400"
+                    /><StarOutlined v-else />
+                  </template>
+                </Button>
+                <Button
+                  v-if="syncErrors.has(item.id)"
+                  type="link"
+                  size="small"
+                  :loading="pendingMemoIds.has(item.id)"
+                  aria-label="重试同步笔记"
+                  @click.stop="syncMemo(item.id)"
+                >
+                  重试
+                </Button>
+                <span v-else class="card-date">{{
+                  formatTime(item.updateTime)
+                }}</span>
+                <div
+                  class="flex items-center opacity-0 transition-opacity duration-200 group-hover:opacity-100"
+                >
+                  <Tooltip
+                    :title="item.hiddenContent ? '显示内容' : '隐藏内容'"
+                  >
                     <Button
                       type="text"
                       size="small"
                       shape="circle"
-                      class="!text-slate-500 hover:bg-white/50 hover:!text-red-500 dark:hover:bg-black/20"
+                      class="!text-slate-500 hover:bg-white/50 dark:hover:bg-black/20"
+                      :aria-label="
+                        item.hiddenContent ? '显示笔记内容' : '隐藏笔记内容'
+                      "
+                      :disabled="pendingMemoIds.has(item.id)"
+                      @click.stop="toggleMemo(item, 'hiddenContent')"
                     >
-                      <template #icon><DeleteOutlined /></template>
+                      <template #icon>
+                        <EyeOutlined v-if="item.hiddenContent" />
+                        <EyeInvisibleOutlined v-else />
+                      </template>
                     </Button>
                   </Tooltip>
-                </Popconfirm>
+                  <Popconfirm
+                    title="确定要删除这条记录吗？"
+                    ok-text="是"
+                    cancel-text="否"
+                    @confirm="handleDelete(item.id)"
+                    @click.stop
+                  >
+                    <Tooltip title="删除">
+                      <Button
+                        type="text"
+                        size="small"
+                        shape="circle"
+                        class="!text-slate-500 hover:bg-white/50 hover:!text-red-500 dark:hover:bg-black/20"
+                      >
+                        <template #icon><DeleteOutlined /></template>
+                      </Button>
+                    </Tooltip>
+                  </Popconfirm>
+                </div>
               </div>
-            </div>
-          </Card>
+            </Card>
+          </CardBlock>
         </div>
+      </div>
+      <div v-if="failed" class="py-3 text-center" role="alert">
+        <Button @click="fetchMemos(retryHead)">重试加载</Button>
+      </div>
+      <div v-else-if="loading" role="status" class="py-3 text-center">
+        加载中
+      </div>
+      <div v-else-if="hasMore" ref="sentinel" class="py-3 text-center">
+        <Button @click="fetchMemos()">加载更多</Button>
       </div>
     </template>
 
     <MemoEditorModal
       v-model:open="modalOpen"
       :memo="editingMemo"
-      @saved="fetchMemos"
+      @saved="memoSaved"
     />
 
     <GlobalFloatBtn @click="handleAdd" />
