@@ -522,13 +522,6 @@ export interface FeedbackStatusUpdateReq {
   status: string;
 }
 
-export interface FeishuChannelSaveReq {
-  isEnabled?: number;
-  appId?: string;
-  appSecret?: string;
-  openId?: null | string;
-}
-
 export interface GoalConditionReq {
   measure?: null | StatisticMeasureReq;
   value: number | string;
@@ -1767,7 +1760,6 @@ export interface ApiRequests {
   FeedbackCommentCreateReq: FeedbackCommentCreateReq;
   FeedbackCreateReq: FeedbackCreateReq;
   FeedbackStatusUpdateReq: FeedbackStatusUpdateReq;
-  FeishuChannelSaveReq: FeishuChannelSaveReq;
   GoalConditionReq: GoalConditionReq;
   GoalCreateReq: GoalCreateReq;
   GoalCycleReq: GoalCycleReq;
@@ -2372,12 +2364,6 @@ const fields: Record<string, Record<string, null | string>> = {
   },
   FeedbackStatusUpdateReq: {
     status: null,
-  },
-  FeishuChannelSaveReq: {
-    isEnabled: null,
-    appId: null,
-    appSecret: null,
-    openId: null,
   },
   GoalConditionReq: {
     measure: 'StatisticMeasureReq',
@@ -3714,8 +3700,6 @@ const queryFields: Record<string, string[]> = {
   '/movie/{id}': [],
   '/movie/parse-douban': ['url'],
   '/movie/active': [],
-  '/notification/channels/feishu': [],
-  '/notification/channels/feishu/recipients': [],
   '/notification/preferences': [],
   '/password/key': [],
   '/password/list': [],
@@ -4362,12 +4346,6 @@ const requestModels: Array<{
     method: 'POST',
     path: '/movie/import/douban',
     model: 'DoubanMovieImportReq',
-    list: false,
-  },
-  {
-    method: 'PUT',
-    path: '/notification/channels/feishu',
-    model: 'FeishuChannelSaveReq',
     list: false,
   },
   {
@@ -5805,26 +5783,6 @@ export interface FeedbackVO {
   commentCount: null | number;
   createTime: null | string;
   updateTime: null | string;
-}
-
-export interface FeishuChannelConfigVO {
-  configured: boolean;
-  isEnabled: null | number;
-  bound: boolean;
-  appId: null | string;
-  receiverOpenId: null | string;
-  receiverName: null | string;
-  openIdMasked: null | string;
-}
-
-export interface FeishuRecipientListVO {
-  items: Array<FeishuRecipientVO> | null;
-  warning: null | string;
-}
-
-export interface FeishuRecipientVO {
-  openId: null | string;
-  name: null | string;
 }
 
 export interface FinanceCalendarVO {

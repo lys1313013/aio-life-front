@@ -34,13 +34,12 @@ try {
       channels: [
         { channel: 'STATION', isEnabled: 1 },
         { channel: 'EMAIL', isEnabled: 1 },
-        { channel: 'FEISHU', isEnabled: 1 },
         { channel: 'WECHAT_MINI', isEnabled: 0 },
       ],
     },
     ...['新反馈通知', '反馈回复通知'].map((description, i) => ({
       bizType: i ? 'FEEDBACK_REPLY' : 'FEEDBACK_ADMIN', description, visible: true,
-      channels: ['STATION','EMAIL','FEISHU'].map(channel => ({channel, isEnabled: 1})),
+      channels: ['STATION','EMAIL'].map(channel => ({channel, isEnabled: 1})),
     })),
   ];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -77,8 +76,6 @@ try {
     if (path === '/auth/wechat/web/capabilities') data = { enabled: false };
     if (path === '/menu/preferences') data = { menus: [], hiddenMenuIds: [] };
     if (path === '/message/unread-count') data = { count: 0 };
-    if (path === '/notification/channels/feishu')
-      data = { configured: false, enabled: false, bound: false };
     if (path === '/notification/channels/wechat-mini')
       data = {
         enabled,
@@ -114,6 +111,7 @@ try {
     .filter({ hasText: /^登录$/ })
     .click();
   await page.getByText('暂未开通订阅消息', { exact: true }).waitFor();
+  await expect(page.locator('.notification-setting .channel-item')).toHaveCount(7);
   const wechat = page.getByRole('switch', {
     name: '首页卡片提醒微信',
     exact: true,

@@ -1,29 +1,7 @@
-import type { ApiRequests, HomeCardReminderVO } from '#/api/payload';
+import type { HomeCardReminderVO } from '#/api/payload';
 
 import { pickPayload } from '#/api/payload';
 import { requestClient } from '#/api/request';
-
-export interface FeishuChannelConfig {
-  appId?: string;
-  bound: boolean;
-  configured: boolean;
-  isEnabled: number;
-  openIdMasked?: string;
-  receiverOpenId?: string;
-  receiverName?: string;
-}
-
-export type FeishuChannelSaveParams = ApiRequests['FeishuChannelSaveReq'];
-
-export interface FeishuRecipient {
-  name?: string;
-  openId: string;
-}
-
-export interface FeishuRecipientList {
-  items: FeishuRecipient[];
-  warning?: string;
-}
 
 export interface ChannelState {
   channel: string;
@@ -48,35 +26,6 @@ export interface NotificationPreference {
   description: string;
   visible: boolean;
   channels: ChannelState[];
-}
-
-export async function getFeishuChannelConfigApi() {
-  return await requestClient.get<FeishuChannelConfig>(
-    '/notification/channels/feishu',
-  );
-}
-
-export async function saveFeishuChannelConfigApi(
-  data: ApiRequests['FeishuChannelSaveReq'],
-) {
-  return await requestClient.put<FeishuChannelConfig>(
-    '/notification/channels/feishu',
-    pickPayload('FeishuChannelSaveReq', data),
-  );
-}
-
-export async function deleteFeishuChannelConfigApi() {
-  return await requestClient.delete<void>('/notification/channels/feishu');
-}
-
-export async function getFeishuRecipientsApi() {
-  return await requestClient.get<FeishuRecipientList>(
-    '/notification/channels/feishu/recipients',
-  );
-}
-
-export async function testFeishuChannelConfigApi() {
-  return await requestClient.post<void>('/notification/channels/feishu/test');
 }
 
 export async function getNotificationPreferencesApi() {

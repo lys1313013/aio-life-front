@@ -149,7 +149,6 @@ const prototypeRings: RingDefinition[] = [
       'message',
       'feedback',
       'feedback_comment',
-      'notification_channel_config',
       'notification_preference',
       'notification_delivery',
       'mail_log',
