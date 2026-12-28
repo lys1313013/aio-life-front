@@ -72,6 +72,33 @@ beforeEach(() => {
   });
 });
 describe('应用导航快照', () => {
+  it('重新生成导航时复用同一页面和路由名的组件定义，其他页面独立', async () => {
+    const { generateAccessible } = await import('@vben/access');
+    const view = { template: '<div />' };
+    const load = async (name: string, page = view) => {
+      const router = routerWithOldPage();
+      await generateAccessible('frontend', {
+        router,
+        roles: [],
+        routes: [
+          {
+            name,
+            path: '/cached',
+            meta: { keepAlive: true, title: '缓存页面' },
+            component: async () => ({ default: page, __esModule: true }),
+          },
+        ],
+      });
+      await router.push('/cached');
+      return router.currentRoute.value.matched.at(-1)?.components?.default;
+    };
+    const first = await load('Timeline');
+    expect(first).toMatchObject({ name: 'Timeline' });
+    expect(await load('Timeline')).toBe(first);
+    expect(await load('OtherRoute')).not.toBe(first);
+    expect(await load('Timeline', { template: '<main />' })).not.toBe(first);
+  });
+
   it('刷新保持隐藏偏好和大整数锁标记，并移除旧授权路由', async () => {
     const router = routerWithOldPage();
     await refreshNavigation({ router, routes: [], roles: ['admin'] });

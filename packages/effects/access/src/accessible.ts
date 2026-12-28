@@ -18,6 +18,28 @@ import {
   mapTree,
 } from '@vben/utils';
 
+// 菜单刷新会重新生成路由。KeepAlive 的同一标签键必须对应稳定的组件类型。
+// 这里只复用包装定义，不保存页面实例、路由对象或访问权限。
+const namedViews = new WeakMap<Component, Map<string, Component>>();
+
+function namedView(page: Component, name: string) {
+  let names = namedViews.get(page);
+  if (!names) {
+    names = new Map();
+    namedViews.set(page, names);
+  }
+  const existing = names.get(name);
+  if (existing) return existing;
+  const view = defineComponent({
+    name,
+    setup(props, { attrs, slots }) {
+      return () => h(page, { ...props, ...attrs }, slots);
+    },
+  });
+  names.set(name, view);
+  return view;
+}
+
 async function generateAccessible(
   mode: AccessModeType,
   options: GenerateMenuAndRoutesOptions,
@@ -126,15 +148,11 @@ async function generateRoutes(
       const originalComponent = route.component as () => Promise<{
         default: Component | DefineComponent;
       }>;
+      const name = route.name;
       route.component = async () => {
         const component = await originalComponent();
         if (!component.default) return component;
-        return defineComponent({
-          name: route.name as string,
-          setup(props, { attrs, slots }) {
-            return () => h(component.default, { ...props, ...attrs }, slots);
-          },
-        });
+        return namedView(component.default, name);
       };
     }
 
