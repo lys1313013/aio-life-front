@@ -1,9 +1,10 @@
 # Web 文档目录
 
-启动、构建及检查见[仓库 README](../README.md)；请求客户端、DTO、路由、附件和 UI 规范见[AGENTS.md](../AGENTS.md)。
+启动、构建及检查见[仓库 README](../README.md)。请求客户端、DTO、路由和附件见 [AGENTS.md](../AGENTS.md)。
 
 | 主题 | 文档 |
 | --- | --- |
+| 页面开发与评审 | [UI 设计与交互规范](../../docs/UI设计与交互规范.md)、[Web 页面实现](../AGENTS.md#页面实现) |
 | 图片鉴权 | [私有图片加载与缓存](image-auth-401-fix.md) |
 | 数据查询 | [查询工作台与数据模型](data-query.md) |
 | 密码库 | [搜索、解锁与修改主密码](password-manager/requirement.md) |

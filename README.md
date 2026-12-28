@@ -79,7 +79,7 @@ pnpm exec vitest run apps/web-antd/src/api/payload.test.ts --dom
 
 `pnpm run dev` 提供交互式应用选择，`pnpm run build` 构建工作区任务。当前业务应用是 `apps/web-antd`；`package.json` 中部分其他 UI 变体和示例命令来自上游模板，不是本项目的启动入口。移动端已迁入独立仓库，不参与此工作区安装与检查。
 
-开发前阅读 [AGENTS.md](AGENTS.md)，其中维护请求响应、字符串 ID、附件鉴权、路由权限、弹窗和响应式布局约定。UI 改动需检查手机、平板、桌面及深浅主题；纯文档修改只检查差异和引用。跨端请求 DTO 变更及统一推送流程见[API 参数规范](https://github.com/lys1313013/aio-life/blob/main/docs/API参数规范.md)。
+开发前阅读 [AGENTS.md](AGENTS.md)，其中维护请求响应、字符串 ID、附件鉴权、路由权限、弹窗和响应式布局约定。页面开发和验收遵循[统一 UI 设计与交互规范](../docs/UI设计与交互规范.md)。跨端请求 DTO 变更及统一推送流程见[API 参数规范](https://github.com/lys1313013/aio-life/blob/main/docs/API参数规范.md)。
 
 ## 构建与部署
 
