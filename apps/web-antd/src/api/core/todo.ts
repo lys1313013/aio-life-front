@@ -57,26 +57,34 @@ export function taskPages<T extends { id: string }>(
 ) {
   const rows = new Map<string, T>();
   let page = 1;
-  let loaded = 0;
   let done = false;
-  let pending: null | Promise<T[]> = null;
-  async function read() {
-    while (!done) {
-      const { items, total } = await fetch({ page, pageSize: MAX_PAGE_SIZE });
-      for (const item of items) rows.set(item.id, item);
-      loaded += items.length;
-      page++;
-      done = items.length === 0 || (total !== null && loaded >= total);
-    }
-    return [...rows.values()];
+  let pending: null | Promise<void> = null;
+
+  async function readPage() {
+    const { items, total } = await fetch({ page, pageSize: MAX_PAGE_SIZE });
+    for (const item of items) rows.set(item.id, item);
+    page++;
+    done = items.length === 0 || (total !== null && rows.size >= total);
   }
-  // 项目与任务并行加载，另一路先失败后立即重试时复用仍在读取的这一条请求。
-  return () => {
-    pending ??= read().finally(() => {
+  // 项目与任务并行。另一路失败后立即重试，仍然复用正在读的这一页。
+  function next() {
+    pending ??= readPage().finally(() => {
       pending = null;
     });
     return pending;
+  }
+  async function read(current: () => boolean = () => true) {
+    while (current()) {
+      if (done) break;
+      await next();
+    }
+    return [...rows.values()];
+  }
+  read.first = async () => {
+    if (page === 1) await next();
+    return { items: [...rows.values()], hasMore: !done };
   };
+  return read;
 }
 export async function createTask(data: ApiRequests['TaskCreateReq']) {
   return requestClient.post<Task>('/tasks', pickPayload('TaskCreateReq', data));

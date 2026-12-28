@@ -38,7 +38,9 @@ import {
   taskPages,
 } from '#/api/core/todo';
 import { AppModal } from '#/components/app-modal';
+import CardBlock from '#/components/CardBlock.vue';
 import { useActiveRequest } from '#/composables/useActiveRequest';
+import { cardBlocks } from '#/utils/card-blocks';
 
 import { glyph, image } from './artwork';
 import {
@@ -54,8 +56,11 @@ import TaskCard from './TaskCard.vue';
 
 const tasks = ref<Task[]>([]);
 const projects = ref<TaskProject[]>([]);
+const partial = ref(false);
 const projectMap = computed(() =>
-  projectSummaries(projects.value, tasks.value),
+  partial.value
+    ? new Map(projects.value.map((p) => [p.id, p]))
+    : projectSummaries(projects.value, tasks.value),
 );
 const scope = ref('all');
 const current = computed(() => projectMap.value.get(scope.value));
@@ -77,18 +82,43 @@ onUnmounted(() => clearInterval(clock));
 const busy = ref(new Set<string>());
 const deleting = ref(new Set<string>());
 const retry = ref(false);
+const updatedDuringLoad = new Set<string>();
+const resumeAfterWrite = ref(false);
 function pageRequests() {
   const list = taskPages(getTaskList);
   const catalog = taskPages(getTaskProjects);
-  return () => Promise.all([list(), catalog()]);
+  return async (current: () => boolean): Promise<[Task[], TaskProject[]]> => {
+    const [first, groups] = await Promise.all([list.first(), catalog(current)]);
+    if (!first.hasMore || !current()) return [first.items, groups];
+    // 首次打开时即使还有后页也可以操作第一批。刷新保留已显示的完整看板。
+    if (!loaded.value) {
+      tasks.value = first.items;
+      projects.value = groups;
+      partial.value = true;
+    }
+    return [await list(current), groups];
+  };
 }
 let pages = pageRequests();
+function fetchBoard(): Promise<[Task[], TaskProject[]]> {
+  const version = request.version();
+  return pages(() => request.current(version));
+}
 const request = useActiveRequest({
   initialLoading: true,
   enabled: () => busy.value.size === 0 && deleting.value.size === 0,
-  fetch: () => pages(),
+  fetch: fetchBoard,
   apply([list, catalog]) {
-    tasks.value = list;
+    // 翻页不会改变任务排序。状态或步骤写入优先于首批已读的旧值。
+    const local = new Map(
+      tasks.value
+        .filter((task) => updatedDuringLoad.has(task.id))
+        .map((task) => [task.id, task]),
+    );
+    tasks.value =
+      local.size > 0 ? list.map((row) => local.get(row.id) ?? row) : list;
+    updatedDuringLoad.clear();
+    partial.value = false;
     projects.value = catalog;
     retry.value = false;
     if (scope.value !== 'all' && scope.value !== 'solo' && !current.value)
@@ -101,14 +131,29 @@ const request = useActiveRequest({
     if (!retry.value) pages = pageRequests();
   },
 });
-const { loading, loaded } = request;
+const { loading } = request;
+const loaded = computed(() => request.loaded.value || partial.value);
 function refresh() {
   void request.load();
 }
 function invalidate() {
   request.invalidate();
   pages = pageRequests();
+  updatedDuringLoad.clear();
+  // 首批展示期间增删记录会移动后页边界，写入落定后再补齐。
+  if (partial.value) resumeAfterWrite.value = true;
 }
+watch(
+  () =>
+    resumeAfterWrite.value &&
+    busy.value.size === 0 &&
+    deleting.value.size === 0,
+  (ready) => {
+    if (!ready) return;
+    resumeAfterWrite.value = false;
+    refresh();
+  },
+);
 onMounted(refresh);
 
 function initialView() {
@@ -134,11 +179,10 @@ const filtered = computed(
 );
 const lanes = computed(() =>
   stages
-    .map((name, status) => ({
-      name,
-      status,
-      items: selected.value.filter((t) => t.status === status),
-    }))
+    .map((name, status) => {
+      const items = selected.value.filter((t) => t.status === status);
+      return { name, status, items, blocks: cardBlocks(items) };
+    })
     .filter((l) => !view.value.hideDone || l.status !== 2),
 );
 watch(
@@ -188,14 +232,17 @@ function saved(task: Task) {
   replace(task);
   reveal(task);
 }
+const revealId = ref('');
 function reveal(task: Task) {
   if (selected.value.some((t) => t.id === task.id)) {
     view.value.lane = task.status;
-    void nextTick(() =>
+    revealId.value = task.id;
+    void nextTick(() => {
       grid.value
         ?.querySelector(`[data-task="${task.id}"]`)
-        ?.scrollIntoView({ block: 'nearest' }),
-    );
+        ?.scrollIntoView({ block: 'nearest' });
+      revealId.value = '';
+    });
   } else {
     message.info(
       rows.value.some((t) => t.id === task.id)
@@ -217,7 +264,8 @@ async function patch(task: Task, change: StateChange) {
     return;
   const origin = view.value;
   busy.value.add(task.id);
-  invalidate();
+  if (partial.value) updatedDuringLoad.add(task.id);
+  else invalidate();
   replace(previewState(task, change));
   try {
     const result = await changeTaskState(task.id, {
@@ -322,11 +370,15 @@ function toggleSearch() {
             aria-label="查看独立任务"
             @click="go('solo')"
           >
-            独立任务 {{ independent.length }}<ChevronRight :size="13" />
+            独立任务 {{ partial ? '…' : independent.length
+            }}<ChevronRight :size="13" />
           </button>
         </div>
-        <div v-if="!current || filtered" class="summary">
-          <template v-if="loaded">
+        <div v-if="partial || !current || filtered" class="summary">
+          <span v-if="partial" role="status">{{
+            retry && !loading ? '部分任务未加载' : '正在加载其余任务'
+          }}</span>
+          <template v-else-if="loaded">
             {{
               filtered
                 ? `筛选出 ${selected.length} 项，共 ${rows.length} 项`
@@ -513,7 +565,7 @@ function toggleSearch() {
         :aria-pressed="view.lane === lane.status"
         @click="selectLane(lane.status)"
       >
-        {{ lane.name }} {{ lane.items.length }}
+        {{ lane.name }} {{ partial ? '…' : lane.items.length }}
       </button>
     </div>
     <div ref="grid" class="lanes" :class="{ two: view.hideDone }">
@@ -533,7 +585,7 @@ function toggleSearch() {
           <span class="dot"></span>{{ lane.name
           }}<span
             class="rounded-md bg-muted px-2 text-xs text-muted-foreground"
-            >{{ lane.items.length }}</span
+            >{{ partial ? '…' : lane.items.length }}</span
           >
           <Button
             type="text"
@@ -546,7 +598,7 @@ function toggleSearch() {
             <Plus :size="17" />
           </Button>
         </div>
-        <template v-if="!loaded">
+        <template v-if="!loaded || (partial && lane.items.length === 0)">
           <div
             v-if="!retry"
             class="animate-pulse space-y-4 rounded-xl bg-card p-4"
@@ -563,30 +615,40 @@ function toggleSearch() {
         >
           <Plus :size="15" />添加任务
         </button>
-        <TaskCard
-          v-for="task in lane.items"
-          :key="task.id"
-          :data-task="task.id"
-          :task="task"
-          :today="today"
-          :project="task.projectId ? projectMap.get(task.projectId) : undefined"
-          :compact="view.compact"
-          :detail="!!current"
-          :busy="
-            busy.has(task.id) ||
-            !!(task.projectId && deleting.has(task.projectId))
-          "
-          :expanded="!!current !== view.changed.has(task.id)"
-          @edit="edit(task)"
-          @assign="edit(task)"
-          @expand="toggleSteps(task.id)"
-          @project="
-            go($event);
-            view.changed.delete(task.id);
-            reveal(task);
-          "
-          @patch="patch(task, $event)"
-        />
+        <CardBlock
+          v-for="block in lane.blocks"
+          :key="block.key"
+          :initial="block.start === 0"
+          :reveal="!!revealId && block.rows.some((row) => row.id === revealId)"
+          :estimate="block.rows.length * 124"
+        >
+          <TaskCard
+            v-for="task in block.rows"
+            :key="task.id"
+            :data-task="task.id"
+            :task="task"
+            :today="today"
+            :project="
+              task.projectId ? projectMap.get(task.projectId) : undefined
+            "
+            :compact="view.compact"
+            :detail="!!current"
+            :busy="
+              busy.has(task.id) ||
+              !!(task.projectId && deleting.has(task.projectId))
+            "
+            :expanded="!!current !== view.changed.has(task.id)"
+            @edit="edit(task)"
+            @assign="edit(task)"
+            @expand="toggleSteps(task.id)"
+            @project="
+              go($event);
+              view.changed.delete(task.id);
+              reveal(task);
+            "
+            @patch="patch(task, $event)"
+          />
+        </CardBlock>
       </div>
     </div>
 

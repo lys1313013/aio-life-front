@@ -139,6 +139,41 @@ describe('看板和任务编辑', () => {
       }),
     ).toEqual([solo]);
   });
+  it('首批可独立读取，多个调用共用同一页，后页重复项按 ID 合并', async () => {
+    const read = vi
+      .fn()
+      .mockResolvedValueOnce({ items: [task], total: 2 })
+      .mockResolvedValueOnce({ items: [{ ...task, version: 2 }], total: 2 })
+      .mockResolvedValueOnce({
+        items: [{ ...task, id: '9007199254740995' }],
+        total: 2,
+      });
+    const load = taskPages<Task>(read);
+    const previews = await Promise.all([load.first(), load.first()]);
+    expect(previews[0]).toEqual({ items: [task], hasMore: true });
+    expect(previews[1]).toEqual(previews[0]);
+    expect(read).toHaveBeenCalledOnce();
+    const all = await load();
+    expect(read.mock.calls.map(([params]) => params.page)).toEqual([1, 2, 3]);
+    expect(all.map((row) => [row.id, row.version])).toEqual([
+      [task.id, 2],
+      ['9007199254740995', task.version],
+    ]);
+  });
+
+  it('离开看板后不再请求剩余分页，恢复时续读', async () => {
+    const read = vi
+      .fn()
+      .mockResolvedValueOnce({ items: [task], total: null })
+      .mockResolvedValueOnce({ items: [], total: null });
+    const load = taskPages<Task>(read);
+    await load.first();
+    await load(() => false);
+    expect(read).toHaveBeenCalledOnce();
+    expect(await load()).toEqual([task]);
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
   it('项目先失败时重试复用任务页请求，按顺序读完不跳页', async () => {
     let release!: () => void;
     const waiting = new Promise<void>((resolve) => {
