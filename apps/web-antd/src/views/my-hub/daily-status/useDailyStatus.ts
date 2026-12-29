@@ -41,10 +41,13 @@ interface Editor {
 export function useDailyStatus(
   dark: Readonly<Ref<boolean>>,
   notify: (text: string) => void,
+  initial?: { days?: StatusDay[]; month: string },
 ) {
   const today = ref(calendarToday());
-  const selected = ref(today.value);
-  const month = ref(today.value.slice(0, 7));
+  const month = ref(initial?.month ?? today.value.slice(0, 7));
+  const selected = ref(
+    today.value.startsWith(month.value) ? today.value : `${month.value}-01`,
+  );
   const year = computed(() => month.value.slice(0, 4));
   const annual = ref(false);
   const stats = ref(false);
@@ -53,8 +56,9 @@ export function useDailyStatus(
   const batch = ref(false);
   const start = ref('');
   const previewing = ref(false);
-  const records = ref<StatusDay[]>([]);
-  const loadedYear = ref('');
+  // 同一自然年的只读统计页可复用已有记录，翻页时独立维护筛选和选中日。
+  const records = ref<StatusDay[]>(initial?.days ?? []);
+  const loadedYear = ref(initial?.days ? year.value : '');
   const ready = computed(() => loadedYear.value === year.value);
   const loading = ref(false);
   const error = ref('');
@@ -488,6 +492,7 @@ export function useDailyStatus(
     saveError,
     deleting,
     canSave,
+    days,
     periodTitle,
     cells,
     summary,
