@@ -23,6 +23,7 @@ import {
 import { getDevice } from '#/api/core/device';
 import { AppModal as AModal } from '#/components/app-modal';
 import GlobalFloatBtn from '#/components/global-float-btn/index.vue';
+import ItemPin from '#/components/ItemPin.vue';
 import ItemPreferenceStatus from '#/components/ItemPreferenceStatus.vue';
 import { deviceTypeVisual } from '#/utils/device-type-visual';
 
@@ -228,6 +229,7 @@ async function changePage(value: number) {
                 />
               </div>
             </DeviceCover>
+            <ItemPin v-if="item.isPinned === 1" />
             <APopconfirm
               title="确定要删除这个设备吗？"
               ok-text="确定"
@@ -248,15 +250,16 @@ async function changePage(value: number) {
             </APopconfirm>
           </div>
           <div class="card-content">
-            <div class="flex items-center justify-between gap-2">
-              <h3 class="min-w-0">{{ item.name }}</h3>
+            <h3>{{ item.name }}</h3>
+            <p v-if="item.spec" class="spec">{{ item.spec }}</p>
+            <p class="price flex flex-wrap items-center gap-1">
+              <span>¥ {{ item.purchasePrice ?? '—' }}</span>
               <ItemPreferenceStatus
-                :is-pinned="item.isPinned"
+                class="ml-auto"
+                compact
                 :rating="item.rating"
               />
-            </div>
-            <p v-if="item.spec" class="spec">{{ item.spec }}</p>
-            <p class="price">价格: {{ item.purchasePrice ?? '—' }}</p>
+            </p>
             <p class="purchase-date">
               购买时间: {{ item.purchaseDate ?? '—' }}
             </p>

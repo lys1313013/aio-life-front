@@ -17,6 +17,7 @@ import {
   Popconfirm,
 } from 'ant-design-vue';
 
+import ItemPin from '#/components/ItemPin.vue';
 import ItemPreferenceStatus from '#/components/ItemPreferenceStatus.vue';
 import { useAuthImageUrl } from '#/composables/useAuthImageUrl';
 
@@ -57,6 +58,7 @@ const { blobUrl: coverImage, loading: imageLoading } = useAuthImageUrl(
         <div v-else class="no-image">
           <span>无图片</span>
         </div>
+        <ItemPin v-if="item.isPinned === 1" />
       </div>
     </template>
     <CardMeta>
@@ -67,13 +69,19 @@ const { blobUrl: coverImage, loading: imageLoading } = useAuthImageUrl(
       </template>
       <template #description>
         <div class="card-desc">
-          <ItemPreferenceStatus
-            :is-pinned="item.isPinned"
-            :rating="item.rating"
-          />
-          <span v-if="item.purchasePrice != null"
-            >¥ {{ item.purchasePrice }}</span
+          <div
+            v-if="item.purchasePrice != null || (item.rating ?? 0) > 0"
+            class="flex w-full flex-wrap items-center gap-1"
           >
+            <span v-if="item.purchasePrice != null"
+              >¥ {{ item.purchasePrice }}</span
+            >
+            <ItemPreferenceStatus
+              class="ml-auto"
+              compact
+              :rating="item.rating"
+            />
+          </div>
           <span>{{ wardrobeStatusLabel(item.status) }}</span>
           <span v-if="item.categoryName" class="tag">{{
             item.categoryName
@@ -139,6 +147,7 @@ const { blobUrl: coverImage, loading: imageLoading } = useAuthImageUrl(
 }
 
 .card-image {
+  position: relative;
   height: 180px;
   overflow: hidden;
   background: hsl(var(--secondary, 210 10% 96%));

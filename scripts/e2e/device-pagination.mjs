@@ -142,6 +142,8 @@ try {
     rows = Array.from({ length: size }, (_, i) => ({
       id: String(9_223_372_036_854_775_807n - BigInt(i)),
       name: `设备${i}`,
+      isPinned: i === 0 ? 1 : 0,
+      rating: i === 0 ? 5 : 0,
       type: i === size - 1 ? '82' : '81',
       status: '1',
       purchasePrice: 100,
@@ -167,6 +169,19 @@ try {
       page.locator('.electronics-grid[aria-busy="true"]'),
     ).toHaveCount(0, { timeout: 30_000 });
     await expect(cards).toHaveCount(Math.min(size, 30), { timeout: 30_000 });
+    if (size === 30) {
+      const card = cards.first();
+      const pin = card.getByRole('img', { name: '已固定到首页' });
+      await expect(pin).toBeVisible();
+      await expect(cards.getByLabel('已固定到首页')).toHaveCount(1);
+      const cover = await card.locator('.card-image').boundingBox();
+      const icon = await pin.boundingBox();
+      expect(icon.y - cover.y).toBeCloseTo(12, 0);
+      expect(cover.x + cover.width - icon.x - icon.width).toBeCloseTo(12, 0);
+      await expect(
+        card.locator('.price').getByRole('img', { name: '喜爱度 5 颗红心' }),
+      ).toBeVisible();
+    }
     await expect(page.locator('.stat-value').nth(1)).toHaveText(`${size} 个`);
     if (size > 0) {
       const visible = await page.locator('.card-image').evaluateAll(
