@@ -453,7 +453,8 @@ export interface ExpenseCreateReq {
   counterparty?: null | string;
   counterpartyAcct?: null | string;
   remark?: null | string;
-  expenseTime: string;
+  expenseDate: string;
+  expenseTime?: null | string;
   transactionId?: null | string;
   expenseDesc?: null | string;
   merchantOrderNo?: null | string;
@@ -481,7 +482,8 @@ export interface ExpenseUpdateReq {
   counterparty?: null | string;
   counterpartyAcct?: null | string;
   remark?: null | string;
-  expenseTime?: string;
+  expenseDate?: string;
+  expenseTime?: null | string;
   transactionId?: null | string;
   expenseDesc?: null | string;
   merchantOrderNo?: null | string;
@@ -732,8 +734,9 @@ export interface IncomeUpdateReq {
 
 export interface ItemMoveReq {
   id: string;
-  targetId: string;
+  targetId?: null | string;
   after: boolean;
+  isPinned?: null | number;
 }
 
 export interface LifeFootprintBatchItemReq {
@@ -2314,6 +2317,7 @@ const fields: Record<string, Record<string, null | string>> = {
     counterparty: null,
     counterpartyAcct: null,
     remark: null,
+    expenseDate: null,
     expenseTime: null,
     transactionId: null,
     expenseDesc: null,
@@ -2339,6 +2343,7 @@ const fields: Record<string, Record<string, null | string>> = {
     counterparty: null,
     counterpartyAcct: null,
     remark: null,
+    expenseDate: null,
     expenseTime: null,
     transactionId: null,
     expenseDesc: null,
@@ -2568,6 +2573,7 @@ const fields: Record<string, Record<string, null | string>> = {
     id: null,
     targetId: null,
     after: null,
+    isPinned: null,
   },
   LifeFootprintBatchItemReq: {
     startDate: null,
@@ -5725,6 +5731,7 @@ export interface ExpenseVO {
   counterparty?: string;
   counterpartyAcct?: string;
   remark?: string;
+  expenseDate?: string;
   expenseTime?: string;
   transactionId?: string;
   expenseDesc?: string;
