@@ -148,12 +148,13 @@ try {
         rows.findIndex((row) => row.id === move.id),
         1,
       );
-      rows.splice(
-        rows.findIndex((row) => row.id === move.targetId) +
-          (move.after ? 1 : 0),
-        0,
-        source,
-      );
+      if (move.isPinned !== undefined) source.isPinned = move.isPinned;
+      const slot =
+        move.targetId === undefined
+          ? rows.filter((row) => row.isPinned === 1).length
+          : rows.findIndex((row) => row.id === move.targetId) +
+            (move.after ? 1 : 0);
+      rows.splice(slot, 0, source);
       data = rows.map((row) => row.id);
     }
     if (data === undefined) {
@@ -176,17 +177,64 @@ try {
       name: `调整${label}顺序`,
       exact: true,
     });
+    await page.evaluate(() => {
+      window.refreshedSections = [];
+      window.addEventListener('aio-life:home-section-changed', (event) =>
+        window.refreshedSections.push(event.detail),
+      );
+    });
     await trigger.click();
     const modal = page.getByRole('dialog', { name: `调整${label}顺序` });
     const handles = modal.locator('.order-handle');
     await expect(handles.nth(1)).toContainText(`${label}1`);
-    if (name !== 'Household')
+    await expect(handles.nth(1)).toBeEnabled();
+    const pinned = modal.locator('[data-order-group="1"]');
+    const normal = modal.locator('[data-order-group="0"]');
+    const settled = () =>
+      expect(modal.getByRole('list')).toHaveAttribute('aria-busy', 'false');
+    if (name === 'Household') {
+      await expect(pinned).toHaveCount(0);
+    } else {
       await expect(
         modal.getByRole('button', {
-          name: `上移：${label}1`,
+          name: `固定到首页：${label}1`,
           exact: true,
         }),
-      ).toBeDisabled();
+      ).toBeEnabled();
+      // 拖入已有记录的分组，记录保持在相邻位置时也必须保存。
+      await handles
+        .nth(1)
+        .dragTo(handles.first(), { targetPosition: { x: 60, y: 39 } });
+      await expect(pinned.locator('.order-handle')).toHaveCount(2);
+      await settled();
+      assert.equal(moves.at(-1).isPinned, 1);
+      await expect(pinned.locator('.order-handle').nth(1)).toContainText(
+        `${label}1`,
+      );
+      await handles
+        .nth(1)
+        .dragTo(handles.nth(2), { targetPosition: { x: 60, y: 4 } });
+      await expect(pinned.locator('.order-handle')).toHaveCount(1);
+      await settled();
+      assert.equal(moves.at(-1).isPinned, 0);
+      await expect(normal.locator('.order-handle').first()).toContainText(
+        `${label}1`,
+      );
+      // 拖走最后一个固定项，再拖回空的「已固定」区域。
+      await handles.first().press('ArrowDown');
+      await expect(pinned.locator('.order-handle')).toHaveCount(0);
+      await settled();
+      await handles.first().dragTo(pinned);
+      await expect(pinned.locator('.order-handle')).toHaveCount(1);
+      await settled();
+      assert.deepEqual(moves.at(-1), {
+        path: endpoint,
+        method: 'PUT',
+        id: '9007199254740993',
+        isPinned: 1,
+        after: true,
+      });
+    }
     const from = handles.nth(1);
     const to = handles.nth(2);
     await expect(modal).toBeVisible();
@@ -199,7 +247,14 @@ try {
       id: '9007199254740994',
       targetId: '9007199254740995',
       after: true,
+      ...(name === 'Household' ? {} : { isPinned: 0 }),
     });
+    if (name === 'Device' || name === 'Wardrobe') {
+      assert.deepEqual(
+        await page.evaluate(() => window.refreshedSections),
+        Array.from({ length: 4 }, () => name.toLowerCase()),
+      );
+    }
     if (name === 'Device') {
       reject = true;
       await handles.nth(1).press('ArrowDown');
@@ -249,6 +304,85 @@ try {
     await page.setViewportSize({ width: 1280, height: 800 });
     console.log('PASS', label);
   }
+  // 当前页全是已固定项，先补到分界线再换组，当前页由后页的固定项补齐。
+  const devices = lists[0];
+  devices.forEach((item, index) => {
+    item.isPinned = index < 31 ? 1 : 0;
+  });
+  const anchor = devices[31];
+  const fill = devices[30];
+  const unpin = devices[29];
+  await page.goto(origin + modules[0][2]);
+  const sortDevice = page.getByRole('button', {
+    name: '调整设备顺序',
+    exact: true,
+  });
+  await sortDevice.click();
+  const device = page.getByRole('dialog', { name: '调整设备顺序' });
+  const deviceHandles = device.locator('.order-handle');
+  await expect(deviceHandles).toHaveCount(30);
+  const end = device.locator('[data-order-group="0"]');
+  await expect(deviceHandles.last()).toBeEnabled();
+  await end.scrollIntoViewIfNeeded();
+  await deviceHandles.last().dragTo(end);
+  await expect(deviceHandles).toHaveCount(32);
+  await expect(deviceHandles.nth(29)).toContainText(fill.name);
+  await expect(end.locator('.order-handle').first()).toContainText(unpin.name);
+  await expect(device.getByRole('list')).toHaveAttribute('aria-busy', 'false');
+  assert.deepEqual(moves.at(-1), {
+    path: '/device/order',
+    method: 'PUT',
+    id: unpin.id,
+    isPinned: 0,
+    after: false,
+    targetId: anchor.id,
+  });
+  await device.getByRole('button', { name: /关\s*闭/ }).click();
+  await sortDevice.click();
+  await expect(deviceHandles).toHaveCount(30);
+  await expect(deviceHandles.last()).toContainText(fill.name);
+  console.log('PASS 固定分界在下一页');
+
+  // 单条记录的两个方向都没有锚点。失败同时回退分组和顺序。
+  lists[2].splice(1);
+  lists[2][0].isPinned = 0;
+  await page.goto(origin + modules[2][2]);
+  const subscription = page.getByRole('button', {
+    name: '调整订阅顺序',
+    exact: true,
+  });
+  await subscription.click();
+  const dialog = page.getByRole('dialog', { name: '调整订阅顺序' });
+  const item = dialog.locator('.order-handle');
+  const fixed = dialog.locator('[data-order-group="1"]');
+  const loose = dialog.locator('[data-order-group="0"]');
+  await expect(item).toHaveCount(1);
+  await expect(item).toBeEnabled();
+  await item.dragTo(fixed);
+  await expect(fixed.locator('.order-handle')).toHaveCount(1);
+  await expect(dialog.getByRole('list')).toHaveAttribute('aria-busy', 'false');
+  await page.screenshot({
+    path: `${output}/single.png`,
+    animations: 'disabled',
+  });
+  reject = true;
+  await item.dragTo(loose);
+  await expect(page.getByText('模拟保存失败').first()).toBeVisible();
+  await expect(fixed.locator('.order-handle')).toHaveCount(1);
+  await item.dragTo(loose);
+  await expect(loose.locator('.order-handle')).toHaveCount(1);
+  await expect(dialog.getByRole('list')).toHaveAttribute('aria-busy', 'false');
+  assert.deepEqual(moves.at(-1), {
+    path: '/membership/order',
+    method: 'PUT',
+    id: lists[2][0].id,
+    isPinned: 0,
+    after: false,
+  });
+  await page.reload();
+  await subscription.click();
+  await expect(loose.locator('.order-handle')).toHaveCount(1);
+  console.log('PASS 单条订阅空组互拖、失败回退与刷新');
   assert.deepEqual(errors, []);
 } catch (error) {
   const content = await page.locator('body').innerText();

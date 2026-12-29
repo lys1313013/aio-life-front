@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { OrderResult } from '#/api/core/item-order';
 import type { MembershipStatsVO, MembershipVO } from '#/api/membership';
 
 import { computed, onMounted, ref, watch } from 'vue';
@@ -97,8 +98,12 @@ const filteredMembers = computed(() =>
   ),
 );
 
-function applyOrder(_: MembershipVO[], ids: string[]) {
-  members.value = orderedItems(members.value, ids);
+function applyOrder(_: MembershipVO[], result: OrderResult) {
+  const { move } = result;
+  const previous = members.value.find((item) => item.id === move.id);
+  members.value = orderedItems(members.value, result);
+  if (move.isPinned != null && previous?.isPinned !== move.isPinned)
+    membershipChanges.emit();
 }
 
 const getStatusMeta = (status: string): { color: string; label: string } => {

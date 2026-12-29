@@ -10,7 +10,7 @@
     }
   "
 >
-import type { OrderResource } from '#/api/core/item-order';
+import type { OrderResource, OrderResult } from '#/api/core/item-order';
 import type { PageResult } from '#/api/pagination';
 
 import {
@@ -19,6 +19,7 @@ import {
   onUnmounted,
   ref,
   shallowRef,
+  useId,
   watch,
 } from 'vue';
 
@@ -33,7 +34,7 @@ import {
 } from '@ant-design/icons-vue';
 import { Button } from 'ant-design-vue';
 
-import { moveItem, orderedItems } from '#/api/core/item-order';
+import { moveItem, orderedItems, planMove } from '#/api/core/item-order';
 import { AppModal } from '#/components/app-modal';
 import AuthImage from '#/components/AuthImage.vue';
 
@@ -48,10 +49,38 @@ const props = defineProps<{
   temporarySort?: boolean;
   total?: number;
 }>();
-const emit = defineEmits<{ ordered: [pageItems: T[], ids: string[]] }>();
+const emit = defineEmits<{ ordered: [pageItems: T[], result: OrderResult] }>();
 const open = ref(false);
 const container = ref<HTMLElement>();
 const rows = shallowRef<T[]>([]);
+const groupName = useId();
+const supportsPin = computed(() => props.resource !== '/household/items');
+const pinnedCount = computed(
+  () => rows.value.filter((row) => row.isPinned === 1).length,
+);
+const groups = computed(() => {
+  const split = pinnedCount.value;
+  if (!supportsPin.value)
+    return [{ title: '', pinned: 0, start: 0, items: rows.value }];
+  return [
+    { title: '已固定', pinned: 1, start: 0, items: rows.value.slice(0, split) },
+    {
+      title: '未固定',
+      pinned: 0,
+      start: split,
+      items: rows.value.slice(split),
+    },
+  ];
+});
+const overPin = ref<number>();
+const dragState = ref<'failed' | 'loading' | 'ready'>('loading');
+const hint = computed(() => {
+  if (dragState.value === 'loading') return '正在加载拖动功能，可用箭头微调';
+  if (dragState.value === 'failed') return '拖动功能加载失败，请用箭头微调';
+  return supportsPin.value
+    ? '跨组可固定或取消固定，松开自动保存'
+    : '拖动后自动保存';
+});
 const first = ref(1);
 const last = ref(1);
 const more = ref(false);
@@ -70,12 +99,14 @@ function show() {
   more.value =
     !!props.loadPage && last.value * (props.pageSize ?? 0) < (props.total ?? 0);
   failedPage.value = 0;
+  dragState.value = 'loading';
   open.value = true;
 }
 
 function close() {
   revision++;
   open.value = false;
+  overPin.value = undefined;
   loadingPage.value = 0;
   saving.value = '';
 }
@@ -110,33 +141,68 @@ async function expand(page: number) {
   }
 }
 
-function sameGroup(from: number, to: number) {
-  const a = rows.value[from];
-  const b = rows.value[to];
-  return !!a?.id && !!b?.id && (a.isPinned === 1) === (b.isPinned === 1);
+function changesGroup(index: number, direction: number) {
+  return (
+    supportsPin.value && index === pinnedCount.value - (direction > 0 ? 1 : 0)
+  );
 }
-async function move(from: number, to: number) {
-  if (blocked.value || from === to || !sameGroup(from, to)) return;
-  const before = rows.value;
-  const item = before[from]!;
-  const target = before[to]!;
-  if (!item.id || !target.id) return;
+
+function stepLabel(index: number, direction: number) {
+  if (changesGroup(index, direction))
+    return direction < 0 ? '固定到首页' : '取消固定';
+  return direction < 0 ? '上移' : '下移';
+}
+
+function step(index: number, direction: number) {
+  if (changesGroup(index, direction))
+    return move(index, index, direction < 0 ? 1 : 0);
+  return move(index, index + direction, rows.value[index]?.isPinned ?? 0);
+}
+
+async function move(from: number, to: number, pinned: number) {
+  if (blocked.value) return;
   const current = revision;
-  saving.value = item.id;
-  const preview = [...before];
-  preview.splice(from, 1);
-  preview.splice(to, 0, item);
-  rows.value = preview;
+  const source = rows.value[from];
+  if (!source?.id) return;
+
+  // 空组可能在已加载页之外。补齐到分界处，避免移动后当前页漏行或出现重复。
+  if (
+    supportsPin.value &&
+    props.loadPage &&
+    (source.isPinned ?? 0) !== pinned
+  ) {
+    while (
+      pinned === 1
+        ? pinnedCount.value === 0 && first.value > 1
+        : pinnedCount.value === rows.value.length && more.value
+    ) {
+      await expand(pinned ? first.value - 1 : last.value + 1);
+      if (current !== revision || failedPage.value || blocked.value) return;
+      from = rows.value.indexOf(source);
+      to = pinnedCount.value - (pinned ? 0 : 1);
+    }
+  }
+
+  const before = rows.value;
+  const plan = planMove(
+    before,
+    from,
+    to,
+    supportsPin.value ? pinned : undefined,
+  );
+  if (!plan) return;
+  saving.value = source.id;
+  rows.value = plan.preview;
   try {
-    const ids = await moveItem(props.resource, {
-      id: item.id,
-      targetId: target.id,
-      after: to > from,
-    });
+    const result = await moveItem(props.resource, plan.move, plan.pinChanged);
     if (current !== revision) return;
-    rows.value = orderedItems(before, ids);
+    rows.value = orderedItems(before, result);
     const offset = ((props.page ?? 1) - first.value) * (props.pageSize ?? 0);
-    emit('ordered', rows.value.slice(offset, offset + props.items.length), ids);
+    emit(
+      'ordered',
+      rows.value.slice(offset, offset + props.items.length),
+      result,
+    );
   } catch {
     if (current === revision) rows.value = before;
   } finally {
@@ -149,47 +215,70 @@ watch(
   async (el, _, onCleanup) => {
     if (!el) return;
     let active = true;
-    let dispose: (() => void) | undefined;
+    const disposers: (() => void)[] = [];
     onCleanup(() => {
       active = false;
-      dispose?.();
+      disposers.forEach((dispose) => dispose());
     });
     let dragged: T[] | undefined;
-    const sortable = await useSortable(el, {
-      draggable: '[data-order-item]',
-      handle: '.order-handle',
-      delay: 0,
-      ghostClass: 'opacity-40',
-      animation: window.matchMedia('(prefers-reduced-motion: reduce)').matches
-        ? 0
-        : 150,
-      onStart() {
-        dragged = rows.value;
-      },
-      onMove({ dragged, related }) {
-        return dragged.dataset.pin === related.dataset.pin;
-      },
-      onEnd({ oldIndex, newIndex, item }) {
-        if (oldIndex === undefined || newIndex === undefined || !active) return;
-        // 将 Sortable 的直接 DOM 修改复位，再由 Vue 按字符串 key 换序。
-        item.remove();
-        el.insertBefore(item, el.children[oldIndex] ?? null);
-        if (dragged === rows.value) void move(oldIndex, newIndex);
-      },
-    }).initializeSortable();
-    if (!active) {
-      sortable.destroy();
-      return;
+    for (const list of el.querySelectorAll<HTMLElement>('[data-order-group]')) {
+      const sortable = await useSortable(list, {
+        group: groupName,
+        disabled: true,
+        draggable: '[data-order-item]',
+        handle: '.order-handle',
+        delay: 0,
+        ghostClass: 'opacity-40',
+        animation: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+          ? 0
+          : 150,
+        onStart() {
+          dragged = rows.value;
+        },
+        onMove({ from, to }) {
+          overPin.value =
+            from === to ? undefined : Number(to.dataset.orderGroup);
+        },
+        onEnd({ oldIndex, newDraggableIndex, item, from, to }) {
+          overPin.value = undefined;
+          if (oldIndex === undefined || !active) return;
+          // 将 Sortable 的直接 DOM 修改复位，再由 Vue 按字符串 key 换序。
+          item.remove();
+          from.insertBefore(item, from.children[oldIndex] ?? null);
+          if (dragged !== rows.value || newDraggableIndex == null) return;
+          const source = rows.value.findIndex(
+            (row) => row.id === item.dataset.orderItem,
+          );
+          const pinned = Number(to.dataset.orderGroup);
+          const start = pinned
+            ? 0
+            : pinnedCount.value - (source < pinnedCount.value ? 1 : 0);
+          void move(source, start + newDraggableIndex, pinned);
+        },
+      })
+        .initializeSortable()
+        .catch(() => null);
+      if (!sortable) {
+        if (active) dragState.value = 'failed';
+        return;
+      }
+      if (!active) {
+        sortable.destroy();
+        return;
+      }
+      const stop = watch(
+        [blocked, dragState],
+        ([busy, state]) =>
+          sortable.option('disabled', !!busy || state !== 'ready'),
+        { immediate: true },
+      );
+      disposers.push(() => {
+        stop();
+        sortable.destroy();
+      });
     }
-    const stop = watch(
-      blocked,
-      (value) => sortable.option('disabled', !!value),
-      { immediate: true },
-    );
-    dispose = () => {
-      stop();
-      sortable.destroy();
-    };
+    // 异步加载完所有分组才能接收拖动，避免首次打开时漏掉第一个手势。
+    dragState.value = 'ready';
   },
   { flush: 'post' },
 );
@@ -199,7 +288,11 @@ watch(
   <Button
     :aria-label="`调整${label}顺序`"
     :title="temporarySort ? '请先取消价格或喜爱度排序' : '拖动调整顺序'"
-    :disabled="disabled || temporarySort || (total ?? items.length) < 2"
+    :disabled="
+      disabled ||
+      temporarySort ||
+      (total ?? items.length) < (supportsPin ? 1 : 2)
+    "
     @click="show"
   >
     <template #icon><OrderedListOutlined /></template>
@@ -215,10 +308,8 @@ watch(
     :busy="!!saving"
     :submit-on-enter="false"
   >
-    <p class="mb-3 text-sm text-muted-foreground">
-      拖动后自动保存。<span v-if="rows.some((row) => row.isPinned === 1)"
-        >已固定项单独排序。</span
-      >
+    <p class="mb-3 text-sm text-muted-foreground" aria-live="polite">
+      {{ hint }}
     </p>
     <Button
       v-if="first > 1"
@@ -236,63 +327,86 @@ watch(
       aria-label="调整顺序"
       :aria-busy="!!saving"
     >
-      <div
-        v-for="(row, index) in rows"
-        :key="row.id!"
-        role="listitem"
-        data-order-item
-        :data-pin="row.isPinned === 1"
-        :class="{ 'bg-primary/10': saving === row.id }"
-        class="flex min-h-14 items-center gap-2 rounded-lg text-card-foreground hover:bg-muted"
-      >
-        <button
-          type="button"
-          :aria-label="`拖动排序：${row.name}`"
-          :aria-disabled="!!blocked"
-          class="order-handle flex min-h-11 min-w-0 flex-1 cursor-grab touch-none items-center gap-2 rounded-lg px-2 text-left focus-visible:outline-primary active:cursor-grabbing"
-          @keydown.up.stop.prevent="move(index, index - 1)"
-          @keydown.down.stop.prevent="move(index, index + 1)"
+      <div v-for="group in groups" :key="group.pinned" class="mb-2">
+        <div
+          v-if="supportsPin"
+          class="mb-1 flex h-8 items-center gap-2 px-2 text-xs font-medium text-muted-foreground"
         >
-          <HolderOutlined class="text-lg text-muted-foreground" />
-          <slot name="cover" :row="row">
-            <AuthImage
-              v-if="row.fileId"
-              :file-id="row.fileId"
-              alt=""
-              class="size-9 shrink-0 rounded-md object-cover"
-            />
-          </slot>
-          <span class="min-w-0">
-            <span class="block truncate text-sm" :title="row.name ?? ''">{{
-              row.name
-            }}</span>
-            <span class="block truncate text-xs text-muted-foreground"
-              ><slot :row="row"></slot
-            ></span>
+          <PushpinFilled v-if="group.pinned" class="text-primary" />
+          <span>{{ group.title }}</span>
+          <span class="h-px flex-1 bg-border"></span>
+          <span v-if="overPin === group.pinned" class="text-primary">
+            {{ group.pinned ? '松开即可固定到首页' : '松开即可取消固定' }}
           </span>
-          <PushpinFilled
-            v-if="row.isPinned === 1"
-            class="text-primary"
-            aria-label="已固定"
-          />
-        </button>
-        <div class="flex shrink-0">
-          <Button
-            type="text"
-            :aria-label="`上移：${row.name}`"
-            :disabled="blocked || !sameGroup(index, index - 1)"
-            @click="move(index, index - 1)"
+        </div>
+        <div
+          :data-order-group="group.pinned"
+          :data-empty="group.pinned ? '拖到这里固定到首页' : '拖到这里取消固定'"
+          class="order-group min-h-14 rounded-lg text-muted-foreground"
+          :class="{ 'bg-primary/5': overPin === group.pinned }"
+        >
+          <div
+            v-for="(row, index) in group.items"
+            :key="row.id!"
+            role="listitem"
+            :data-order-item="row.id"
+            :class="{ 'bg-primary/10': saving === row.id }"
+            class="flex min-h-14 items-center gap-2 rounded-lg text-card-foreground hover:bg-muted"
           >
-            <template #icon><ArrowUpOutlined /></template>
-          </Button>
-          <Button
-            type="text"
-            :aria-label="`下移：${row.name}`"
-            :disabled="blocked || !sameGroup(index, index + 1)"
-            @click="move(index, index + 1)"
-          >
-            <template #icon><ArrowDownOutlined /></template>
-          </Button>
+            <button
+              type="button"
+              :aria-label="`拖动排序：${row.name}`"
+              :disabled="dragState !== 'ready'"
+              :aria-disabled="!!blocked || dragState !== 'ready'"
+              class="order-handle flex min-h-11 min-w-0 flex-1 cursor-grab touch-none items-center gap-2 rounded-lg px-2 text-left focus-visible:outline-primary active:cursor-grabbing disabled:cursor-default"
+              @keydown.up.stop.prevent="step(group.start + index, -1)"
+              @keydown.down.stop.prevent="step(group.start + index, 1)"
+            >
+              <HolderOutlined class="text-lg text-muted-foreground" />
+              <slot name="cover" :row="row">
+                <AuthImage
+                  v-if="row.fileId"
+                  :file-id="row.fileId"
+                  alt=""
+                  class="size-9 shrink-0 rounded-md object-cover"
+                />
+              </slot>
+              <span class="min-w-0">
+                <span class="block truncate text-sm" :title="row.name ?? ''">{{
+                  row.name
+                }}</span>
+                <span class="block truncate text-xs text-muted-foreground"
+                  ><slot :row="row"></slot
+                ></span>
+              </span>
+            </button>
+            <div class="flex shrink-0">
+              <Button
+                type="text"
+                :aria-label="`${stepLabel(group.start + index, -1)}：${row.name}`"
+                :title="stepLabel(group.start + index, -1)"
+                :disabled="
+                  blocked || (group.start + index === 0 && !changesGroup(0, -1))
+                "
+                @click="step(group.start + index, -1)"
+              >
+                <template #icon><ArrowUpOutlined /></template>
+              </Button>
+              <Button
+                type="text"
+                :aria-label="`${stepLabel(group.start + index, 1)}：${row.name}`"
+                :title="stepLabel(group.start + index, 1)"
+                :disabled="
+                  blocked ||
+                  (group.start + index === rows.length - 1 &&
+                    !changesGroup(group.start + index, 1))
+                "
+                @click="step(group.start + index, 1)"
+              >
+                <template #icon><ArrowDownOutlined /></template>
+              </Button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -308,3 +422,16 @@ watch(
     </Button>
   </AppModal>
 </template>
+
+<style scoped>
+.order-group:empty {
+  display: grid;
+  place-items: center;
+  border: 1px dashed hsl(var(--border));
+}
+
+.order-group:empty::before {
+  font-size: 0.875rem;
+  content: attr(data-empty);
+}
+</style>
