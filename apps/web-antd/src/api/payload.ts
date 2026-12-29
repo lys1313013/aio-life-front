@@ -840,6 +840,7 @@ export interface MenuSaveReq {
   parentId?: null | string;
   name?: string;
   path?: string;
+  searchKeywords?: Array<string>;
   iconColor?: null | string;
   component?: null | string;
   redirect?: null | string;
@@ -2656,6 +2657,7 @@ const fields: Record<string, Record<string, null | string>> = {
     parentId: null,
     name: null,
     path: null,
+    searchKeywords: null,
     iconColor: null,
     component: null,
     redirect: null,
@@ -3847,6 +3849,7 @@ const queryFields: Record<string, string[]> = {
   '/menu/admin/tree': [],
   '/menu/admin/role-options': [],
   '/menu/all': ['client'],
+  '/menu/search-keywords': ['client', 'version'],
   '/menu/visuals': ['client'],
   '/query/schema': [],
   '/quick-nav/candidates': ['client'],
@@ -6198,6 +6201,7 @@ export interface MenuAdminVO {
   parentId: null | string;
   name: null | string;
   path: null | string;
+  searchKeywords: Array<string> | null;
   iconColor: null | string;
   component: null | string;
   redirect: null | string;
@@ -6213,6 +6217,7 @@ export interface MenuAdminVO_MenuAdminVO {
   parentId: null | string;
   name: null | string;
   path: null | string;
+  searchKeywords: Array<string> | null;
   iconColor: null | string;
   component: null | string;
   redirect: null | string;
@@ -6226,6 +6231,7 @@ export interface MenuAdminVO_MenuAdminVO {
 export interface MenuRouteVO {
   id: null | string;
   path: null | string;
+  searchKeywords: Array<string> | null;
   name: null | string;
   iconColor: null | string;
   component: null | string;
@@ -6237,12 +6243,23 @@ export interface MenuRouteVO {
 export interface MenuRouteVO_MenuRouteVO {
   id: null | string;
   path: null | string;
+  searchKeywords: Array<string> | null;
   name: null | string;
   iconColor: null | string;
   component: null | string;
   redirect: null | string;
   meta: null | Record<string, unknown>;
   children: Array<MenuRouteVO> | null;
+}
+
+export interface MenuSearchKeywordsVO {
+  version: null | string;
+  items: Array<MenuSearchKeywordsVO_Item> | null;
+}
+
+export interface MenuSearchKeywordsVO_Item {
+  menuId: null | string;
+  searchKeywords: Array<string> | null;
 }
 
 export interface MenuVisualVO {
@@ -6494,6 +6511,7 @@ export interface QuickNavCandidateVO {
   icon: null | string;
   color: null | string;
   path: null | string;
+  searchKeywords: Array<string> | null;
   target: null | string;
   parentTitle: null | string;
 }

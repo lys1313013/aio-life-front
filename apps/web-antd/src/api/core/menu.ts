@@ -1,8 +1,8 @@
 import type { RouteRecordStringComponent } from '@vben/types';
 
-import type { ApiRequests } from '#/api/payload';
+import type { ApiRequests, MenuSearchKeywordsVO } from '#/api/payload';
 
-import { pickPayload } from '#/api/payload';
+import { pickPayload, pickQuery } from '#/api/payload';
 import { requestClient } from '#/api/request';
 
 /**
@@ -10,6 +10,13 @@ import { requestClient } from '#/api/request';
  */
 export async function getAllMenusApi() {
   return requestClient.get<RouteRecordStringComponent[]>('/menu/all');
+}
+
+export function getMenuSearchKeywordsApi(version: string) {
+  const path = '/menu/search-keywords';
+  return requestClient.get<MenuSearchKeywordsVO>(path, {
+    params: pickQuery(path, { client: 'web', version: version || undefined }),
+  });
 }
 
 export interface UserMenuOption {
@@ -44,6 +51,7 @@ export interface SysMenuAdminItem {
   children?: SysMenuAdminItem[];
   component?: string;
   iconColor?: string;
+  searchKeywords?: string[];
   id: string;
   meta?: Record<string, any>;
   name: string;
@@ -58,6 +66,7 @@ export interface SysMenuAdminItem {
 export interface SysMenuSaveReq {
   component?: string;
   iconColor?: string;
+  searchKeywords?: string[];
   meta?: Record<string, any>;
   name: string;
   parentId?: null | string;

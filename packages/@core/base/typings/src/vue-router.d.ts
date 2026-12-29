@@ -144,6 +144,7 @@ type RouteRecordStringComponent<T = string> = Omit<
   children?: RouteRecordStringComponent<T>[];
   component: T;
   iconColor?: string;
+  searchKeywords?: string[];
 };
 
 type ComponentRecordType = Record<string, () => Promise<Component>>;

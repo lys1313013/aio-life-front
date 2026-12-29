@@ -7,6 +7,7 @@ import {
   Checkbox,
   message,
   Popconfirm,
+  Select,
   Table,
   Tree,
 } from 'ant-design-vue';
@@ -349,10 +350,31 @@ describe('菜单树与明细联动', () => {
   });
 });
 
+describe('菜单搜索关键词', () => {
+  it('回显关键词，编辑后可用空数组清空', async () => {
+    const row = { ...menu('expense'), searchKeywords: ['记账'] };
+    api.getMenuAdminTreeApi.mockResolvedValueOnce([row]);
+    api.updateMenuApi.mockImplementation(async (id, payload) => ({ ...row, ...payload, id }));
+    const wrapper = await mountPage();
+    await select(wrapper, 'expense');
+    for (const [before, after] of [[['记账'], ['记一笔']], [['记一笔'], []]]) {
+      await wrapper.get('[aria-label="编辑菜单"]').trigger('click');
+      const tags = wrapper.findAllComponents(Select).find(item => item.props('mode') === 'tags')!;
+      expect(tags.props('value')).toEqual(before);
+      tags.vm.$emit('update:value', after);
+      await wrapper.vm.$nextTick();
+      wrapper.findComponent(AppModal).vm.$emit('ok');
+      await flushPromises();
+      expect(api.updateMenuApi).toHaveBeenLastCalledWith('expense', expect.objectContaining({ searchKeywords: after }));
+    }
+  });
+});
+
 describe('菜单图标颜色', () => {
   it('编辑时回显独立颜色，保存并清空，不写入 meta', async () => {
     const row = {
       ...menu('colored'),
+      searchKeywords: ['图书馆'],
       iconColor: '#427bea',
       meta: { icon: 'lucide:book', title: '图书' },
     };
@@ -373,6 +395,7 @@ describe('菜单图标颜色', () => {
     await wrapper.vm.$nextTick();
     wrapper.findComponent(AppModal).vm.$emit('ok');
     await flushPromises();
+    expect(api.updateMenuApi.mock.calls.at(-1)?.[1]).not.toHaveProperty('searchKeywords');
     expect(api.updateMenuApi).toHaveBeenLastCalledWith(
       'colored',
       expect.objectContaining({ iconColor: '#abcdef', meta: row.meta }),

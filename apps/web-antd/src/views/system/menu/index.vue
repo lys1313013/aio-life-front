@@ -316,6 +316,7 @@ const openCreate = (parentId = '') => {
     roles: '',
     component: '',
     iconColor: '',
+    searchKeywords: [],
     redirect: '',
     meta: {},
   };
@@ -339,6 +340,7 @@ const openEdit = (row: any) => {
     roles: r.roles ?? '',
     component: r.component ?? '',
     iconColor: r.iconColor ?? '',
+    searchKeywords: [...(r.searchKeywords ?? [])],
     redirect: r.redirect ?? '',
     meta: r.meta ?? {},
   };
@@ -388,8 +390,14 @@ const save = async () => {
       parsedMeta.requiredBindingPlatform = requiredBindingPlatform.value;
     }
 
+    const { searchKeywords = [], ...fields } = form.value;
+    const words = searchKeywords.map((word) => word.trim()).filter(Boolean);
+    const original = editingId.value == null ? null : findMenu(editingId.value);
+    // 编辑其他属性时不覆盖另一位管理员已更新的关键词。
+    const unchanged = original && JSON.stringify(words) === JSON.stringify(original.searchKeywords ?? []);
     const payload = {
-      ...form.value,
+      ...fields,
+      ...(unchanged ? {} : { searchKeywords: words }),
       parentId: form.value.parentId || null,
       iconColor: iconColor || null,
       name: form.value.name?.trim(),
@@ -830,6 +838,17 @@ onMounted(() => {
             <Input
               v-model:value="form.component"
               placeholder="例如 BasicLayout 或 system/menu/index"
+            />
+          </Form.Item>
+          <Form.Item label="搜索关键词" data-enter-submit="ignore">
+            <Select
+              v-model:value="form.searchKeywords"
+              mode="tags"
+              :open="false"
+              aria-label="搜索关键词"
+              :token-separators="[',', '，']"
+              placeholder="输入后按回车添加，可用逗号分隔"
+              allow-clear
             />
           </Form.Item>
           <Form.Item label="显示所需账号">

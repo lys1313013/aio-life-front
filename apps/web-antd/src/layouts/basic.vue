@@ -21,8 +21,10 @@ import { lockedMenuForRoute } from '#/utils/menu-chain';
 import LoginForm from '#/views/_core/authentication/login.vue';
 import SecondaryLockModal from '#/views/_core/secondary-lock/secondary-lock-modal.vue';
 
+import { useMenuSearch } from './useMenuSearch';
 import { useHeaderNotifications } from './useHeaderNotifications';
 
+useMenuSearch();
 const router = useRouter();
 const route = useRoute();
 const pageLocks = useSecondaryLockStore();

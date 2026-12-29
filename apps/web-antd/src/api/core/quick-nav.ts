@@ -2,6 +2,7 @@ import { pickPayload } from '#/api/payload';
 import { requestClient } from '#/api/request';
 
 export interface QuickNavCandidate {
+  searchKeywords?: string[];
   color?: string;
   icon: string;
   menuId: string;

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { MenuRecordRaw } from '@vben/types';
 
-import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { inject, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 
 import {
   ArrowDown,
@@ -17,6 +17,7 @@ import { useVbenModal } from '@vben-core/popup-ui';
 
 import { useMagicKeys, whenever } from '@vueuse/core';
 
+import { menuSearchKey } from './menu-search';
 import SearchPanel from './search-panel.vue';
 
 defineOptions({
@@ -31,6 +32,7 @@ const props = withDefaults(
   },
 );
 
+const menuSearch = inject(menuSearchKey, null);
 const keyword = ref('');
 const searchInputRef = ref<HTMLInputElement>();
 
@@ -60,6 +62,7 @@ whenever(cmd!, () => {
 });
 
 whenever(open, () => {
+  void menuSearch?.refresh();
   nextTick(() => {
     searchInputRef.value?.focus();
   });

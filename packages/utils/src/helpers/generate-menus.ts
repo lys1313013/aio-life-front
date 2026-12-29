@@ -72,6 +72,7 @@ function generateMenus(
       badgeVariants,
       icon,
       iconColor: route.iconColor,
+      searchKeywords: route.searchKeywords,
       menuId,
       name,
       order,

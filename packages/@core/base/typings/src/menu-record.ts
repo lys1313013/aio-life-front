@@ -6,6 +6,7 @@ import type { RouteRecordRaw } from 'vue-router';
  */
 type ExRouteRecordRaw = RouteRecordRaw & {
   iconColor?: string;
+  searchKeywords?: string[];
   parent?: string;
   parents?: string[];
   path?: any;
@@ -48,6 +49,7 @@ interface MenuRecordRaw extends MenuRecordBadgeRaw {
    */
   icon?: Component | string;
   iconColor?: string;
+  searchKeywords?: string[];
   /**
    * 菜单ID（后端返回）
    */
