@@ -5,6 +5,8 @@ import { useRouter } from 'vue-router';
 import { IconifyIcon } from '@vben/icons';
 import { preferences } from '@vben/preferences';
 
+import { $t } from '#/locales';
+
 defineOptions({ name: 'ProductIntro' });
 
 const router = useRouter();
@@ -144,8 +146,7 @@ onBeforeUnmount(() => observer?.disconnect());
         ALL IN ONE · 人生数据管理系统
       </div>
       <h1 class="hero-title" data-reveal style="--delay: 80ms">
-        记录、统计、分析<br />
-        <span class="gradient-text">你人生的所有数据</span>
+        <span class="gradient-text">{{ $t('authentication.pageDesc') }}</span>
       </h1>
       <p class="hero-desc" data-reveal style="--delay: 160ms">
         时间去向、目标待办、收支财务、生活点滴、编程成长、人际关系——
