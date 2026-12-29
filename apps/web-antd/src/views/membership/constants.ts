@@ -10,6 +10,7 @@ export const CATEGORIES = [
   { value: 'cloud', label: '云盘', icon: 'mdi:cloud-outline' },
   { value: 'reading', label: '阅读', icon: 'mdi:book-open-outline' },
   { value: 'study', label: '学习', icon: 'mdi:book-open-outline' },
+  { value: 'tool', label: '工具', icon: 'mdi:tools' },
   { value: 'game', label: '游戏', icon: 'mdi:gamepad-variant-outline' },
   { value: 'other', label: '其他', icon: 'mdi:shape-outline' },
 ];

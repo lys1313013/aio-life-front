@@ -13,6 +13,20 @@ const browser = await chromium.launch({
 const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
 const errors = [];
 page.on('pageerror', (error) => errors.push(error.message));
+const tools = [
+  ['195049', 'typora', 'Typora'],
+  ['195050', 'dida365', '滴答清单'],
+  ['195051', 'obsidian', 'Obsidian'],
+  ['195052', 'notion', 'Notion'],
+].map(([id, code, name], index) => ({
+  id,
+  name,
+  code,
+  category: 'tool',
+  iconKey: code,
+  sortOrder: 186 + index,
+  isEnabled: 1,
+}));
 const providers = [
   {
     id: '900719925474099401',
@@ -50,6 +64,7 @@ const providers = [
     sortOrder: 3,
     isEnabled: 1,
   },
+  ...tools,
 ];
 const record = {
   id: '900719925474099410',
@@ -164,18 +179,12 @@ await page.route('**/api/system/membership-providers/*', async (r) => {
 await page.route('**/api/membership', (r) => {
   const data = r.request().postDataJSON();
   writes.push({ method: 'MEMBERSHIP', data });
-  return r.fulfill({
-    json: {
-      code: 0,
-      data: {
-        ...record,
-        ...data,
-        providerName: providers.find((p) => p.id === data.providerId)?.name,
-        providerIconKey: providers.find((p) => p.id === data.providerId)
-          ?.iconKey,
-      },
-    },
+  const selected = providers.find((p) => p.id === data.providerId);
+  Object.assign(record, data, {
+    providerName: selected?.name,
+    providerIconKey: selected?.iconKey,
   });
+  return r.fulfill({ json: { code: 0, data: record } });
 });
 await page.route('**/api/membership/provider-icons/*', async (r) => {
   const key = new URL(r.request().url()).pathname.split('/').at(-1);
@@ -280,6 +289,37 @@ try {
   await page.goto(`${origin}/membership`);
   await page.getByText(record.name, { exact: true }).click();
   await modal.locator('.ant-select').first().click();
+  const categoryTool = page
+    .locator('.ant-select-dropdown:visible .ant-select-item-option')
+    .filter({ hasText: '工具' });
+  await categoryTool.click();
+  await categoryTool.waitFor({ state: 'hidden' });
+  await modal.locator('.ant-select').nth(1).click();
+  const toolOptions = page.locator(
+    '.ant-select-dropdown:visible .ant-select-item-option',
+  );
+  await toolOptions.filter({ hasText: 'Notion' }).waitFor();
+  assert.deepEqual(
+    (await toolOptions.allTextContents()).map((text) => text.trim()),
+    tools.map(({ name }) => name),
+  );
+  for (const { name } of tools) {
+    await toolOptions
+      .filter({ hasText: name })
+      .locator('img')
+      .evaluate((image) => image.decode());
+  }
+  await page.screenshot({
+    path: `${output}/category-tool.png`,
+    animations: 'disabled',
+  });
+  const typora = toolOptions.filter({ hasText: 'Typora' });
+  await typora.click();
+  await typora.waitFor({ state: 'hidden' });
+  assert.match(await modal.locator('.ant-select').nth(1).innerText(), /Typora/);
+  await modal.locator('.ant-select').first().click();
+  await categoryTool.hover();
+  await page.mouse.wheel(0, -600);
   await page
     .locator('.ant-select-dropdown:visible .ant-select-item-option')
     .filter({ hasText: /\bAI\b/ })
@@ -369,7 +409,7 @@ try {
   }
   assert.deepEqual(errors, []);
   console.log(
-    JSON.stringify({ screenshots: 24, writes: writes.length, errors }, null, 2),
+    JSON.stringify({ screenshots: 25, writes: writes.length, errors }, null, 2),
   );
 } catch (error) {
   await page.screenshot({ path: `${output}/failure.png`, fullPage: true });
