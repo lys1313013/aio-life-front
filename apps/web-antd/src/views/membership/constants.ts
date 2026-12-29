@@ -44,4 +44,5 @@ export const BILLING_CYCLES = [
   { value: 'two_years', label: '两年', months: 24 },
   { value: 'three_years', label: '三年', months: 36 },
   { value: 'five_years', label: '五年', months: 60 },
-];
+  { value: 'lifetime', label: '终生' },
+] as const;

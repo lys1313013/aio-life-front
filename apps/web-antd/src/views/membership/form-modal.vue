@@ -94,6 +94,7 @@ const providerOptions = computed(() => {
       code: '',
       category: existing.category || 'other',
       iconKey: existing.providerIconKey,
+      iconColor: existing.providerIconColor,
       sortOrder: 0,
       isEnabled: 0,
       disabled: true,
@@ -169,9 +170,11 @@ const emptyForm = (): FormState => ({
 });
 
 const formState = ref<FormState>(emptyForm());
+const lifetime = computed(() => formState.value.billingCycle === 'lifetime');
 let initialPayload: MembershipReq | undefined;
 
 function membershipPayload(state: FormState): MembershipReq {
+  const isLifetime = state.billingCycle === 'lifetime';
   return {
     id: state.id,
     name: state.name,
@@ -180,11 +183,13 @@ function membershipPayload(state: FormState): MembershipReq {
     providerId: state.providerId || null,
     color: state.color,
     startDate: state.startDate?.format('YYYY-MM-DD') ?? null,
-    expiryDate: state.expiryDate?.format('YYYY-MM-DD') ?? '',
+    expiryDate: isLifetime
+      ? null
+      : (state.expiryDate?.format('YYYY-MM-DD') ?? null),
     price: state.price ?? null,
     billingCycle: state.billingCycle,
-    monthlyAmount: state.monthlyAmount ?? undefined,
-    autoRenew: state.autoRenew ? 1 : 0,
+    monthlyAmount: isLifetime ? 0 : (state.monthlyAmount ?? undefined),
+    autoRenew: state.autoRenew && !isLifetime ? 1 : 0,
     isPinned: state.isPinned ? 1 : 0,
     remark: state.remark || null,
   };
@@ -286,14 +291,14 @@ const recalculateMonthlyAmount = () => {
   const cycle = BILLING_CYCLES.find(
     (item) => item.value === formState.value.billingCycle,
   );
-  if (!cycle) {
+  if (!cycle || cycle.value === 'lifetime') {
     formState.value.monthlyAmount = undefined;
     return;
   }
   // 价格精度为两位，先转成分再折算，避免半分钱向下舍入。
   const cents = Math.round(price * 100);
   const monthlyCents =
-    cycle.days === undefined ? cents / cycle.months : (cents * 30) / cycle.days;
+    'days' in cycle ? (cents * 30) / cycle.days : cents / cycle.months;
   formState.value.monthlyAmount = Math.round(monthlyCents) / 100;
 };
 </script>
@@ -404,7 +409,10 @@ const recalculateMonthlyAmount = () => {
         />
       </AFormItem>
 
-      <div class="flex flex-col sm:flex-row sm:gap-4">
+      <div
+        class="flex flex-col sm:flex-row sm:gap-4"
+        :class="{ 'mb-4': lifetime }"
+      >
         <AFormItem label="开通日期" name="startDate" class="flex-1">
           <ADatePicker
             v-model:value="formState.startDate"
@@ -413,7 +421,12 @@ const recalculateMonthlyAmount = () => {
           />
         </AFormItem>
 
-        <AFormItem label="到期日期" name="expiryDate" class="flex-1">
+        <AFormItem
+          v-if="!lifetime"
+          label="到期日期"
+          name="expiryDate"
+          class="flex-1"
+        >
           <ADatePicker
             v-model:value="formState.expiryDate"
             class="w-full"
@@ -422,7 +435,10 @@ const recalculateMonthlyAmount = () => {
         </AFormItem>
       </div>
 
-      <div class="mb-3 flex flex-wrap items-center gap-1.5 sm:mb-4">
+      <div
+        v-if="!lifetime"
+        class="mb-3 flex flex-wrap items-center gap-1.5 sm:mb-4"
+      >
         <span class="mr-1 text-xs text-muted-foreground">从开通日算起：</span>
         <button
           v-for="opt in QUICK_DATES"
@@ -463,7 +479,7 @@ const recalculateMonthlyAmount = () => {
         </AFormItem>
       </div>
 
-      <AFormItem label="每月金额" name="monthlyAmount">
+      <AFormItem v-if="!lifetime" label="每月金额" name="monthlyAmount">
         <AInputNumber
           v-model:value="formState.monthlyAmount"
           class="w-full"
@@ -488,8 +504,13 @@ const recalculateMonthlyAmount = () => {
         </div>
       </AFormItem>
 
-      <div class="flex flex-wrap gap-x-6">
-        <AFormItem label="自动续费" name="autoRenew" class="flex-auto">
+      <div class="flex flex-wrap gap-x-6" :class="{ 'mb-4': lifetime }">
+        <AFormItem
+          v-if="!lifetime"
+          label="自动续费"
+          name="autoRenew"
+          class="flex-auto"
+        >
           <div class="flex items-center gap-2">
             <ASwitch
               v-model:checked="formState.autoRenew"

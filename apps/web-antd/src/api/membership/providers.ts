@@ -14,12 +14,14 @@ export interface MembershipProviderRequest {
 export interface MembershipProviderVO extends MembershipProviderRequest {
   id: string;
   code: string;
+  iconColor: null | string;
 }
 
 export interface MembershipProviderIcon {
   key: string;
   name: string;
   url: string;
+  color: string;
 }
 
 export async function queryMembershipProviders() {

@@ -105,6 +105,7 @@ describe('最小请求契约', () => {
           providerId,
           providerName: '腾讯视频',
           providerIconKey: 'tencent_video',
+          providerIconColor: '#049BFF',
           providerIdProvided: true,
         }),
       ).toEqual({ id, providerId });
@@ -118,6 +119,7 @@ describe('最小请求契约', () => {
         code: 'tencent_video',
         category: 'video',
         iconKey: null,
+        iconColor: null,
         sortOrder: 0,
         isEnabled: 0,
         id,

@@ -98,6 +98,11 @@ const filteredMembers = computed(() => {
       const rankA = a.status === 'expired' ? 1 : 0;
       const rankB = b.status === 'expired' ? 1 : 0;
       if (rankA !== rankB) return rankA - rankB;
+      if (a.remainingDays === null || b.remainingDays === null) {
+        return (
+          Number(a.remainingDays === null) - Number(b.remainingDays === null)
+        );
+      }
       return Number(a.remainingDays) - Number(b.remainingDays);
     });
 });
@@ -336,10 +341,11 @@ const formatAmount = (value?: number) => Number(value ?? 0).toFixed(2);
             >
               <CalendarOutlined class="opacity-50" />
               <span class="font-medium text-card-foreground/80">
-                {{ item.expiryDate }}
+                {{ item.expiryDate ?? '终生有效' }}
               </span>
             </span>
             <span
+              v-if="item.remainingDays !== null"
               class="ml-auto rounded-full px-2 py-0.5 text-xs font-semibold"
               :class="
                 item.status === 'expired'
@@ -363,11 +369,15 @@ const formatAmount = (value?: number) => Number(value ?? 0).toFixed(2);
               class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1"
             >
               <span class="text-xs text-muted-foreground">
-                {{ getBillingCycleLabel(item.billingCycle) }} ￥{{
-                  formatAmount(item.price)
+                {{
+                  item.billingCycle === 'lifetime'
+                    ? '一次性支付'
+                    : getBillingCycleLabel(item.billingCycle)
                 }}
+                ￥{{ formatAmount(item.price) }}
               </span>
               <span
+                v-if="item.billingCycle !== 'lifetime'"
                 class="ml-auto text-xs font-bold leading-none text-card-foreground sm:text-base"
               >
                 月均 ￥{{ formatAmount(item.monthlyAmount) }}

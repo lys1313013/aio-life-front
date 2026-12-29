@@ -787,7 +787,7 @@ export interface MembershipCreateReq {
   icon?: null | string;
   color?: null | string;
   startDate?: null | string;
-  expiryDate: string;
+  expiryDate?: null | string;
   price?: null | number | string;
   billingCycle?: null | string;
   monthlyAmount?: null | number | string;
@@ -813,7 +813,7 @@ export interface MembershipReq {
   icon?: null | string;
   color?: null | string;
   startDate?: null | string;
-  expiryDate?: string;
+  expiryDate?: null | string;
   price?: null | number | string;
   billingCycle?: string;
   monthlyAmount?: number | string;
@@ -6138,6 +6138,7 @@ export interface MembershipIconCatalog_IconVO {
   key: null | string;
   name: null | string;
   url: null | string;
+  color: null | string;
 }
 
 export interface MembershipProviderVO {
@@ -6146,6 +6147,7 @@ export interface MembershipProviderVO {
   code: null | string;
   category: null | string;
   iconKey: null | string;
+  iconColor: null | string;
   sortOrder: null | number;
   isEnabled: null | number;
 }
@@ -6166,6 +6168,7 @@ export interface MembershipVO {
   providerId: null | string;
   providerName: null | string;
   providerIconKey: null | string;
+  providerIconColor: null | string;
   icon: null | string;
   color: null | string;
   startDate: null | string;

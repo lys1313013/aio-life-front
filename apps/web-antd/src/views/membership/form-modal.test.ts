@@ -106,6 +106,7 @@ const existing: MembershipVO = {
   name: '家庭云盘',
   category: 'cloud',
   provider: '家庭服务商',
+  providerIconColor: null,
   color: '#722ed1',
   startDate: '2026-01-01',
   expiryDate: '2027-01-01',
@@ -408,6 +409,34 @@ describe('会员共享编辑器', () => {
     expect(api.create).not.toHaveBeenCalled();
     expect(wrapper.emitted('saved')).toEqual([[saved]]);
     expect(wrapper.emitted('update:open')).toEqual([[false]]);
+  });
+
+  it('年付改为终生只清空到期日、月均和自动续费，保留价格和固定状态', async () => {
+    const wrapper = render(existing);
+    await flushPromises();
+    const fields = () => wrapper.findAllComponents({ name: 'EditorField' });
+    const field = fields().find(
+      (item) => item.props('name') === 'billingCycle',
+    )!;
+    expect(field.text()).toContain('终生');
+    const selector = field.getComponent({ name: 'EditorSelect' });
+    selector.vm.$emit('update:value', 'lifetime');
+    selector.vm.$emit('change', 'lifetime');
+    await flushPromises();
+    const visible = fields().map((item) => item.props('name'));
+    for (const key of ['expiryDate', 'monthlyAmount', 'autoRenew']) {
+      expect(visible).not.toContain(key);
+    }
+    expect(visible).toContain('isPinned');
+    submit(wrapper);
+    await flushPromises();
+    expect(api.update).toHaveBeenCalledExactlyOnceWith({
+      id: existing.id,
+      billingCycle: 'lifetime',
+      expiryDate: null,
+      monthlyAmount: 0,
+      autoRenew: 0,
+    });
   });
 
   it.each([

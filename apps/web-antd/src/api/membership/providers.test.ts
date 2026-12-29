@@ -24,6 +24,7 @@ describe('会员平台接口边界', () => {
     code: ' tencent_video ',
     category: 'video',
     iconKey: undefined,
+    iconColor: '#049BFF',
     sortOrder: 0,
     isEnabled: 1,
     id: '900719925474099400',

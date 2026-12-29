@@ -15,7 +15,7 @@ export interface MembershipReq {
   icon?: string;
   color?: string;
   startDate?: null | string;
-  expiryDate: string;
+  expiryDate: null | string;
   price?: null | number;
   billingCycle?: string;
   monthlyAmount?: number;
@@ -36,7 +36,7 @@ export interface MembershipVO {
   icon?: string;
   color?: string;
   startDate?: string;
-  expiryDate: string;
+  expiryDate: null | string;
   price?: number;
   billingCycle?: string;
   monthlyAmount?: number;
@@ -45,10 +45,12 @@ export interface MembershipVO {
   remark?: string;
   providerName?: string;
   providerIconKey?: null | string;
+  /** 只读平台图标主色，与订阅自身的 color 分开。 */
+  providerIconColor: null | string;
   /** active-生效中 expiring-即将到期 expired-已过期 */
   status: 'active' | 'expired' | 'expiring';
-  /** 剩余天数，已过期为负数 */
-  remainingDays: string;
+  /** 剩余天数，已过期为负数，终生订阅为空 */
+  remainingDays: null | string;
 }
 
 /**
