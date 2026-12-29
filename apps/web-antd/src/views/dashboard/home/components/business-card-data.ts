@@ -71,7 +71,10 @@ export function dateDistance(date: string, expired = false) {
 
 export function sortMemberships(records: MembershipVO[]) {
   return requirePinnedRows(records).sort((a, b) => {
-    const dateOrder = a.expiryDate.localeCompare(b.expiryDate);
+    const dateOrder =
+      a.expiryDate && b.expiryDate
+        ? a.expiryDate.localeCompare(b.expiryDate)
+        : Number(!a.expiryDate) - Number(!b.expiryDate);
     if (dateOrder !== 0) return dateOrder;
     return a.id.length === b.id.length
       ? b.id.localeCompare(a.id)

@@ -387,6 +387,36 @@ describe('首页卡片显示规则', () => {
     expect(mocks.goals).toHaveBeenCalledTimes(goalReads);
   });
 
+  it('终生订阅固定到首页后只显示有效期，不显示倒计时', async () => {
+    mocks.memberships.mockResolvedValue([
+      {
+        id: '9007199254740994',
+        name: '买断会员',
+        isPinned: 1,
+        status: 'active',
+        billingCycle: 'lifetime',
+        expiryDate: null,
+        remainingDays: null,
+      },
+      {
+        id: '9007199254740993',
+        name: '年付会员',
+        isPinned: 1,
+        status: 'active',
+        billingCycle: 'year',
+        expiryDate: '2099-01-01',
+      },
+    ]);
+    const wrapper = mount(BusinessCards);
+    await flushPromises();
+    const card = wrapper.get('[aria-label="编辑买断会员"]');
+    expect(card.text()).toContain('终生有效');
+    expect(card.text()).not.toMatch(/到期|天|NaN/);
+    expect(wrapper.text().indexOf('年付会员')).toBeLessThan(
+      wrapper.text().indexOf('买断会员'),
+    );
+  });
+
   it('已固定的过期订阅仍显示过期天数，取消全部固定后隐藏卡片', async () => {
     const expired = {
       id: '1',

@@ -186,8 +186,10 @@ const configurations = [
         items: sortMemberships(await queryMemberships()).map((row) => ({
           id: row.id,
           title: row.name,
-          subtitle: `${row.expiryDate.slice(0, 10)} 到期`,
-          badge: dateDistance(row.expiryDate, true),
+          subtitle: row.expiryDate ? `${row.expiryDate} 到期` : '终生有效',
+          badge: row.expiryDate
+            ? dateDistance(row.expiryDate, true)
+            : undefined,
           badgeUrgent: row.status === 'expiring' || row.status === 'expired',
           membership: true,
           providerIconKey: row.providerIconKey,
