@@ -9,21 +9,38 @@ import { ATTACHMENT_BIZ_TYPE, uploadFile } from './common';
 
 export type DeviceRecord = DeviceVO & { id: string; name: string };
 
-export async function query(data: {
-  condition?: { name?: string };
-  page: number;
-  pageSize: number;
-  type?: string;
-}) {
+export interface DeviceFilters {
+  keyword?: string;
+  startDate?: string;
+  endDate?: string;
+  minPrice?: string;
+  maxPrice?: string;
+}
+
+export type DeviceSort =
+  | 'PRICE_ASC'
+  | 'PRICE_DESC'
+  | 'RATING_ASC'
+  | 'RATING_DESC';
+
+export async function query(
+  data: DeviceFilters & {
+    condition?: { name?: string };
+    page: number;
+    pageSize: number;
+    sort?: DeviceSort;
+    type?: string;
+  },
+) {
   return getQuery<{ items: DeviceRecord[]; total: number }>(
     '/device/query',
     data,
   );
 }
 
-/** 一次返回全部设备及各分类统计，与当前明细页无关。 */
-export async function getDeviceStatistics() {
-  return getQuery<DeviceStatisticsVO[]>('/device/statistics');
+/** 筛选后的总计和各分类统计，不传分类、分页或排序。 */
+export async function getDeviceStatistics(filters: DeviceFilters = {}) {
+  return getQuery<DeviceStatisticsVO[]>('/device/statistics', filters);
 }
 
 export async function getDevice(id: string) {

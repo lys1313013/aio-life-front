@@ -61,6 +61,20 @@ try {
   let failImage = '';
   let failPage = false;
   let rows = [];
+  let lastQuery;
+  let lastStats;
+  function matches(row, { keyword, startDate, endDate, minPrice, maxPrice }) {
+    return (
+      (!keyword ||
+        [row.name, row.spec, row.remark].some((value) =>
+          value?.includes(keyword),
+        )) &&
+      (!startDate || row.purchaseDate >= startDate) &&
+      (!endDate || row.purchaseDate <= endDate) &&
+      (!minPrice || row.purchasePrice >= Number(minPrice)) &&
+      (!maxPrice || row.purchasePrice <= Number(maxPrice))
+    );
+  }
   let saved;
   const images = () => calls.filter((key) => key.startsWith('/file/preview/'));
   const count = (key) => calls.filter((path) => path === key).length;
@@ -104,29 +118,44 @@ try {
         failPage = false;
         return route.fulfill({ json: { code: 1, message: '模拟失败' } });
       }
-      const { page, pageSize, type } = Object.fromEntries(url.searchParams);
-      const items = rows.filter((row) => !type || row.type === type);
+      lastQuery = Object.fromEntries(url.searchParams);
+      const { page, pageSize, type, sort } = lastQuery;
+      const items = rows.filter(
+        (row) => (!type || row.type === type) && matches(row, lastQuery),
+      );
+      if (sort) {
+        const field = sort.startsWith('RATING') ? 'rating' : 'purchasePrice';
+        items.sort(
+          (a, b) => (a[field] - b[field]) * (sort.endsWith('ASC') ? 1 : -1),
+        );
+      }
       data = {
         items: items.slice((page - 1) * pageSize, page * pageSize),
         total: items.length,
       };
     }
     if (key === '/device/statistics') {
-      data = ['', '81', '82']
-        .map((type) => {
-          const count = rows.filter((row) => !type || row.type === type).length;
-          return {
-            type,
-            count,
-            usingCount: count,
-            idleCount: 0,
-            damagedCount: 0,
-            givenCount: 0,
-            amount: count * 100,
-            dailyCost: count * 50,
-          };
-        })
-        .filter((row) => !row.type || row.count > 0);
+      lastStats = Object.fromEntries(url.searchParams);
+      data = ['', ...new Set(rows.map((row) => row.type))].map((type) => {
+        const selected = rows.filter(
+          (row) => (!type || row.type === type) && matches(row, lastStats),
+        );
+        const count = selected.length;
+        const amount = selected.reduce(
+          (sum, row) => sum + (row.purchasePrice ?? 0),
+          0,
+        );
+        return {
+          type,
+          count,
+          usingCount: count,
+          idleCount: 0,
+          damagedCount: 0,
+          givenCount: 0,
+          amount,
+          dailyCost: amount / 2,
+        };
+      });
     }
     return route.fulfill({ json: { code: 0, data } });
   });
@@ -272,6 +301,95 @@ try {
   assert.equal(count('/device/statistics'), 4);
   await expect(device.locator('.ant-pagination-item-active')).toHaveText('2');
   console.log('PASS 分类往返、新增与删除、明细及封面重试、编辑后保留页码');
+  Object.assign(rows[2], { spec: '便携', rating: 5 });
+  Object.assign(rows[3], { remark: '便携', rating: 2, purchasePrice: 0 });
+  const search = device.getByPlaceholder('搜索名称、配置或备注');
+  const filter = device.getByRole('button', { name: '筛选设备' });
+  const dialog = page.getByRole('dialog', { name: '筛选设备' });
+  const confirm = dialog.getByRole('button', { name: /确\s*定/ });
+  await search.fill('  便携 ');
+  await expect(cards).toHaveCount(2);
+  await expect(device.locator('.stat-value')).toHaveText([
+    '¥ 100.00',
+    '2 个',
+    '¥ 50.00',
+  ]);
+  assert.deepEqual(lastStats, { keyword: '便携' });
+  assert.equal(lastQuery.page, '1');
+  const statsCalls = count('/device/statistics');
+  for (const [label, sort, first] of [
+    ['价格从低到高', 'PRICE_ASC', '设备3'],
+    ['价格从高到低', 'PRICE_DESC', '设备2'],
+    ['喜爱度从低到高', 'RATING_ASC', '设备3'],
+    ['喜爱度从高到低', 'RATING_DESC', '设备2'],
+  ]) {
+    await device.locator('.ant-select-selector').click();
+    await page
+      .locator('.ant-select-item-option-content')
+      .filter({ hasText: label })
+      .click();
+    await expect(page.locator('.ant-select-dropdown:visible')).toHaveCount(0);
+    await expect(cards.first().locator('h3')).toHaveText(first);
+    assert.equal(lastQuery.sort, sort);
+  }
+  assert.equal(count('/device/statistics'), statsCalls);
+  await filter.click();
+  const min = dialog.getByLabel('最低价');
+  const max = dialog.getByLabel('最高价');
+  await min.fill('1.111');
+  await expect(confirm).toBeDisabled();
+  await min.fill('1');
+  await max.fill('0');
+  await expect(dialog.getByRole('alert')).toContainText('最低价不能高于最高价');
+  await min.fill('0');
+  const enterDate = async (placeholder, value) => {
+    const field = dialog.getByPlaceholder(placeholder);
+    await field.click();
+    await field.fill(value);
+    await field.press('Enter');
+  };
+  await enterDate('开始日期', '2026-10-01');
+  await enterDate('结束日期', '2026-09-30');
+  await expect(confirm).toBeDisabled();
+  await enterDate('结束日期', '2026-10-01');
+  await confirm.click();
+  await expect(dialog).toBeHidden();
+  await expect(cards).toHaveCount(1);
+  await expect(device.locator('.stat-value')).toHaveText([
+    '¥ 0.00',
+    '1 个',
+    '¥ 0.00',
+  ]);
+  assert.deepEqual(lastStats, {
+    keyword: '便携',
+    minPrice: '0',
+    maxPrice: '0',
+    startDate: '2026-10-01',
+    endDate: '2026-10-01',
+  });
+  assert.deepEqual(lastQuery, {
+    ...lastStats,
+    sort: 'RATING_DESC',
+    page: '1',
+    pageSize: '30',
+  });
+  await filter.click();
+  await max.fill('100');
+  await dialog.getByRole('button', { name: /取\s*消/ }).click();
+  await expect(dialog).toBeHidden();
+  await tab('手机').click();
+  await expect(device.getByText('没有符合条件的设备')).toBeVisible();
+  await expect(device.locator('.stat-value').nth(1)).toHaveText('0 个');
+  assert.equal(lastQuery.maxPrice, '0');
+  assert.equal(lastQuery.type, '82');
+  await device.getByRole('button', { name: '重置设备筛选和排序' }).click();
+  await expect(cards).toHaveCount(1);
+  await expect(device.locator('.stat-value').nth(1)).toHaveText('1 个');
+  assert.deepEqual(lastQuery, { type: '82', page: '1', pageSize: '30' });
+  assert.deepEqual(lastStats, {});
+  await tab('全部').click();
+  await expect(cards).toHaveCount(30);
+  console.log('PASS 搜索、排序、日期及零元价格、取消、空分类、重置与统计联动');
   rows.at(-1).name = '长设备名称与配置'.repeat(16);
   for (const width of [390, 820, 1440]) {
     await page.setViewportSize({ width, height: 900 });
@@ -292,6 +410,14 @@ try {
       assert.ok(
         await device.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
       );
+      await filter.click();
+      await expect(dialog.getByPlaceholder('开始日期')).toBeVisible();
+      await expect(dialog.getByLabel('最高价')).toBeVisible();
+      assert.ok(
+        await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+      );
+      await dialog.getByRole('button', { name: /取\s*消/ }).click();
+      await expect(dialog).toBeHidden();
       console.log('PASS', width, dark ? 'dark' : 'light');
     }
   }

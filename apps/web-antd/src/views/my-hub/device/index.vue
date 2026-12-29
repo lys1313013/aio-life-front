@@ -31,10 +31,17 @@ import { useRecordDeepLink } from '../composables/useRecordDeepLink';
 import DeviceCover from './DeviceCover.vue';
 import { useDeviceCovers } from './deviceCovers';
 import DeviceEditorModal from './DeviceEditorModal.vue';
+import DeviceFilterBar from './DeviceFilterBar.vue';
 import { useDeviceList } from './useDeviceList';
 
 const AFloatButtonBackTop = FloatButton.BackTop;
 const {
+  applyFilters,
+  filters,
+  filtered,
+  sort,
+  statsLoading,
+  statsFailed,
   electronics,
   summary,
   total,
@@ -129,8 +136,15 @@ async function changePage(value: number) {
         @click="retry"
       >
         <ReloadOutlined />
+        <span v-if="statsFailed" class="ml-1 text-sm text-destructive"
+          >统计加载失败</span
+        >
       </AButton>
-      <ASpin v-else-if="listLoading" size="small" aria-label="加载中" />
+      <ASpin
+        v-else-if="listLoading || statsLoading"
+        size="small"
+        aria-label="加载中"
+      />
     </template>
     <AModal
       :open="deepLinkLoading || deepLinkError"
@@ -153,7 +167,8 @@ async function changePage(value: number) {
         @deleted="refresh"
       />
 
-      <div class="stats-row">
+      <DeviceFilterBar :filters="filters" :sort="sort" @apply="applyFilters" />
+      <div class="stats-row" :aria-busy="statsLoading">
         <div class="stat-card">
           <div class="stat-label">总资产</div>
           <div class="stat-value accent">¥ {{ amount(summary?.amount) }}</div>
@@ -207,7 +222,10 @@ async function changePage(value: number) {
           </div>
         </div>
       </div>
-      <AEmpty v-else-if="electronics.length === 0" description="暂无设备" />
+      <AEmpty
+        v-else-if="electronics.length === 0"
+        :description="filtered ? '没有符合条件的设备' : '暂无设备'"
+      />
       <div v-else class="electronics-grid" :aria-busy="listLoading">
         <div
           v-for="item in electronics"
@@ -304,6 +322,7 @@ async function changePage(value: number) {
 
 .electronics-container {
   position: relative;
+  container-type: inline-size;
   padding: 10px;
   margin: 0 auto;
 }
@@ -547,6 +566,22 @@ async function changePage(value: number) {
   white-space: nowrap;
 }
 
+@container (max-width: 760px) {
+  .stats-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .stat-card {
+    padding: 10px 12px;
+  }
+
+  .stat-card .stat-value {
+    font-size: 18px;
+  }
+}
+
 @media screen and (max-width: 1024px) {
   .electronics-grid {
     grid-template-columns: repeat(auto-fill, minmax(160px, 190px));
@@ -583,23 +618,7 @@ async function changePage(value: number) {
   }
 
   .stats-row {
-    flex-wrap: wrap;
-    gap: 8px;
     margin-bottom: 12px;
-  }
-
-  .stat-card {
-    flex: 1 1 calc(50% - 4px);
-    min-width: 0;
-    padding: 10px 12px;
-  }
-
-  .stat-card .stat-value {
-    font-size: 18px;
-  }
-
-  .stat-card.status-card {
-    flex: 1 1 calc(50% - 4px);
   }
 
   .status-tag {

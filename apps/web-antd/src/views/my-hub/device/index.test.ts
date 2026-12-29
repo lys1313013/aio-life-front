@@ -251,3 +251,107 @@ describe('设备服务端分页与独立统计', () => {
     expect(api.deleteData.mock.calls).toEqual([[first.id], [second.id]]);
   });
 });
+
+describe('设备组合筛选', () => {
+  it('回到分类首页，筛选同步统计，排序和翻页只查明细', async () => {
+    const vm = await render(65);
+    await vm.onTabChange('81');
+    await vm.onPageChange(2);
+    const filters = {
+      keyword: '设备',
+      minPrice: '0',
+      maxPrice: '100.00',
+      startDate: '2026-10-01',
+      endDate: '2026-10-01',
+    };
+    await vm.applyFilters(filters, 'PRICE_ASC');
+    expect(api.query).toHaveBeenLastCalledWith({
+      ...filters,
+      type: '81',
+      page: 1,
+      pageSize: 30,
+      sort: 'PRICE_ASC',
+    });
+    expect(api.getDeviceStatistics).toHaveBeenLastCalledWith(filters);
+    expect(vm.summary?.count).toBe(64);
+    await vm.onPageChange(2);
+    await vm.applyFilters({ ...filters }, 'RATING_DESC');
+    expect(vm.page).toBe(1);
+    await vm.onPageChange(2);
+    expect(api.query).toHaveBeenLastCalledWith({
+      ...filters,
+      type: '81',
+      page: 2,
+      pageSize: 30,
+      sort: 'RATING_DESC',
+    });
+    expect(api.getDeviceStatistics).toHaveBeenCalledTimes(2);
+    await vm.applyFilters({});
+    expect(api.query).toHaveBeenLastCalledWith({
+      page: 1,
+      pageSize: 30,
+      type: '81',
+    });
+    expect(api.getDeviceStatistics).toHaveBeenLastCalledWith({});
+  });
+
+  it('筛选无匹配时保留分类和零值，删除该分类最后一条后回全部', async () => {
+    const vm = await render(2);
+    await vm.onTabChange('82');
+    api.query.mockResolvedValueOnce({ items: [], total: 0 });
+    api.getDeviceStatistics.mockResolvedValueOnce(
+      stats().map((row) => ({
+        ...row,
+        count: 0,
+        amount: 0,
+        dailyCost: 0,
+        usingCount: 0,
+      })),
+    );
+    await vm.applyFilters({ maxPrice: '0' });
+    expect(vm.tabKey).toBe('82');
+    expect(vm.summary).toMatchObject({ count: 0, amount: 0, dailyCost: 0 });
+    expect(vm.electronics).toEqual([]);
+    await vm.applyFilters({ minPrice: '0' });
+    await vm.handleDelete(vm.electronics[0]!);
+    expect(vm.tabKey).toBe('');
+    expect(vm.summary?.count).toBe(1);
+    expect(api.query).toHaveBeenLastCalledWith({
+      minPrice: '0',
+      page: 1,
+      pageSize: 30,
+    });
+  });
+
+  it('迟到的旧条件不能覆盖列表和统计，失败重试沿用新条件', async () => {
+    const vm = await render(2);
+    const page = deferred<unknown>();
+    const summary = deferred<unknown>();
+    api.query.mockReturnValueOnce(page.promise);
+    api.getDeviceStatistics.mockReturnValueOnce(summary.promise);
+    const old = vm.applyFilters({ keyword: '旧' });
+    expect(vm.summary).toBeUndefined();
+    expect(vm.electronics).toEqual([]);
+    api.query.mockRejectedValueOnce(new Error('模拟明细失败'));
+    api.getDeviceStatistics.mockRejectedValueOnce(new Error('模拟统计失败'));
+    await vm.applyFilters({ keyword: '新' }, 'PRICE_DESC');
+    page.resolve({ items: [rows[0]], total: 1 });
+    summary.resolve([{ type: '', count: 1 }]);
+    await old;
+    expect(vm.summary).toBeUndefined();
+    expect(vm.showSkeleton).toBe(true);
+    expect(vm.loadFailed).toBe(true);
+    vm.retry();
+    await flushPromises();
+    expect(api.query).toHaveBeenLastCalledWith({
+      keyword: '新',
+      sort: 'PRICE_DESC',
+      page: 1,
+      pageSize: 30,
+    });
+    expect(api.getDeviceStatistics).toHaveBeenLastCalledWith({ keyword: '新' });
+    expect(vm.summary?.count).toBe(2);
+    expect(vm.electronics).toHaveLength(2);
+    expect(vm.loadFailed).toBe(false);
+  });
+});
