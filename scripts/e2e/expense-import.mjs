@@ -260,6 +260,7 @@ try {
   await submit.click();
   await expect.poll(() => writes.length).toBe(2);
   assert.deepEqual(writes[0], writes[1]);
+  assert.ok(writes[0].every((r) => r.expenseDate === '2026-01-02' && r.expenseTime === '09:31:00'));
   await expect(submit).toBeDisabled();
   await expect(
     page.getByRole('button', { name: '删除第 3 行' }).last(),

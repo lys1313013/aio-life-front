@@ -113,11 +113,9 @@ function dictionaryLabel(items: UserDictDataEntity[], id?: null | string) {
 }
 function metadata(row: FinanceCalendarDetail) {
   return [
-    row.incomeDate
-      ? row.incomeDate
-      : row.expenseTime
-        ? dayjs(row.expenseTime).format('YYYY-MM-DD HH:mm')
-        : '未填日期',
+    row.incomeDate ||
+      [row.expenseDate, row.expenseTime?.slice(0, 5)].filter(Boolean).join(' ') ||
+      '未填日期',
     dictionaryLabel(
       categories.value,
       displayedKind.value === 'income' ? row.incomeTypeId : row.expenseTypeId,

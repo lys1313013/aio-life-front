@@ -8,6 +8,7 @@ const expenseId = '9223372036854775806', deviceId = '9223372036854775805';
 const defaults = { name: '模拟耳机', purchasePrice: 42.5, purchaseDate: '2026-10-22', purchasePlace: '模拟商家', remark: '模拟备注', status: '1' };
 const devices = Array.from({ length: 35 }, (_, i) => ({ id: i === 0 ? deviceId : String(100 + i), name: `模拟设备${i + 1}`, spec: '256GB · 深空灰', purchaseDate: '2026-10-01' }));
 let linked = null, fail = false;
+let expenseTime = '23:30:17';
 const writes = [], pages = [], errors = [];
 const browser = await chromium.launch({ channel: process.env.CI ? undefined : 'chrome' });
 try {
@@ -27,8 +28,15 @@ try {
    '/auth/wechat/web/capabilities': { enabled: false },
   };
   if (Object.hasOwn(fixtures, path)) data = fixtures[path];
-  if (path === '/userDictType/getByDictType') data = { dictDetailList: [{ id: '81', dictLabel: '电子设备', dictValue: '1' }] };
-  if (path === '/expense/query') data = { items: [{ id: expenseId, bookkeepingAmount: 42.5, transactionAmount: 60, refundAmount: 17.5, expenseTime: '2026-10-22 23:30:00', remark: '模拟账单', expenseTypeId: '81', payTypeId: '81', deviceId: linked?.id, deviceName: linked?.name }], total: 1, totalAmount: '42.50' };
+  if (path === '/userDictType/getByDictType') data = { dictDetailList: [
+   { id: '81', dictLabel: url.searchParams.get('dictType') === 'pay_type' ? '现金' : '电子设备', dictValue: '1' },
+  ] };
+  if (path === '/expense/query') data = { items: [{ id: expenseId, bookkeepingAmount: 42.5, transactionAmount: 60, refundAmount: 17.5, expenseDate: '2026-10-22', expenseTime, remark: '模拟账单', expenseTypeId: '81', payTypeId: '81', deviceId: linked?.id, deviceName: linked?.name }], total: 1, totalAmount: '42.50' };
+  if (path === '/expense') {
+   const body = route.request().postDataJSON();
+   if (method === 'PUT' && Object.hasOwn(body, 'expenseTime')) expenseTime = body.expenseTime ?? undefined;
+   data = true;
+  }
   if (path === '/device/query') {
    const current = Number(url.searchParams.get('page') || 1), name = url.searchParams.get('name') || '';
    pages.push(current); const matches = devices.filter(row => row.name.includes(name));
@@ -148,8 +156,67 @@ try {
   page.waitForRequest(req => req.method() === 'PUT' && new URL(req.url()).pathname === '/api/expense'),
   editor.getByRole('button', { name: /^确\s*定$|^保\s*存$/ }).click(),
  ]);
+ assert(!Object.hasOwn(saved.postDataJSON(), 'expenseDate'));
+ assert(!Object.hasOwn(saved.postDataJSON(), 'expenseTime'));
  assert.equal(saved.postDataJSON().refundAmount, 10.25);
  assert.equal(Number(saved.postDataJSON().bookkeepingAmount), 49.75);
+ await expect(editor).toHaveCount(0);
+ const clock = editor.getByRole('textbox', { name: '时间', exact: true });
+ const date = editor.getByRole('textbox', { name: /日期/ });
+ const clearTime = editor.getByRole('button', { name: '清除时间' });
+ const submit = async (method) => {
+  const [request] = await Promise.all([
+   page.waitForRequest(req => req.method() === method && new URL(req.url()).pathname === '/api/expense'),
+   editor.getByRole('button', { name: /^确\s*定$|^保\s*存$/ }).click(),
+  ]);
+  await expect(editor).toHaveCount(0);
+  return request.postDataJSON();
+ };
+ const edit = page.getByRole('button', { name: '编辑支出', exact: true }).first();
+ await edit.click();
+ await expect(date).toHaveValue('2026-10-22');
+ await expect(clock).toHaveValue('23:30');
+ await clock.click();
+ await clock.fill('08:09');
+ await clock.press('Enter');
+ await expect(page.locator('.ant-picker-time-panel-column:visible')).toHaveCount(0);
+ await expect(clock).toHaveValue('08:09');
+ await expect(editor).toBeVisible();
+ assert.equal(expenseTime, '23:30:17');
+ await clearTime.press('Enter');
+ await expect(clock).toHaveValue('');
+ await expect(date).toHaveValue('2026-10-22');
+ const removedTime = await submit('PUT');
+ assert.deepEqual(removedTime, { id: expenseId, expenseTime: null });
+ await expect(page.getByText('2026-10-22', { exact: true }).first()).toBeVisible();
+ await edit.click();
+ await expect(clock).toHaveValue('');
+ await expect(clearTime).toHaveCount(0);
+ await clock.click();
+ const columns = page.locator('.ant-picker-time-panel-column:visible');
+ await expect(columns).toHaveCount(2);
+ for (const column of await columns.all()) await column.getByText('00', { exact: true }).click();
+ await page.locator('.ant-picker-ok:visible button').click();
+ await expect(clock).toHaveValue('00:00');
+ assert.equal((await submit('PUT')).expenseTime, '00:00:00');
+ await expect(page.getByText('2026-10-22 00:00', { exact: true }).first()).toBeVisible();
+ await page.getByRole('button', { name: /^新\s*增$/ }).first().click();
+ await expect(clock).toHaveValue('');
+ await expect(date).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
+ const defaultDate = await date.inputValue();
+ await booked.fill('10.25');
+ for (const [index, label] of ['电子设备', '现金'].entries()) {
+  const select = editor.locator('.ant-select-selector').nth(index);
+  await select.click();
+  const option = page.locator('.ant-select-item-option:visible').filter({ hasText: label });
+  await option.click();
+  await expect(select).toContainText(label);
+  await expect(option).toHaveCount(0);
+ }
+ await editor.screenshot({ path: `${output}/date-only.png` });
+ const created = await submit('POST');
+ assert.equal(created.expenseDate, defaultDate);
+ assert(!Object.hasOwn(created, 'expenseTime'));
  assert.deepEqual(errors, []);
- console.log('Web passed: edit-only device action, preserved unsaved expense fields, local row update, paginated binding, unbind, prefill, failed save recovery, 12 viewport/theme screenshots.');
+ console.log('Web passed: edit-only device action, preserved unsaved expense fields, local row update, paginated binding, unbind, prefill, failed save recovery, cleared and restored time, midnight and date-only entry.');
 } finally { await browser.close(); }

@@ -55,7 +55,8 @@ export interface FinanceCalendarDetail {
   taxAmount?: null | number;
   incomeDate?: null | string;
   incomeTypeId?: null | string;
-  expenseTime?: null | string;
+  expenseDate?: string;
+  expenseTime?: string;
   expenseDesc?: null | string;
   counterparty?: null | string;
   remark?: null | string;

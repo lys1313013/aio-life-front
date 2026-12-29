@@ -771,6 +771,8 @@ async function submitData() {
       }
       rows.push({
         ...row,
+        expenseDate: row.expenseTime.slice(0, 10),
+        expenseTime: row.expenseTime.slice(11),
         expenseTypeId: row.expenseTypeId,
         bookkeepingAmount: amount,
         refundAmount: row.successfulRefund,

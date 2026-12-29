@@ -178,7 +178,7 @@ function draftContext() {
         expense.bookkeepingAmount === '' || expense.bookkeepingAmount == null
           ? undefined
           : Number(expense.bookkeepingAmount),
-      purchaseDate: expense.expenseTime?.slice(0, 10),
+      purchaseDate: expense.expenseDate,
       purchasePlace: text(expense.counterparty),
       remark: text(expense.remark),
       status: '1',

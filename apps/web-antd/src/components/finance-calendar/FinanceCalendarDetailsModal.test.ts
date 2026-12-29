@@ -56,7 +56,8 @@ const bucket = {
 const row = {
   id: '9007199254740993123',
   bookkeepingAmount: 608.02,
-  expenseTime: '2026-08-12 12:30:00',
+  expenseDate: '2026-08-12',
+  expenseTime: '12:30:00',
   expenseDesc: '午餐',
   counterparty: '测试餐厅',
   remark: '备注',
@@ -270,4 +271,17 @@ it('概览切换明细类型重置页码，合计使用对应收入支出且忽�
   await flushPromises();
   expect(wrapper.text()).toContain('最新支出');
   expect(wrapper.text()).not.toContain('旧收入');
+});
+
+it('同日仅记录日期的支出不补时刻，真实零点仍展示', async () => {
+  mocks.query.mockResolvedValueOnce({
+    items: [{ ...row, expenseTime: undefined }, { ...row, id: '2', expenseTime: '00:00:00' }],
+    total: 2,
+  });
+  const wrapper = mount(FinanceCalendarDetailsModal, { props: { bucket, kind: 'expense' } });
+  await flushPromises();
+  const items = wrapper.findAll('[data-finance-id]');
+  expect(items[0]!.text()).toContain('2026-08-12 · 餐饮美食');
+  expect(items[0]!.text()).not.toContain('00:00');
+  expect(items[1]!.text()).toContain('2026-08-12 00:00 · 餐饮美食');
 });

@@ -56,7 +56,8 @@ interface RowType {
   expenseTypeId: string;
   payTypeId: string;
   remark: string;
-  expenseTime: string;
+  expenseDate: string;
+  expenseTime?: string;
   expenseDesc: string;
   counterparty: string;
   transactionId: string;
@@ -428,7 +429,14 @@ const gridOptions: VxeGridProps<RowType> = {
       slots: { default: 'device' },
     },
     { field: 'remark', title: '备注', sortable: true, width: 100 },
-    { field: 'expenseTime', title: '时间', sortable: true, width: 180 },
+    {
+      field: 'expenseDate',
+      title: '日期',
+      sortable: true,
+      width: 180,
+      formatter: ({ row }) =>
+        [row.expenseDate, row.expenseTime?.slice(0, 5)].filter(Boolean).join(' '),
+    },
     { field: 'expenseDesc', title: '交易描述', sortable: true, width: 200 },
     { field: 'counterparty', title: '交易对方', sortable: true, width: 150 },
     { field: 'transactionId', title: '交易号', sortable: true, width: 200 },

@@ -9,7 +9,7 @@ import type { ExpenseUpdateReq } from '#/api/payload';
 import { h, nextTick, onMounted, ref, toRaw } from 'vue';
 
 import { CloseOutlined, DownOutlined, LinkOutlined } from '@ant-design/icons-vue';
-import { Button, Input, message, Radio } from 'ant-design-vue';
+import { Button, Input, message, Radio, TimePicker } from 'ant-design-vue';
 import dayjs from 'dayjs';
 
 import { useAppForm } from '#/adapter/form';
@@ -217,14 +217,18 @@ const [Form, formApi] = useAppForm({
       component: 'DatePicker',
       componentProps: {
         placeholder: '请选择日期',
-        format: 'YYYY-MM-DD HH:mm:ss',
-        valueFormat: 'YYYY-MM-DD HH:mm:ss',
-        showTime: { format: 'HH:mm:ss' },
+        format: 'YYYY-MM-DD',
+        valueFormat: 'YYYY-MM-DD',
         style: { width: '100%' },
       },
-      fieldName: 'expenseTime',
+      fieldName: 'expenseDate',
       label: '日期',
       rules: 'required',
+    },
+    {
+      component: 'TimePicker',
+      fieldName: 'expenseTime',
+      label: '时间',
     },
     {
       component: 'Input',
@@ -257,6 +261,7 @@ const resetForm = () => {
     bookkeepingAmount: '',
     transactionAmount: '',
     refundAmount: '',
+    expenseTime: null,
   });
   previousNet = '';
   moreOpen.value = false;
@@ -307,15 +312,6 @@ const [Modal, modalApi] = useVbenModal({
         processedData.refundAmount = refund ? Number(refund) : null;
       }
 
-      // 处理日期字段，确保格式正确
-      if (
-        processedData.expenseTime && // 如果只有日期部分，添加时间部分
-        typeof processedData.expenseTime === 'string' &&
-        !processedData.expenseTime.includes(' ')
-      ) {
-        processedData.expenseTime = `${processedData.expenseTime} 00:00:00`;
-      }
-
       let tagsOnly = false;
       if (processedData.id) {
         const changes = tagPatch();
@@ -327,28 +323,28 @@ const [Modal, modalApi] = useVbenModal({
           bookkeepingAmount: processedData.bookkeepingAmount,
           expenseTypeId: processedData.expenseTypeId,
           payTypeId: processedData.payTypeId,
-          expenseTime: processedData.expenseTime,
+          expenseDate: processedData.expenseDate,
+          expenseTime: processedData.expenseTime || null,
           remark: processedData.remark === '' ? null : processedData.remark,
         };
-        if (update.payTypeId === originalValues.value.payTypeId) delete update.payTypeId;
-        if (changes.tagIds) {
-          // 只改标签时不回写打开表单时的金额、退款和导入字段。
-          for (const key of ['transactionAmount', 'refundAmount', 'bookkeepingAmount',
-            'expenseTypeId', 'payTypeId', 'expenseTime', 'remark'] as const) {
-            const previous = originalValues.value[key];
-            if (String(update[key] ?? '') === String(previous ?? '')) delete update[key];
+        // 日期和时刻独立更新。只补时间时不回写金额，改其他字段时保留导入的原始秒数。
+        for (const key of [
+          'transactionAmount', 'refundAmount', 'bookkeepingAmount', 'expenseTypeId',
+          'payTypeId', 'expenseDate', 'expenseTime', 'remark',
+        ] as const) {
+          if (String(update[key] ?? '') === String(originalValues.value[key] ?? '')) {
+            delete update[key];
           }
-          tagsOnly = Object.entries(update).every(
-            ([key, value]) => key === 'id' || key === 'tagIds' || value === undefined,
-          );
         }
+        tagsOnly = !!changes.tagIds && Object.keys(update).length === 2;
         await updateData(update);
       } else {
+        if (!processedData.expenseTime) delete processedData.expenseTime;
         await insertData({
           ...processedData,
           ...tagPatch(),
           bookkeepingAmount: processedData.bookkeepingAmount,
-          expenseTime: processedData.expenseTime,
+          expenseDate: processedData.expenseDate,
           expenseTypeId: processedData.expenseTypeId,
           payTypeId: processedData.payTypeId,
           deviceId: deviceSelection.value?.deviceId,
@@ -388,26 +384,12 @@ const [Modal, modalApi] = useVbenModal({
         initialTags.value = [...(values.tags ?? [])];
         selectedTags.value = initialTags.value.map(tag=>tag.id);
         deviceSelection.value = null;
-        // 处理日期字段显示
-        const processedValues = { ...values };
-        if (processedValues.expenseTime) {
-          // 确保日期格式正确，直接使用后端返回的日期时间格式
-          // DatePicker 会自动根据 format 和 valueFormat 进行显示
-          if (
-            typeof processedValues.expenseTime === 'string' &&
-            processedValues.expenseTime.includes('T')
-          ) {
-            // 如果是 ISO 格式，转换为本地格式
-            processedValues.expenseTime = processedValues.expenseTime.replace('T', ' ');
-          }
-        } else {
-          // 新增时，如果没有日期值，设置默认时间为当前日期的00:00:00
-          processedValues.expenseTime = dayjs()
-            .startOf('day')
-            .format('YYYY-MM-DD HH:mm:ss');
-        }
-        formApi.setValues(processedValues);
-        previousNet = netAmount(processedValues.transactionAmount, processedValues.refundAmount);
+        formApi.setValues({
+          expenseDate: dayjs().format('YYYY-MM-DD'),
+          expenseTime: null,
+          ...values,
+        });
+        previousNet = netAmount(values.transactionAmount, values.refundAmount);
       });
     } else {
       // 弹窗关闭时重置连续录入模式
@@ -438,6 +420,30 @@ const [Modal, modalApi] = useVbenModal({
       <Radio.Button value="income">收入</Radio.Button>
     </Radio.Group>
     <Form>
+      <template #expenseTime="{ componentField, handleChange }">
+        <TimePicker
+          class="min-w-0 flex-1"
+          size="large"
+          format="HH:mm"
+          value-format="HH:mm"
+          placeholder="选填"
+          :allow-clear="false"
+          :disabled="saving"
+          :value="componentField.modelValue?.slice(0, 5)"
+          @update:value="handleChange($event ? $event + ':00' : null)"
+        />
+        <Button
+          v-if="componentField.modelValue"
+          class="ml-1"
+          type="text"
+          size="large"
+          aria-label="清除时间"
+          :disabled="saving"
+          @click="handleChange(null)"
+        >
+          <template #icon><CloseOutlined /></template>
+        </Button>
+      </template>
       <template #expenseTags>
         <ExpenseTagField v-model="selectedTags" v-model:opened="tagManager" :original="initialTags" />
       </template>

@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   options: undefined as any,
   data: {} as any,
   values: {} as any,
+  setValues: vi.fn(),
   expenseUpdate: vi.fn(),
   expenseInsert: vi.fn(),
   incomeUpdate: vi.fn(),
@@ -37,7 +38,7 @@ vi.mock('#/adapter/form', () => ({
   useAppForm: () => [
     { template: '<div><slot name="expenseTags" /></div>' },
     {
-      setValues: vi.fn(),
+      setValues: mocks.setValues,
       resetForm: vi.fn(),
       validate: async () => ({ valid: true }),
       submitForm: async () => mocks.values,
@@ -119,9 +120,11 @@ it.each(['income', 'expense'] as const)(
       id: '9223372036854775807',
       [amountField]: 26,
       ...(kind === 'income' ? { taxAmount: 120 } : { transactionAmount: 99 }),
+      remark: '已有备注',
       transactionId: 'original-order',
       counterpartyAcct: 'original-account',
-      expenseTime: '2026-09-28 18:32:49',
+      expenseDate: '2026-09-28',
+      expenseTime: '18:32:49',
       incomeDate: '2026-09-28',
     };
     mocks.data = { values: original };
@@ -141,7 +144,11 @@ it.each(['income', 'expense'] as const)(
       expect(update.mock.calls[0]![0]).toBe(original.id);
       expect(payload).not.toHaveProperty('id');
     } else {
-      expect(payload).toMatchObject({ id: original.id, transactionAmount: 99 });
+      expect(payload.id).toBe(original.id);
+      expect(payload).not.toHaveProperty('transactionAmount');
+      expect({ ...original, ...payload }).toMatchObject({ transactionAmount: 99 });
+      expect(payload).not.toHaveProperty('expenseDate');
+      expect(payload).not.toHaveProperty('expenseTime');
     }
     expect(mocks.close).toHaveBeenCalledOnce();
   },
@@ -160,6 +167,7 @@ it.each([
     mocks.data = { values: {} };
     mocks.values = {
       bookkeepingAmount: '100',
+      expenseDate: '2026-11-02',
       transactionAmount: '100',
       payTypeId: '9223372036854775805',
       remark: '买耳机',
@@ -308,4 +316,53 @@ it('支出支付方式未变时省略，改选后保留字符串 ID', async () =
   mocks.values.payTypeId = '9007199254741002';
   await mocks.options.onConfirm();
   expect(mocks.expenseUpdate.mock.calls[1]![0].payTypeId).toBe('9007199254741002');
+});
+
+it('手记默认只记今天，连续录入保留日期且清除上一笔时刻', async () => {
+  mocks.data = { values: {} };
+  const wrapper = mount(ExpenseForm);
+  mocks.options.onOpenChange(true);
+  await flushPromises();
+  expect(mocks.setValues).toHaveBeenCalledWith({
+    expenseDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+    expenseTime: null,
+  });
+  mocks.values = {
+    expenseTypeId: '1', payTypeId: '2', bookkeepingAmount: '10',
+    expenseDate: '2026-11-01', expenseTime: null,
+  };
+  await wrapper.get('.cursor-pointer').trigger('click');
+  await mocks.options.onConfirm();
+  const created = mocks.expenseInsert.mock.calls[0]![0];
+  expect(created.expenseDate).toBe('2026-11-01');
+  expect(created).not.toHaveProperty('expenseTime');
+  mocks.values.expenseTime = '00:00:00';
+  await mocks.options.onConfirm();
+  expect(mocks.expenseInsert.mock.calls[1]![0].expenseTime).toBe('00:00:00');
+  const reset = mocks.setValues.mock.lastCall![0];
+  expect(reset.expenseTime).toBeNull();
+  expect(reset).not.toHaveProperty('expenseDate');
+});
+
+it('支出修改日期保留原秒数，清除时间只传 null，零点单独写入', async () => {
+  const original = {
+    id: '9007199254741002', expenseTypeId: '1', payTypeId: '2', bookkeepingAmount: 10,
+    expenseDate: '2026-10-01', expenseTime: '06:42:37',
+  };
+  mocks.data = { values: original };
+  mount(ExpenseForm);
+  mocks.options.onOpenChange(true);
+  await flushPromises();
+  mocks.values = { ...original, expenseDate: '2026-10-02' };
+  await mocks.options.onConfirm();
+  expect(mocks.expenseUpdate.mock.calls[0]![0]).not.toHaveProperty('expenseTime');
+  expect(mocks.expenseUpdate.mock.calls[0]![0].expenseDate).toBe('2026-10-02');
+  mocks.values = { ...original, expenseTime: null };
+  await mocks.options.onConfirm();
+  expect(mocks.expenseUpdate.mock.calls[1]![0]).toEqual({
+    id: original.id, expenseTime: null,
+  });
+  mocks.values.expenseTime = '00:00:00';
+  await mocks.options.onConfirm();
+  expect(mocks.expenseUpdate.mock.calls[2]![0].expenseTime).toBe('00:00:00');
 });

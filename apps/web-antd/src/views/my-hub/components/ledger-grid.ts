@@ -3,7 +3,7 @@ const sortFields: Record<string, string> = {
   bookkeepingAmount: 'AMOUNT',
   counterparty: 'COUNTERPARTY',
   expenseDesc: 'DESCRIPTION',
-  expenseTime: 'DATE',
+  expenseDate: 'DATE',
   expenseTypeId: 'TYPE',
   grossAmount: 'AMOUNT',
   incomeDate: 'DATE',
