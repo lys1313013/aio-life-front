@@ -17,6 +17,7 @@ vi.mock('vue-router', () => ({
   useRouter: () => ({ replace }),
 }));
 vi.mock('@vben/stores', () => ({ getTabKey: vi.fn() }));
+vi.mock('#/api/request', () => ({ requestClient: {} }));
 vi.mock('#/api/core/common', () => ({}));
 vi.mock('#/api/core/household', () => ({
   getItem: (id: string) => getItem(id),
@@ -35,6 +36,7 @@ async function openLink(id: string) {
     global: {
       renderStubDefaultSlot: true,
       stubs: {
+        ItemOrderButton: { template: '<div />' },
         AInput: { props: ['value'], template: '<input :value="value" />' },
         AInputNumber: { template: '<div />' },
         AInputSearch: { template: '<div />' },

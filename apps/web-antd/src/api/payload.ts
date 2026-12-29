@@ -730,6 +730,12 @@ export interface IncomeUpdateReq {
   taxAmount?: null | number | string;
 }
 
+export interface ItemMoveReq {
+  id: string;
+  targetId: string;
+  after: boolean;
+}
+
 export interface LifeFootprintBatchItemReq {
   startDate: string;
   endDate: string;
@@ -1778,6 +1784,7 @@ export interface ApiRequests {
   HouseholdItemReq: HouseholdItemReq;
   IncomeCreateReq: IncomeCreateReq;
   IncomeUpdateReq: IncomeUpdateReq;
+  ItemMoveReq: ItemMoveReq;
   LifeFootprintBatchItemReq: LifeFootprintBatchItemReq;
   LifeFootprintBatchSaveReq: LifeFootprintBatchSaveReq;
   LifeFootprintSaveReq: LifeFootprintSaveReq;
@@ -2556,6 +2563,11 @@ const fields: Record<string, Record<string, null | string>> = {
     remark: null,
     incomeTypeId: null,
     taxAmount: null,
+  },
+  ItemMoveReq: {
+    id: null,
+    targetId: null,
+    after: null,
   },
   LifeFootprintBatchItemReq: {
     startDate: null,
@@ -3996,6 +4008,12 @@ const requestModels: Array<{
     list: false,
   },
   {
+    method: 'PUT',
+    path: '/household/items/order',
+    model: 'ItemMoveReq',
+    list: false,
+  },
+  {
     method: 'POST',
     path: '/mcp/tools/call',
     model: 'ToolCallRequest',
@@ -4008,6 +4026,12 @@ const requestModels: Array<{
     list: false,
   },
   { method: 'PUT', path: '/membership', model: 'MembershipReq', list: false },
+  {
+    method: 'PUT',
+    path: '/membership/order',
+    model: 'ItemMoveReq',
+    list: false,
+  },
   {
     method: 'POST',
     path: '/system/membership-providers',
@@ -4125,6 +4149,7 @@ const requestModels: Array<{
     model: 'DeviceUpdateReq',
     list: false,
   },
+  { method: 'PUT', path: '/device/order', model: 'ItemMoveReq', list: false },
   {
     method: 'POST',
     path: '/read-record/import/douban/preview',
@@ -4973,6 +4998,12 @@ const requestModels: Array<{
     method: 'PUT',
     path: '/wardrobe/categories/{id}',
     model: 'WardrobeCategorySaveReq',
+    list: false,
+  },
+  {
+    method: 'PUT',
+    path: '/wardrobe/items/order',
+    model: 'ItemMoveReq',
     list: false,
   },
   {

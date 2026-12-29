@@ -129,12 +129,13 @@ function reset() {
       <Select
         aria-label="设备排序"
         class="w-40"
-        placeholder="默认排序"
+        placeholder="列表顺序"
         allow-clear
         :options="sortOptions"
         :value="sort"
         @update:value="changeSort"
       />
+      <slot name="order"></slot>
       <Button
         :type="ranges.length > 0 ? 'primary' : 'default'"
         aria-label="筛选设备"
@@ -145,8 +146,8 @@ function reset() {
       </Button>
       <Button
         type="text"
-        aria-label="重置设备筛选和排序"
-        title="重置筛选和排序"
+        aria-label="清空设备筛选和临时排序"
+        title="清空筛选和临时排序"
         :disabled="!keyword && !sort && ranges.length === 0"
         @click="reset"
       >

@@ -101,6 +101,17 @@ export function useDeviceList() {
     }
   }
 
+  async function fetchPage(page: number, type = current.value.type) {
+    const result = await query({
+      ...filters.value,
+      page,
+      pageSize,
+      ...(sort.value ? { sort: sort.value } : {}),
+      ...(type ? { type } : {}),
+    });
+    return { ...result, items: result.items.map((item) => withCosts(item)) };
+  }
+
   // 仅在成功时一起提交页码、分类和数据。失败后仍可重试原目标页。
   async function loadPage(next: Target) {
     const request = ++revision;
@@ -108,20 +119,14 @@ export function useDeviceList() {
     failed.value = undefined;
     try {
       const { page, type } = next;
-      const result = await query({
-        ...filters.value,
-        page,
-        pageSize,
-        ...(sort.value ? { sort: sort.value } : {}),
-        ...(type ? { type } : {}),
-      });
+      const result = await fetchPage(page, type);
       if (request !== revision) return;
       if (type && result.total === 0 && !filtered.value) {
         return await loadPage({ type: '', page: 1 });
       }
       const last = Math.max(1, Math.ceil(result.total / pageSize));
       if (page > last) return await loadPage({ type, page: last });
-      electronics.value = result.items.map((row) => withCosts(row));
+      electronics.value = result.items;
       total.value = result.total;
       current.value = next;
       loaded.value = true;
@@ -212,6 +217,10 @@ export function useDeviceList() {
     statsLoading,
     statsFailed,
     electronics,
+    fetchPage,
+    orderingDisabled: computed(
+      () => !!pending.value || !!failed.value || deleting.value.size > 0,
+    ),
     summary,
     total,
     tabKey,

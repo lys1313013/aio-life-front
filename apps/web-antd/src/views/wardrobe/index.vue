@@ -33,6 +33,7 @@ import {
 } from '#/api/wardrobe';
 import { outfitApi } from '#/api/wardrobe/outfits';
 import GlobalFloatBtn from '#/components/global-float-btn/index.vue';
+import ItemOrderButton from '#/components/ItemOrderButton.vue';
 
 import { useRecordDeepLink } from '../my-hub/composables/useRecordDeepLink';
 import FilterBar from './components/FilterBar.vue';
@@ -105,6 +106,17 @@ let itemChangeRevision = 0;
 
 watch([selectedCategoryId, selectedSeason, keyword, sort], () => loadItems(1));
 
+function fetchPage(target: number) {
+  return getWardrobeItems({
+    categoryId: selectedCategoryId.value,
+    keyword: keyword.value?.trim() || undefined,
+    page: target,
+    pageSize,
+    season: selectedSeason.value,
+    sort: sort.value,
+  });
+}
+
 async function loadItems(target = targetPage): Promise<void> {
   targetPage = target;
   const request = ++itemsRevision;
@@ -112,14 +124,7 @@ async function loadItems(target = targetPage): Promise<void> {
   pagePending.value = true;
   failedPage.value = null;
   try {
-    const result = await getWardrobeItems({
-      categoryId: selectedCategoryId.value,
-      keyword: keyword.value?.trim() || undefined,
-      page: target,
-      pageSize,
-      season: selectedSeason.value,
-      sort: sort.value,
-    });
+    const result = await fetchPage(target);
     if (request !== itemsRevision) return;
     if (!Number.isSafeInteger(result.total) || result.total < 0) {
       throw new Error('衣物总数异常');
@@ -353,7 +358,34 @@ onMounted(async () => {
             v-model:sort="sort"
             :categories="categories"
             :used-category-ids="usedCategoryIds"
-          />
+          >
+            <template #order>
+              <ItemOrderButton
+                label="衣物"
+                resource="/wardrobe/items"
+                :items="items"
+                :disabled="
+                  pagePending ||
+                  failedPage !== null ||
+                  deletingIds.size > 0 ||
+                  syncingIds.size > 0 ||
+                  saving
+                "
+                :temporary-sort="!!sort"
+                :page="page"
+                :page-size="pageSize"
+                :total="stats?.total"
+                :load-page="fetchPage"
+                @ordered="items = $event"
+              >
+                <template #default="{ row }">
+                  {{
+                    [row.brand, row.color, row.size].filter(Boolean).join(' · ')
+                  }}
+                </template>
+              </ItemOrderButton>
+            </template>
+          </FilterBar>
 
           <div class="wardrobe-grid" :aria-busy="pagePending">
             <Button v-if="failedPage" @click="loadItems()">重试加载</Button>

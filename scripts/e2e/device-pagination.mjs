@@ -382,7 +382,7 @@ try {
   await expect(device.locator('.stat-value').nth(1)).toHaveText('0 个');
   assert.equal(lastQuery.maxPrice, '0');
   assert.equal(lastQuery.type, '82');
-  await device.getByRole('button', { name: '重置设备筛选和排序' }).click();
+  await device.getByRole('button', { name: '清空设备筛选和临时排序' }).click();
   await expect(cards).toHaveCount(1);
   await expect(device.locator('.stat-value').nth(1)).toHaveText('1 个');
   assert.deepEqual(lastQuery, { type: '82', page: '1', pageSize: '30' });

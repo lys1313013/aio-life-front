@@ -99,12 +99,13 @@ const handleSearch = () => {
       <Select
         aria-label="衣物排序"
         class="wardrobe-sort w-40 max-w-full"
-        placeholder="默认排序"
+        placeholder="列表顺序"
         allow-clear
         :value="sort"
         :options="sortOptions"
         @update:value="handleSort"
       />
+      <slot name="order"></slot>
 
       <Input
         v-model:value="localKeyword"

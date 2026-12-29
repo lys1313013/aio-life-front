@@ -8,14 +8,17 @@ import { IconifyIcon } from '@vben/icons';
 import { CalendarOutlined, PushpinFilled } from '@ant-design/icons-vue';
 import { useEventBus } from '@vueuse/core';
 import {
+  Button as AButton,
   Empty as AEmpty,
   Switch as ASwitch,
   Tag as ATag,
 } from 'ant-design-vue';
 
+import { orderedItems } from '#/api/core/item-order';
 import { getMembershipStats, queryMemberships } from '#/api/membership';
 import ContentLoading from '#/components/ContentLoading.vue';
 import GlobalFloatBtn from '#/components/global-float-btn/index.vue';
+import ItemOrderButton from '#/components/ItemOrderButton.vue';
 
 import { BILLING_CYCLES, CATEGORIES } from './constants';
 import MembershipFormModal from './form-modal.vue';
@@ -38,6 +41,7 @@ const stats = ref<MembershipStatsVO>({
   monthlyAmount: 0,
 });
 const loading = ref(false);
+const loadFailed = ref(false);
 const statsLoading = ref(false);
 
 // Filters
@@ -85,41 +89,36 @@ watch(categoryTabs, (tabs) => {
   }
 });
 
-const filteredMembers = computed(() => {
-  return visibleMembers.value
-    .filter(
-      (item) =>
-        !selectedCategory.value ||
-        getCategoryMeta(item.category).value === selectedCategory.value,
-    )
-    .toSorted((a, b) => {
-      const pinned = Number(b.isPinned === 1) - Number(a.isPinned === 1);
-      if (pinned) return pinned;
-      const rankA = a.status === 'expired' ? 1 : 0;
-      const rankB = b.status === 'expired' ? 1 : 0;
-      if (rankA !== rankB) return rankA - rankB;
-      if (a.remainingDays === null || b.remainingDays === null) {
-        return (
-          Number(a.remainingDays === null) - Number(b.remainingDays === null)
-        );
-      }
-      return Number(a.remainingDays) - Number(b.remainingDays);
-    });
-});
+const filteredMembers = computed(() =>
+  visibleMembers.value.filter(
+    (item) =>
+      !selectedCategory.value ||
+      getCategoryMeta(item.category).value === selectedCategory.value,
+  ),
+);
+
+function applyOrder(_: MembershipVO[], ids: string[]) {
+  members.value = orderedItems(members.value, ids);
+}
 
 const getStatusMeta = (status: string): { color: string; label: string } => {
   return STATUS_META[status] ?? { label: status, color: 'default' };
 };
 
 // 加载数据
+let listRevision = 0;
 const loadData = async () => {
+  const current = ++listRevision;
   try {
     loading.value = true;
-    members.value = await queryMemberships();
-  } catch (error) {
-    console.error('Failed to load memberships:', error);
+    const result = await queryMemberships();
+    if (current !== listRevision) return;
+    members.value = result;
+    loadFailed.value = false;
+  } catch {
+    if (current === listRevision) loadFailed.value = true;
   } finally {
-    loading.value = false;
+    if (current === listRevision) loading.value = false;
   }
 };
 
@@ -151,10 +150,19 @@ const handleEdit = (item: MembershipVO) => {
 
 const handleSaved = (item: MembershipVO) => {
   const index = members.value.findIndex((member) => member.id === item.id);
-  const wasPinned = members.value[index]?.isPinned === 1;
+  const previous = members.value[index];
+  const wasPinned = previous?.isPinned === 1;
   if (index === -1) members.value.unshift(item);
   else members.value.splice(index, 1, item);
   if (wasPinned || item.isPinned === 1) membershipChanges.emit();
+  // 列表顺序由服务端决定，新增或固定、到期日变化时重新确认位置。
+  if (
+    loading.value ||
+    !previous ||
+    previous.isPinned !== item.isPinned ||
+    previous.expiryDate !== item.expiryDate
+  )
+    void loadData();
   loadStats();
 };
 
@@ -162,6 +170,7 @@ const handleDeleted = (id: string) => {
   const deleted = members.value.find((member) => member.id === id);
   members.value = members.value.filter((member) => member.id !== id);
   if (deleted?.isPinned === 1) membershipChanges.emit();
+  if (loading.value) void loadData();
   loadStats();
 };
 
@@ -252,13 +261,40 @@ const formatAmount = (value?: number) => Number(value ?? 0).toFixed(2);
           aria-label="包含过期"
         />
       </label>
+      <div class="order-1 sm:order-2">
+        <AButton v-if="loadFailed" :loading="loading" @click="loadData">
+          重试加载订阅
+        </AButton>
+        <ItemOrderButton
+          v-else
+          label="订阅"
+          resource="/membership"
+          :items="filteredMembers"
+          :disabled="loading"
+          @ordered="applyOrder"
+        >
+          <template #cover="{ row }">
+            <MembershipLogo
+              :icon-key="row.providerIconKey"
+              :category="row.category"
+              :name="row.providerName || row.name"
+            />
+          </template>
+          <template #default="{ row }">
+            {{ row.expiryDate ? `${row.expiryDate} 到期` : '终生有效' }}
+          </template>
+        </ItemOrderButton>
+      </div>
     </div>
 
     <!-- Card Grid -->
-    <ContentLoading v-if="loading" min-height="calc(100vh - 360px)" />
+    <ContentLoading
+      v-if="loading && members.length === 0"
+      min-height="calc(100vh - 360px)"
+    />
     <template v-else>
       <div
-        v-if="filteredMembers.length === 0 && !loading"
+        v-if="filteredMembers.length === 0 && !loading && !loadFailed"
         class="py-20 text-center text-gray-400"
       >
         <AEmpty

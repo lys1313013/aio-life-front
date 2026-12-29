@@ -23,6 +23,7 @@ import {
 import { getDevice } from '#/api/core/device';
 import { AppModal as AModal } from '#/components/app-modal';
 import GlobalFloatBtn from '#/components/global-float-btn/index.vue';
+import ItemOrderButton from '#/components/ItemOrderButton.vue';
 import ItemPin from '#/components/ItemPin.vue';
 import ItemPreferenceStatus from '#/components/ItemPreferenceStatus.vue';
 import { deviceTypeVisual } from '#/utils/device-type-visual';
@@ -43,6 +44,8 @@ const {
   statsLoading,
   statsFailed,
   electronics,
+  fetchPage,
+  orderingDisabled,
   summary,
   total,
   tabKey,
@@ -167,7 +170,26 @@ async function changePage(value: number) {
         @deleted="refresh"
       />
 
-      <DeviceFilterBar :filters="filters" :sort="sort" @apply="applyFilters" />
+      <DeviceFilterBar :filters="filters" :sort="sort" @apply="applyFilters">
+        <template #order>
+          <ItemOrderButton
+            label="设备"
+            resource="/device"
+            :items="electronics"
+            :disabled="orderingDisabled"
+            :temporary-sort="!!sort"
+            :page="page"
+            :page-size="pageSize"
+            :total="total"
+            :load-page="fetchPage"
+            @ordered="electronics = $event"
+          >
+            <template #default="{ row }">
+              {{ [row.spec, row.purchaseDate].filter(Boolean).join(' · ') }}
+            </template>
+          </ItemOrderButton>
+        </template>
+      </DeviceFilterBar>
       <div class="stats-row" :aria-busy="statsLoading">
         <div class="stat-card">
           <div class="stat-label">总资产</div>

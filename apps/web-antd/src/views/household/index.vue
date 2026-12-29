@@ -44,6 +44,7 @@ import { getByDictType } from '#/api/core/userDictType';
 import AuthImage from '#/components/AuthImage.vue';
 import GlobalFloatBtn from '#/components/global-float-btn/index.vue';
 import ImageUpload from '#/components/ImageUpload.vue';
+import ItemOrderButton from '#/components/ItemOrderButton.vue';
 
 const statuses = ['未使用', '使用中', '已用完', '已丢弃'].map(
   (label, value) => ({ label, value }),
@@ -110,20 +111,25 @@ const options = computed(() => {
       ]
     : types.value;
 });
+const appliedKeyword = ref('');
+function fetchPage(next: number, search = appliedKeyword.value) {
+  return listItems({
+    keyword: search || undefined,
+    page: next,
+    pageSize,
+    status: status.value,
+    typeId: typeId.value,
+  });
+}
 async function load(next = 1) {
   const request = ++revision;
   requested = next;
   loading.value = true;
   failed.value = false;
   try {
+    const search = keyword.value.trim();
     const [data, dict] = await Promise.all([
-      listItems({
-        keyword: keyword.value.trim() || undefined,
-        page: next,
-        pageSize,
-        status: status.value,
-        typeId: typeId.value,
-      }),
+      fetchPage(next, search),
       ready.value ? undefined : getByDictType('household_type'),
     ]);
     if (request !== revision) return;
@@ -142,6 +148,7 @@ async function load(next = 1) {
             })),
         }));
     }
+    appliedKeyword.value = search;
     page.value = next;
     rows.value = data.items;
     total.value =
@@ -325,6 +332,23 @@ async function remove(id: string) {
           :options="statuses"
           @change="load()"
         />
+        <ItemOrderButton
+          label="生活用品"
+          resource="/household/items"
+          :items="rows"
+          :disabled="loading || failed || busy || deleting.size > 0"
+          :page="page"
+          :page-size="pageSize"
+          :total="total"
+          :load-page="fetchPage"
+          @ordered="rows = $event"
+        >
+          <template #default="{ row }">
+            {{
+              [row.brand, row.spec, row.location].filter(Boolean).join(' · ')
+            }}
+          </template>
+        </ItemOrderButton>
       </div>
       <div v-if="failed" class="text-center">
         <Button @click="load(requested)">加载失败，重试</Button>
