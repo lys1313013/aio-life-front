@@ -11,10 +11,13 @@ export function isSharedWorkCoverPath(path: string) {
   );
 }
 
+export function isAttachmentKey(value: unknown): value is string {
+  return typeof value === 'string' && ATTACHMENT_KEY.test(value);
+}
+
 function filePreviewPath(fileId: string) {
   if (isSharedWorkCoverPath(fileId)) return fileId;
-  if (typeof fileId === 'string' && ATTACHMENT_KEY.test(fileId))
-    return `/file/preview/${fileId}`;
+  if (isAttachmentKey(fileId)) return `/file/preview/${fileId}`;
   throw new Error('图片附件标识无效');
 }
 

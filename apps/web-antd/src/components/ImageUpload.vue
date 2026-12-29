@@ -11,15 +11,23 @@ interface UploadResult {
   [key: string]: any;
 }
 
+type UploadOptions =
+  | { pickFile: (file: File) => void; uploadFn?: never }
+  | { pickFile?: never; uploadFn: (file: File) => Promise<UploadResult> };
+
 const props = withDefaults(
-  defineProps<{
-    fileId?: null | string;
-    fileIds?: string[];
-    hint?: string;
-    maxCount?: number;
-    uploadFn: (file: File) => Promise<UploadResult>;
-  }>(),
+  defineProps<
+    UploadOptions & {
+      disabled?: boolean;
+      fileId?: null | string;
+      fileIds?: string[];
+      hint?: string;
+      maxCount?: number;
+    }
+  >(),
   {
+    pickFile: undefined,
+    uploadFn: undefined,
     maxCount: 1,
     hint: 'ctrl + v 上传图片',
     fileId: undefined,
@@ -50,16 +58,18 @@ const fileItem = (id: string) => {
 const syncExistingFiles = async (ids: string[]) => {
   const requestId = ++previewRequestId;
   // 上传状态表示附件已保存，预览失败不影响关联。先保留全部 ID，再逐张补图。
-  fileList.value = ids.map(fileItem);
+  fileList.value = ids.map((id) => fileItem(id));
   previewLoading.value = ids.length > 0;
-  await Promise.all(ids.map(async (id) => {
-    const url = await fetchAuthImageUrl(id).catch(() => '');
-    if (requestId !== previewRequestId) return;
-    const item = fileList.value.find((entry) => entry.uid === id);
-    if (!item) return;
-    if (url) item.url = url;
-    else item.name = '预览失败（已保留）';
-  }));
+  await Promise.all(
+    ids.map(async (id) => {
+      const url = await fetchAuthImageUrl(id).catch(() => '');
+      if (requestId !== previewRequestId) return;
+      const item = fileList.value.find((entry) => entry.uid === id);
+      if (!item) return;
+      if (url) item.url = url;
+      else item.name = '预览失败（已保留）';
+    }),
+  );
   if (requestId === previewRequestId) previewLoading.value = false;
 };
 
@@ -105,6 +115,7 @@ const handleChange = (info: { file: any; fileList: any[] }) => {
 };
 
 const customRequest = async (options: any) => {
+  if (!props.uploadFn) return;
   const { file, onSuccess, onError, onProgress } = options;
   try {
     uploading.value = true;
@@ -119,10 +130,17 @@ const customRequest = async (options: any) => {
   }
 };
 
+// 需先取景的表单自行接管文件，选择、拖放和粘贴共用同一入口。
+function pick(file: File) {
+  if (!props.disabled) props.pickFile?.(file);
+  return Upload.LIST_IGNORE;
+}
+
 const rootRef = ref<HTMLElement>();
 
 const handlePaste = async (e: ClipboardEvent) => {
-  if (!rootRef.value || rootRef.value.offsetParent === null) return;
+  if (props.disabled || !rootRef.value || rootRef.value.offsetParent === null)
+    return;
 
   const items = e.clipboardData?.items;
   if (!items) return;
@@ -130,9 +148,14 @@ const handlePaste = async (e: ClipboardEvent) => {
   for (const item of items) {
     if (item.type.startsWith('image/')) {
       e.preventDefault();
-      if (uploading.value || (isMulti && fileList.value.length >= props.maxCount)) return;
+      if (
+        uploading.value ||
+        (isMulti && fileList.value.length >= props.maxCount)
+      )
+        return;
       const file = item.getAsFile();
       if (!file) continue;
+      if (props.pickFile) return props.pickFile(file);
       const requestId = previewRequestId;
       try {
         uploading.value = true;
@@ -167,12 +190,22 @@ onUnmounted(() => {
 <template>
   <div ref="rootRef">
     <Upload
+      v-if="pickFile"
+      accept="image/*"
+      :disabled="disabled"
+      :before-upload="pick"
+      :show-upload-list="false"
+    >
+      <slot></slot>
+    </Upload>
+    <Upload
+      v-else
       v-model:file-list="fileList"
       list-type="picture-card"
       accept="image/*"
       :max-count="maxCount"
       :custom-request="customRequest"
-      :disabled="uploading"
+      :disabled="disabled || uploading"
       @change="handleChange"
     >
       <div

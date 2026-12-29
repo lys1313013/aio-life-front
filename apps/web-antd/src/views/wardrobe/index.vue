@@ -229,7 +229,7 @@ const handleSave = async (data: WardrobeItemSaveReq, id?: string) => {
     saving.value ||
     (id && (deletingIds.value.has(id) || syncingIds.value.has(id)))
   )
-    return;
+    return false;
   saving.value = true;
   try {
     if (id) {
@@ -256,8 +256,10 @@ const handleSave = async (data: WardrobeItemSaveReq, id?: string) => {
     } else {
       void loadItems(1);
     }
+    return true;
   } catch {
     // 请求客户端已提示。
+    return false;
   } finally {
     saving.value = false;
   }
@@ -409,7 +411,7 @@ onMounted(async () => {
       :item="editingItem"
       :saving="saving"
       :categories="categories"
-      @save="handleSave"
+      :save="handleSave"
     />
   </div>
 </template>

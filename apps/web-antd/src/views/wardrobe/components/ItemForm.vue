@@ -18,28 +18,28 @@ import {
   SelectOption,
 } from 'ant-design-vue';
 
-import { uploadWardrobePhoto } from '#/api/wardrobe';
 import { AppModal as Modal } from '#/components/app-modal';
-import ImageUpload from '#/components/ImageUpload.vue';
 import ItemPreferences from '#/components/ItemPreferences.vue';
 import { itemRating } from '#/constants/item-rating';
 
 import CategorySelect from './CategorySelect.vue';
 import { trackItemChanges } from './item-edit';
 import { wardrobeStatuses } from './item-status';
+import ItemPhoto from './ItemPhoto.vue';
 
 const props = defineProps<{
   categories: CategoryVO[];
   item?: null | WardrobeItemVO;
+  save: (data: WardrobeItemSaveReq, id?: string) => Promise<boolean>;
   saving: boolean;
   visible: boolean;
 }>();
 
 const emit = defineEmits<{
-  save: [data: WardrobeItemSaveReq, id?: string];
   'update:visible': [value: boolean];
 }>();
 
+const photo = ref<InstanceType<typeof ItemPhoto>>();
 const formRef = ref();
 const validating = ref(false);
 let changes: ReturnType<typeof trackItemChanges> | undefined;
@@ -108,26 +108,30 @@ watch(
       }
     }
   },
+  { immediate: true },
 );
 
 const handleClose = () => {
+  if (photo.value?.closeOverlay()) return;
   emit('update:visible', false);
 };
 
 const handleSubmit = async () => {
-  if (props.saving || validating.value) return;
+  if (props.saving || validating.value || photo.value?.blocked) return;
   const draft = formData.value;
   validating.value = true;
   try {
     await formRef.value.validate();
-    if (!props.visible || draft !== formData.value) return;
+    const editor = photo.value;
+    if (!props.visible || draft !== formData.value || !editor || editor.blocked)
+      return;
     if (draft.id) {
       if (!changes) return;
       const patch = changes(draft);
       if (Object.keys(patch).length === 0) return handleClose();
-      emit('save', patch, draft.id);
+      await editor.commit(() => props.save(patch, draft.id));
     } else {
-      emit('save', { ...draft });
+      await editor.commit(() => props.save({ ...draft }));
     }
   } catch {
     // 表单已提示验证错误。
@@ -144,6 +148,7 @@ const handleSubmit = async () => {
     :width="560"
     :confirm-loading="saving"
     :busy="validating"
+    :ok-button-props="{ disabled: photo?.blocked }"
     :ok-text="isEdit ? '更新' : '新增'"
     @cancel="handleClose"
     @ok="handleSubmit"
@@ -226,11 +231,14 @@ const handleSubmit = async () => {
         </FormItem>
       </div>
 
-      <div class="grid grid-cols-2 gap-3">
+      <div class="grid gap-3 min-[460px]:grid-cols-2">
         <FormItem label="照片" name="fileId">
-          <ImageUpload
+          <ItemPhoto
+            v-if="visible"
+            :key="item?.id"
+            ref="photo"
             v-model:file-id="formData.fileId"
-            :upload-fn="uploadWardrobePhoto"
+            :disabled="saving || validating"
           />
         </FormItem>
         <FormItem label="备注" name="remark">

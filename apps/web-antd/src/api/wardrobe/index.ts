@@ -3,6 +3,7 @@ import type { ApiRequests } from '#/api/payload';
 import { pickPayload } from '#/api/payload';
 import { getQuery } from '#/api/query';
 import { requestClient } from '#/api/request';
+import { imageApiUrl } from '#/utils/file';
 import { afterHomeSectionWrite } from '#/utils/home-section-change';
 
 import { ATTACHMENT_BIZ_TYPE, uploadFile } from '../core/common';
@@ -22,7 +23,7 @@ export interface WardrobeItemReq {
   season?: string[];
   purchaseDate?: string;
   purchasePrice?: number;
-  fileId?: string;
+  fileId?: null | string;
   size?: string;
   remark?: string;
 }
@@ -161,6 +162,25 @@ export async function getWardrobeStats() {
  */
 export async function uploadWardrobePhoto(file: File) {
   return uploadFile(file, ATTACHMENT_BIZ_TYPE.WARDROBE_ITEM);
+}
+
+export async function discardWardrobePhoto(
+  fileId: string,
+  closingToken?: string,
+) {
+  const path = `/wardrobe/draft-photos/${fileId}`;
+  if (!closingToken) return requestClient.delete(path);
+
+  // 文档退出时普通请求可能被浏览器中止，使用 keepalive 尽力送达。
+  const response = await fetch(imageApiUrl(path), {
+    method: 'DELETE',
+    keepalive: true,
+    credentials: 'omit',
+    redirect: 'error',
+    headers: { Authorization: `Bearer ${closingToken}` },
+  });
+  const result = response.ok ? await response.json() : null;
+  if (result?.code !== 0) throw new Error('未保存照片清理失败');
 }
 
 // ==================== 分类接口 ====================
