@@ -884,6 +884,11 @@ watch(
           :loading="item.loading"
           :refreshing="item.refreshing"
           :error="item.error"
+          :retry-text="
+            item.type === 'DUOLINGO' || item.type === 'GITHUB'
+              ? '网络异常，请重试'
+              : ''
+          "
           :icon="menuVisuals.visual(item.cardKey).icon"
           :icon-color="menuVisuals.visual(item.cardKey).iconColor"
           :icon-click-url="item.iconClickUrl"

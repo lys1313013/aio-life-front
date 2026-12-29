@@ -14,6 +14,7 @@ await mkdir(output, { recursive: true });
 const definitions = [
   ['overview.leetcode', '每日一题', 'lucide:code'],
   ['overview.github', 'GitHub', 'mdi:github'],
+  ['overview.duolingo', '多邻国', 'svg:duolingo'],
   ['overview.exercise', '今日运动', 'mdi:run'],
   ['overview.shanbay', '扇贝单词', 'lucide:leaf'],
   ['overview.read', '今日阅读', 'lucide:book-open'],
@@ -100,13 +101,32 @@ try {
     '/menu/preferences': { menus: [], hiddenMenuIds: [] },
     '/auth/wechat/web/capabilities': { enabled: false },
     '/dashboard/tasks': [
-      { type: 'GITHUB', title: 'GitHub', icon: 'mdi:github' },
+      {
+        type: 'GITHUB',
+        title: 'GitHub',
+        icon: 'mdi:github',
+        totalTitle: '连续提交',
+      },
       { type: 'EXERCISE', title: '今日运动', icon: 'mdi:run' },
+      {
+        type: 'DUOLINGO',
+        title: '多邻国',
+        icon: 'svg:duolingo',
+        totalTitle: '连续打卡',
+      },
     ],
+    '/dashboard/card/DUOLINGO': {
+      type: 'DUOLINGO',
+      title: '多邻国',
+      value: '已打卡',
+      totalValue: '16 天',
+      refreshInterval: 600,
+    },
     '/dashboard/card/GITHUB': {
       type: 'GITHUB',
       title: 'GitHub',
       value: '2',
+      totalValue: '12 天',
       refreshInterval: 60,
     },
     '/dashboard/card/EXERCISE': {
@@ -265,6 +285,8 @@ try {
     await page.route(`**/api${path}`, handler);
     await page.route(`**/api${path}?*`, handler);
   }
+  failedSections.add('/dashboard/card/GITHUB');
+  failedSections.add('/dashboard/card/DUOLINGO');
   await page.goto(`${origin}/auth/login`);
   await page.locator('input:not([type="password"])').first().fill('fixture');
   await page.locator('input[type="password"]').fill('fixture-password');
@@ -285,6 +307,35 @@ try {
       });
       throw error;
     });
+  const retryText = '网络异常，请重试';
+  const retries = page.getByText(retryText, { exact: true });
+  await retries.nth(1).waitFor();
+  assert.equal(await retries.count(), 2);
+  await page.screenshot({ path: `${output}/overview-retry.png` });
+  for (const type of ['GITHUB', 'DUOLINGO']) {
+    const path = `/dashboard/card/${type}`;
+    const card = page.locator(
+      `[data-card-key="overview.${type.toLowerCase()}"]`,
+    );
+    const before = (await card.boundingBox()).height;
+    const retry = card.getByRole('button', {
+      name: `${fixtures[path].title}加载失败，重试`,
+      exact: true,
+    });
+    failedSections.delete(path);
+    const start = calls.length;
+    if (type === 'GITHUB') await retry.click();
+    else await retry.press('Enter');
+    await card.getByText(fixtures[path].totalValue, { exact: true }).waitFor();
+    assert.equal(await card.getByText(retryText).count(), 0);
+    assert.equal((await card.boundingBox()).height, before);
+    assert.deepEqual(
+      calls
+        .slice(start)
+        .filter((url) => url.startsWith('/api/dashboard/card/')),
+      [`/api${path}`],
+    );
+  }
   function geometry() {
     return page
       .locator('.business-list-card, .dashboard-section')

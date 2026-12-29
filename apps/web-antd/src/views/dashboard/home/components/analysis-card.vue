@@ -18,6 +18,7 @@ interface Props {
   iconClickUrl?: string;
   loading?: boolean;
   refreshing?: boolean;
+  retryText?: string;
   title?: string;
   titleClickUrl?: string;
   totalTitle?: string;
@@ -91,7 +92,7 @@ function handleNavigation(event: MouseEvent, url: string) {
       <RefreshableCardHeader
         class="analysis-card-header min-w-0 gap-2 sm:gap-3"
         :label="`刷新${title}`"
-        :error="error"
+        :error="error && !retryText"
         :loading="isUpdating"
         :refresh="() => emit('retry')"
       >
@@ -133,7 +134,7 @@ function handleNavigation(event: MouseEvent, url: string) {
         </div>
         <div
           class="flex min-w-0 max-w-[55%] items-center gap-1"
-          :class="{ 'pr-8': error }"
+          :class="{ 'pr-8': error && !retryText }"
         >
           <span
             :style="{ color: valueColor }"
@@ -144,10 +145,20 @@ function handleNavigation(event: MouseEvent, url: string) {
         </div>
       </RefreshableCardHeader>
       <div
-        v-if="totalTitle || diffValue || isUpdating"
+        v-if="totalTitle || diffValue || isUpdating || (error && retryText)"
         class="mt-auto flex min-w-0 items-end justify-between gap-2 pt-2 text-[10px] text-muted-foreground sm:text-xs"
       >
-        <span class="truncate">{{ totalTitle || '—' }}</span>
+        <button
+          v-if="error && retryText"
+          type="button"
+          class="whitespace-nowrap text-primary hover:underline focus-visible:outline"
+          :aria-label="`${title}加载失败，重试`"
+          :disabled="isUpdating"
+          @click.stop="emit('retry')"
+        >
+          {{ retryText }}
+        </button>
+        <span v-else class="truncate">{{ totalTitle || '—' }}</span>
         <span
           v-if="diffValue"
           :style="{ color: diffColor }"
