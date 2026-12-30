@@ -45,3 +45,13 @@ describe('完整列表逐页读取', () => {
     await expect(fetchAllPages(fetchPage)).rejects.toThrow('network error');
   });
 });
+
+it('未知总数的非空短页必须继续', async () => {
+  const read = vi
+    .fn()
+    .mockResolvedValueOnce({ items: [1], total: null })
+    .mockResolvedValueOnce({ items: [2], total: null })
+    .mockResolvedValueOnce({ items: [], total: null });
+  expect(await fetchAllPages(read)).toEqual([1, 2]);
+  expect(read).toHaveBeenCalledTimes(3);
+});

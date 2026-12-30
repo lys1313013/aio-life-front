@@ -44,6 +44,7 @@ import {
   uploadTemplateCover,
 } from '#/api/bank-card/covers';
 import { moveBankCardCover } from '#/api/bank-card/order';
+import { hasMorePageItems } from '#/api/pagination';
 import { AppModal as Modal } from '#/components/app-modal';
 import { useCardOrder } from '#/composables/useCardOrder';
 import CoverPicker from '#/views/bank-card/cover-picker.vue';
@@ -231,10 +232,7 @@ async function load(reset = true) {
     }
     items.value = [...latest.values()];
     page = nextPage;
-    hasMore.value =
-      result.items.length === pageSize.value &&
-      result.total !== null &&
-      nextPage * pageSize.value < result.total;
+    hasMore.value = hasMorePageItems(result, items.value.length);
   } catch {
     if (!disposed && request === generation) failed.value = true;
   } finally {
@@ -597,9 +595,7 @@ onActivated(() => {
           >
             <Select
               :value="form.bankId ?? undefined"
-              @update:value="
-                form.bankId = $event == null ? '' : String($event)
-              "
+              @update:value="form.bankId = $event == null ? '' : String($event)"
               :options="bankOptions"
               show-search
               option-filter-prop="label"

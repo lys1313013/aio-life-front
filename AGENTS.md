@@ -56,7 +56,7 @@
 ### 页码、游标与独立 Query
 
 - 页码分页使用 `page/pageSize`，从第 1 页开始，遵守 200 或更小的业务上限。总数明确时按总数判断结束。总数未知时默认读到空页，只有接口保证短页即末页时才按短页停止。
-- [fetchAllPages](apps/web-antd/src/api/pagination.ts) 固定请求 200 条，返回不足 200 条就会停止。仅用于支持该页大小、短页即末页的页码接口。上限更小的接口按自身上限逐页取数，不要在回调中缩小页大小后继续沿用该工具的停止条件。
+- [fetchAllPages](apps/web-antd/src/api/pagination.ts) 固定请求 200 条，按已加载条数达到总数或空页停止。仅用于支持该页大小的页码接口。
 - 游标接口使用 `pageSize` 和业务游标，不能改传页码。[对象存储](apps/web-antd/src/api/system/storage.ts)将 `nextCursor` 作为下次的 `cursor`，为空时停止。[运动汇总](apps/web-antd/src/api/core/exerciseRecord.ts)在 `hasMore` 为真时传返回的 `lastDate` 续页。
 - [消息历史](apps/web-antd/src/views/message/index.vue)只返回消息数组。满页时在去重和反转前取末条消息的 `id` 作为下一页的 `beforeId`，空页或短页停止。
 - 独立 Query 明细使用 `limit/offset`，遵循 [Query 数据集与分页规则](../aio-life-query/README.md#当前数据集)，不套用业务页码或游标工具。

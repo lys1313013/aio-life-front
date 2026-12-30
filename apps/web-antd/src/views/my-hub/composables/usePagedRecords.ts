@@ -2,6 +2,8 @@ import type { PageResult } from '#/api/pagination';
 
 import { computed, ref, shallowRef } from 'vue';
 
+import { hasMorePageItems } from '#/api/pagination';
+
 export function usePagedRecords<T extends { id: string }>(
   readPage: (params: {
     page: number;
@@ -36,9 +38,7 @@ export function usePagedRecords<T extends { id: string }>(
       items.value = [...merged.values()];
       page = targetPage;
       loaded.value = true;
-      hasMore.value =
-        result.items.length === pageSize &&
-        (result.total === null || page * pageSize < result.total);
+      hasMore.value = hasMorePageItems(result, items.value.length);
     } catch {
       if (revision !== request) return;
       failedReset = reset;
