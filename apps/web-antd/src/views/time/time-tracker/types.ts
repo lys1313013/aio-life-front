@@ -86,17 +86,3 @@ export interface TimeSlotFormData {
   relateId?: string;
   relateType?: number;
 }
-
-// 拖拽操作类型
-export interface DragOperation {
-  type: 'create' | 'move' | 'resize';
-  slotId?: string;
-  startX?: number;
-  startY: number;
-  startMinute: number;
-  currentTime: number;
-  direction?: 'bottom' | 'top';
-  originalStart?: number;
-  originalEnd?: number;
-  changed?: boolean;
-}

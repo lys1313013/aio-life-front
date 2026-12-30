@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import type { DragOperation, TimeSlot } from './types';
+import type { CSSProperties } from 'vue';
+
+import type { TimeSlot } from './types';
 
 import {
   computed,
@@ -24,56 +26,35 @@ import {
   Button,
   ConfigProvider,
   DatePicker,
-  Empty,
-  message,
   Radio,
   Spin,
   theme,
 } from 'ant-design-vue';
 import dayjs from 'dayjs';
-import isoWeek from 'dayjs/plugin/isoWeek';
-import weekOfYear from 'dayjs/plugin/weekOfYear';
 
-import {
-  query,
-  queryByDateRange,
-  recommendType,
-  save,
-  update,
-} from '#/api/core/time-tracker';
 import {
   listCategories,
   timeCategoryRevision,
 } from '#/api/core/time-tracker-category';
 import GlobalFloatBtn from '#/components/global-float-btn/index.vue';
 
-import { categoryMatches, categoryPath, slotCategories } from './category-tree';
+import { categoryMatches, slotCategories } from './category-tree';
 import CategoryFilter from './components/CategoryFilter.vue';
-import CategoryTrendLineChart from './components/CategoryTrendLineChart.vue';
-import DailyCategoryBarChart from './components/DailyCategoryBarChart.vue';
-import DailyStatsPieChart from './components/DailyStatsPieChart.vue';
-import TimeCategoryBarChart from './components/TimeCategoryBarChart.vue';
-import TimeCategoryPieChart from './components/TimeCategoryPieChart.vue';
-import TimeCategoryStackedAreaChart from './components/TimeCategoryStackedAreaChart.vue';
 import TimeTrackerModal from './components/TimeTrackerModal.vue';
+import TrackerCards from './components/TrackerCards.vue';
+import TrackerStatistics from './components/TrackerStatistics.vue';
 import { defaultConfig } from './config';
 import { createDaySwipe, daySwipeStyle } from './day-swipe';
+import { groupSlotsByDate } from './tracker-summary';
+import { useTrackerCalendar } from './useTrackerCalendar';
+import { useTrackerDrag } from './useTrackerDrag';
+import { useTrackerPeriods } from './useTrackerPeriods';
 import {
   formatDuration,
   formatSlotTime,
   getSlotDuration,
   getSlotPosition,
-  getTimeFromPosition,
-  hasOverlap,
-  isValidSlot,
-  moveSlot,
-  resizeSlot,
-  snapToGrid,
 } from './utils';
-
-// 扩展dayjs插件
-dayjs.extend(weekOfYear);
-dayjs.extend(isoWeek);
 
 const { useToken } = theme;
 const { token } = useToken();
@@ -82,25 +63,24 @@ const { token } = useToken();
 const timelineRef = ref<HTMLElement>();
 const timelineContainerRef = ref<HTMLElement>();
 const weekTimelineContainerRef = ref<HTMLElement>();
+const weekDaysContainerRef = ref<HTMLElement>();
 const monthTimelineContainerRef = ref<HTMLElement>();
 const monthHeaderRef = ref<HTMLElement>();
 const monthDaysContainerRef = ref<HTMLElement>();
 const mobileTimelineHeight = ref<number>(800);
-const timeSlots = ref<TimeSlot[]>([]);
-const previousPeriodTimeSlots = ref<TimeSlot[]>([]);
-type SlotTimes = Pick<TimeSlot, 'endMinute' | 'startMinute'>;
-const savingSlotTimes = ref(new Map<string, SlotTimes>());
-let savedTimesDuringLoad = new Map<string, SlotTimes>();
-const dragOperation = ref<DragOperation | null>(null);
+
 const selectedFilterCategoryIds = ref<string[]>([]);
 const timeTrackerModalRef = ref();
 const currentTime = ref(0);
-const selectedDate = ref(dayjs());
-const loading = ref(false);
-const creatingSlot = ref(false);
-const statMode = ref<'day' | 'month' | 'week'>('day');
-const selectedWeekDayIndex = ref(0);
-const selectedMonthDayIndex = ref(0);
+const {
+  selectedDate,
+  statMode,
+  weekDays,
+  monthDays,
+  currentDayInfo,
+  selectDay,
+  shiftPeriod,
+} = useTrackerCalendar();
 const isMobile = ref(window.innerWidth < 1024);
 const currentQuote = ref('');
 const trendRefreshKey = ref(0);
@@ -140,14 +120,22 @@ const categoriesRevision = ref(-1);
 const categoriesLoaded = computed(
   () => categoriesRevision.value === timeCategoryRevision.value,
 );
+const categoryFailed = ref(false);
+let categoryRequest = 0;
 let preparingCategories: Promise<void> | undefined;
 
 // 加载分类配置
 const loadCategories = async () => {
+  categoryFailed.value = false;
   const revision = timeCategoryRevision.value;
+  const request = ++categoryRequest;
   try {
     const data = await listCategories(true);
-    if (data && revision === timeCategoryRevision.value) {
+    if (
+      data &&
+      request === categoryRequest &&
+      revision === timeCategoryRevision.value
+    ) {
       config.value.categories = slotCategories(data);
       categoriesRevision.value = revision;
 
@@ -162,290 +150,58 @@ const loadCategories = async () => {
           config.value.categories.find((cat) => !cat.isHidden)?.id || '';
       }
     }
-  } catch (error) {
-    console.error('加载分类配置失败:', error);
+  } catch {
+    if (request === categoryRequest && revision === timeCategoryRevision.value)
+      categoryFailed.value = true;
   }
 };
 
-// 计算属性
-// 筛选后的时间槽
-const filteredTimeSlots = computed(() => {
-  if (selectedFilterCategoryIds.value.length === 0) {
-    return timeSlots.value;
-  }
-  return timeSlots.value.filter((slot) =>
-    categoryMatches(
-      slot.categoryId,
-      selectedFilterCategoryIds.value,
-      config.value.categories,
-    ),
-  );
+const periods = useTrackerPeriods();
+const {
+  timeSlots,
+  previousPeriodTimeSlots,
+  loading,
+  currentFailed,
+  hasCurrent,
+  previousFailed,
+  hasComparison,
+  readPeriods,
+  invalidatePeriods,
+} = periods;
+const daySlots = computed(() => groupSlotsByDate(timeSlots.value));
+const {
+  canEditSlot,
+  dragOperation,
+  dragPreview,
+  handleSlotPointerDown,
+  handleTrackPointerDown,
+  cancelDrag,
+} = useTrackerDrag({
+  track: timelineRef,
+  config,
+  periods,
+  currentDate: () => currentDayInfo.value.date,
+  enabled: () =>
+    active &&
+    !isMobile.value &&
+    statMode.value === 'day' &&
+    viewMode.value === 'timeline',
+  changed: () => {
+    trendRefreshKey.value++;
+  },
 });
-
-// 卡片视图：按日期+开始时间排序的时间槽
-const sortedCardTimeSlots = computed(() => {
-  return [...filteredTimeSlots.value].sort((a, b) => {
-    if (a.date !== b.date) {
-      return a.date < b.date ? -1 : 1;
-    }
-    return a.startMinute - b.startMinute;
-  });
-});
-
-// 卡片视图：按日期分组（用于周/月模式）
-const groupedCardTimeSlots = computed(() => {
-  const groups: Array<{ date: string; slots: TimeSlot[]; weekday: string }> =
-    [];
-  const weekdays = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
-  const map = new Map<string, TimeSlot[]>();
-  for (const slot of sortedCardTimeSlots.value) {
-    if (!map.has(slot.date)) {
-      map.set(slot.date, []);
-    }
-    map.get(slot.date)!.push(slot);
-  }
-  for (const [date, slots] of map.entries()) {
-    const day = dayjs(date);
-    const weekdayIndex = day.isoWeekday() - 1;
-    groups.push({
-      date,
-      slots,
-      weekday: weekdays[weekdayIndex] || '',
-    });
-  }
-  return groups;
-});
-
-const totalDuration = computed(() => {
-  return filteredTimeSlots.value.reduce(
-    (total, slot) => total + getSlotDuration(slot),
-    0,
-  );
-});
-
-const averageDuration = computed(() => {
-  // 计算分母：当前视图范围内，实际有数据记录的天数（不区分分类）
-  // 比如：这个月录了3天数据，其中2天有筛选中分类的数据，分母应该是3
-  const activeDates = new Set(timeSlots.value.map((slot) => slot.date));
-  const activeDaysCount = activeDates.size;
-
-  if (activeDaysCount === 0) {
-    return 0;
-  }
-
-  return totalDuration.value / activeDaysCount;
-});
-
-const trackTimeComparisons = computed(() => {
-  const trackedCategories = config.value.categories.filter(
-    (cat) => cat.isTrackTime && !cat.isHidden,
-  );
-
-  const calcDuration = (slots: TimeSlot[], categoryId: string) => {
-    return slots
-      .filter((slot) =>
-        categoryMatches(slot.categoryId, [categoryId], config.value.categories),
-      )
-      .reduce((total, slot) => total + getSlotDuration(slot), 0);
-  };
-
-  return trackedCategories.map((cat) => {
-    const currentDuration = calcDuration(timeSlots.value, cat.id);
-    const previousDuration = calcDuration(
-      previousPeriodTimeSlots.value,
-      cat.id,
-    );
-
-    const diff = currentDuration - previousDuration;
-    return {
-      id: cat.id,
-      name: categoryPath(cat.id, config.value.categories),
-      diff,
-      direction: diff >= 0 ? '上升' : '下降',
-      absDiff: Math.abs(diff),
-      currentDuration,
-    };
-  });
-});
-
-const maxDuration = computed(() => {
-  if (statMode.value === 'week') {
-    return 7 * 1440;
-  }
-  if (statMode.value === 'month') {
-    return selectedDate.value.daysInMonth() * 1440;
-  }
-  return 1440;
-});
-
-// 计算空闲时间
-const freeTime = computed(() => {
-  const ft = maxDuration.value - totalDuration.value;
-  return Math.max(0, ft);
-});
-
-const freeTimeCardStyle = computed(() => {
-  // 1. 计算每个分类的总时长
-  const categoryDurations = new Map<string, number>();
-  filteredTimeSlots.value.forEach((slot) => {
-    const duration = getSlotDuration(slot);
-    const current = categoryDurations.get(slot.categoryId) || 0;
-    categoryDurations.set(slot.categoryId, current + duration);
-  });
-
-  // 2. 转换为数组并按时长降序排序
-  const sortedCategories = [...categoryDurations.entries()]
-    .map(([id, duration]) => {
-      const category = config.value.categories.find((c) => c.id === id);
-      return {
-        id,
-        duration,
-        color: category?.color || '#d9d9d9',
-        name: category?.name,
-      };
-    })
-    .sort((a, b) => b.duration - a.duration);
-
-  // 3. 构建渐变样式
-  if (sortedCategories.length === 0) {
-    return {};
-  }
-
-  const gradientStops: string[] = [];
-  let currentPercent = 0;
-  const totalMax = maxDuration.value || 1440;
-
-  // 辅助函数：调整颜色透明度，支持 hex 和 rgb/rgba
-  const adjustColorOpacity = (color: string, alpha: number) => {
-    if (!color) return color;
-    if (color.startsWith('#')) {
-      if (color.length < 7) return color;
-      const r = Number.parseInt(color.slice(1, 3), 16);
-      const g = Number.parseInt(color.slice(3, 5), 16);
-      const b = Number.parseInt(color.slice(5, 7), 16);
-      return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-    }
-    if (color.startsWith('rgb')) {
-      const match = color.match(/\d+/g);
-      if (match && match.length >= 3) {
-        return `rgba(${match[0]}, ${match[1]}, ${match[2]}, ${alpha})`;
-      }
-    }
-    return color;
-  };
-
-  const bgContainer = token.value.colorBgContainer;
-  const separatorColor = adjustColorOpacity(bgContainer, 0.5);
-  const remainingColor = adjustColorOpacity(bgContainer, 0.9);
-
-  sortedCategories.forEach((item) => {
-    const percent = (item.duration / totalMax) * 100;
-    const start = currentPercent;
-    const end = Math.min(100, currentPercent + percent);
-    const color = adjustColorOpacity(item.color, 0.6); // 降低透明度
-
-    // 只有当该段长度足够时，才显示分割线，避免渲染错误
-    const gap = 0.5;
-    if (percent > gap) {
-      gradientStops.push(`${color} ${start.toFixed(2)}%`);
-      gradientStops.push(`${color} ${(end - gap).toFixed(2)}%`);
-      gradientStops.push(`${separatorColor} ${(end - gap).toFixed(2)}%`); // 分割线开始
-      gradientStops.push(`${separatorColor} ${end.toFixed(2)}%`); // 分割线结束
-    } else {
-      // 长度不够，直接纯色填充
-      gradientStops.push(`${color} ${start.toFixed(2)}%`);
-      gradientStops.push(`${color} ${end.toFixed(2)}%`);
-    }
-
-    currentPercent = end;
-  });
-
-  // 填充剩余部分为带纹理的白色背景
-  if (currentPercent < 100) {
-    gradientStops.push(
-      `${remainingColor} ${currentPercent.toFixed(2)}%`,
-      `${remainingColor} 100%`,
-    );
-  }
-
-  return {
-    backgroundImage: `linear-gradient(to top, ${gradientStops.join(', ')})`,
-    backgroundRepeat: 'no-repeat',
-    backgroundColor: bgContainer,
-  };
-});
-
-// 计算当前周的所有日期
-const weekDays = computed(() => {
-  const currentDay = selectedDate.value;
-  const startOfWeek = currentDay.startOf('isoWeek'); // 周一为一周的开始
-  const days = [];
-
-  const weekdays = ['一', '二', '三', '四', '五', '六', '日'];
-
-  for (let i = 0; i < 7; i++) {
-    const day = startOfWeek.add(i, 'day');
-    days.push({
-      date: day.format('YYYY-MM-DD'),
-      weekday: weekdays[i],
-      dayjs: day,
-    });
-  }
-
-  return days;
-});
-
-const currentDayInfo = computed(() => {
-  const weekdays = ['一', '二', '三', '四', '五', '六', '日'];
-  const weekday = weekdays[selectedDate.value.isoWeekday() - 1];
-  return {
-    weekday,
-    date: selectedDate.value.format('YYYY-MM-DD'),
-  };
-});
-
-const monthDays = computed(() => {
-  const currentDay = selectedDate.value;
-  const startOfMonth = currentDay.startOf('month');
-  const endOfMonth = currentDay.endOf('month');
-  const days: Array<{ date: string; dayjs: any; weekday: string }> = [];
-  const weekdays = ['一', '二', '三', '四', '五', '六', '日'];
-  let iter = startOfMonth;
-  while (iter.isBefore(endOfMonth) || iter.isSame(endOfMonth, 'day')) {
-    const weekdayIndex = iter.isoWeekday() - 1;
-    days.push({
-      date: iter.format('YYYY-MM-DD'),
-      weekday: weekdays[weekdayIndex] || '',
-      dayjs: iter,
-    });
-    iter = iter.add(1, 'day');
-  }
-  return days;
-});
-
-// 获取当前选中日期
-const getCurrentSelectedDate = () => {
-  if (statMode.value === 'week') {
-    return (
-      weekDays.value[selectedWeekDayIndex.value]?.date ||
-      selectedDate.value.format('YYYY-MM-DD')
-    );
-  }
-  if (statMode.value === 'month') {
-    return (
-      monthDays.value[selectedMonthDayIndex.value]?.date ||
-      selectedDate.value.format('YYYY-MM-DD')
-    );
-  }
-  return selectedDate.value.format('YYYY-MM-DD');
-};
 
 // 分类与当期、上期记录并行请求。直到本次分类就绪才提交记录，避免先显示错误的分类。
+let resumePeriods = false;
 let active = false;
 function activateTracker() {
   if (active) return;
   active = true;
   if (!categoriesLoaded.value) preparingCategories = loadCategories();
+  if (resumePeriods) {
+    resumePeriods = false;
+    void loadData();
+  }
   syncClock();
   updateIsMobile();
   document.addEventListener('visibilitychange', syncClock);
@@ -456,13 +212,15 @@ function activateTracker() {
 }
 
 function suspendTracker() {
+  categoryRequest++;
   active = false;
   syncClock();
   document.removeEventListener('visibilitychange', syncClock);
   window.removeEventListener('resize', updateIsMobile);
   window.removeEventListener('resize', updateMobileTimelineHeight);
   window.removeEventListener('resize', syncTimelineHeight);
-  removeTrackPointerListeners();
+  cancelDrag();
+  daySwipe.cancel();
 }
 
 onMounted(() => {
@@ -472,130 +230,29 @@ onMounted(() => {
 });
 onActivated(activateTracker);
 onUnmounted(() => {
-  loadGeneration++;
+  invalidatePeriods();
   suspendTracker();
 });
 
 onDeactivated(() => {
+  resumePeriods = loading.value;
+  invalidatePeriods();
   suspendTracker();
-  const drag = dragOperation.value;
-  if (
-    drag?.slotId &&
-    drag.originalStart !== undefined &&
-    drag.originalEnd !== undefined
-  ) {
-    applySlotTimes(drag.slotId, {
-      startMinute: drag.originalStart,
-      endMinute: drag.originalEnd,
-    });
-  }
-  dragOperation.value = null;
 });
 
-function applySlotTimes(id: string, times: SlotTimes) {
-  for (const slots of [timeSlots.value, previousPeriodTimeSlots.value]) {
-    const slot = slots.find((row) => row.id === id);
-    if (slot) Object.assign(slot, times);
-  }
+function loadData(retry = false) {
+  if (retry && loading.value) return;
+  if (retry && categoryFailed.value) preparingCategories = loadCategories();
+  if (retry && !currentFailed.value && !previousFailed.value) return;
+  cancelDrag();
+  return readPeriods(
+    selectedDate.value,
+    statMode.value,
+    preparingCategories,
+    retry,
+    () => void nextTick(syncTimelineHeight),
+  );
 }
-
-async function saveSlotTimes(slot: TimeSlot, previous: SlotTimes) {
-  const { id, startMinute, endMinute } = slot;
-  const times = { startMinute, endMinute };
-  savingSlotTimes.value.set(id, times);
-  try {
-    await update({
-      id,
-      ...(startMinute !== previous.startMinute && { startMinute }),
-      ...(endMinute !== previous.endMinute && { endMinute }),
-    });
-    if (loading.value) savedTimesDuringLoad.set(id, times);
-    trendRefreshKey.value++;
-  } catch {
-    applySlotTimes(id, previous);
-  } finally {
-    savingSlotTimes.value.delete(id);
-  }
-}
-
-// 数据管理：连续切日时只接收最新请求，避免旧日期覆盖当前视图。
-let loadGeneration = 0;
-const loadData = async () => {
-  const generation = ++loadGeneration;
-  savedTimesDuringLoad = new Map();
-  try {
-    loading.value = true; // 开始加载
-
-    const promises: Promise<any>[] = [];
-
-    // 1. Current Period Request
-    if (statMode.value === 'week' || statMode.value === 'month') {
-      const daysValue =
-        statMode.value === 'week' ? weekDays.value : monthDays.value;
-      const startDate = daysValue.length > 0 ? daysValue[0]?.date || '' : '';
-      const endDate =
-        daysValue.length > 0 ? daysValue[daysValue.length - 1]?.date || '' : '';
-      const queryParams = { condition: { startDate, endDate } };
-      promises.push(queryByDateRange(queryParams));
-    } else {
-      // 按天查询
-      const currentDate = selectedDate.value.format('YYYY-MM-DD');
-      const queryParams = { condition: { date: currentDate } };
-      promises.push(query(queryParams));
-    }
-
-    // 2. Previous Period Request
-    let prevStartDate = '';
-    let prevEndDate = '';
-
-    if (statMode.value === 'week') {
-      const prevDate = selectedDate.value.subtract(1, 'week');
-      prevStartDate = prevDate.startOf('isoWeek').format('YYYY-MM-DD');
-      prevEndDate = prevDate.endOf('isoWeek').format('YYYY-MM-DD');
-      promises.push(
-        queryByDateRange({
-          condition: { startDate: prevStartDate, endDate: prevEndDate },
-        }),
-      );
-    } else if (statMode.value === 'month') {
-      const prevDate = selectedDate.value.subtract(1, 'month');
-      prevStartDate = prevDate.startOf('month').format('YYYY-MM-DD');
-      prevEndDate = prevDate.endOf('month').format('YYYY-MM-DD');
-      promises.push(
-        queryByDateRange({
-          condition: { startDate: prevStartDate, endDate: prevEndDate },
-        }),
-      );
-    } else {
-      const prevDate = selectedDate.value
-        .subtract(1, 'day')
-        .format('YYYY-MM-DD');
-      promises.push(query({ condition: { date: prevDate } }));
-    }
-
-    const [currentResponse, prevResponse] = await Promise.all([
-      ...promises,
-      preparingCategories,
-    ]);
-    if (generation !== loadGeneration) return;
-
-    timeSlots.value = currentResponse;
-    previousPeriodTimeSlots.value = prevResponse;
-    for (const [id, times] of savedTimesDuringLoad) applySlotTimes(id, times);
-    for (const [id, times] of savingSlotTimes.value) applySlotTimes(id, times);
-  } catch (error) {
-    if (generation !== loadGeneration) return;
-    console.error('加载数据失败:', error);
-    // 全局拦截器已提示
-    timeSlots.value = [];
-    previousPeriodTimeSlots.value = [];
-  } finally {
-    if (generation === loadGeneration) {
-      loading.value = false; // 结束加载
-      nextTick(() => syncTimelineHeight());
-    }
-  }
-};
 
 // 日期处理函数
 const handleFilterChange = (categoryIds: null | string[]) => {
@@ -607,46 +264,19 @@ const handleDateChange = () => {
 };
 
 const handleStatModeChange = () => {
-  // 切换统计模式时重新加载数据
-  if (statMode.value === 'week') {
-    selectedWeekDayIndex.value = selectedDate.value.isoWeekday() - 1;
-  } else if (statMode.value === 'month') {
-    selectedMonthDayIndex.value = selectedDate.value.date() - 1;
-  } else {
-    selectedWeekDayIndex.value = 0;
-    selectedMonthDayIndex.value = 0;
-  }
   loadData();
-  nextTick(() => updateMobileTimelineHeight());
+  void nextTick(updateMobileTimelineHeight);
 };
-
-const goToPreviousPeriod = () => {
-  if (statMode.value === 'week') {
-    selectedDate.value = selectedDate.value.subtract(1, 'week');
-  } else if (statMode.value === 'month') {
-    selectedDate.value = selectedDate.value.subtract(1, 'month');
-  } else {
-    selectedDate.value = selectedDate.value.subtract(1, 'day');
-  }
-  loadData();
-};
-
-const goToNextPeriod = () => {
-  if (statMode.value === 'week') {
-    selectedDate.value = selectedDate.value.add(1, 'week');
-  } else if (statMode.value === 'month') {
-    selectedDate.value = selectedDate.value.add(1, 'month');
-  } else {
-    selectedDate.value = selectedDate.value.add(1, 'day');
-  }
-  loadData();
-};
+function changePeriod(amount: -1 | 1) {
+  shiftPeriod(amount);
+  void loadData();
+}
 
 const swipeOffset = ref(0);
 const swipeDragging = ref(false);
 const daySwipe = createDaySwipe(
   () => statMode.value === 'day' && !loading.value && !dragOperation.value,
-  (offset) => (offset > 0 ? goToNextPeriod() : goToPreviousPeriod()),
+  (offset) => changePeriod(offset > 0 ? 1 : -1),
   (offset, dragging) => {
     swipeOffset.value = offset;
     swipeDragging.value = dragging;
@@ -657,20 +287,6 @@ function preventSwipeClick(event: MouseEvent) {
   event.preventDefault();
   event.stopPropagation();
 }
-
-// 选择星期几
-const selectWeekDay = (index: number) => {
-  selectedWeekDayIndex.value = index;
-};
-
-const selectMonthDay = (index: number) => {
-  selectedMonthDayIndex.value = index;
-};
-
-const disabledDate = (_current: dayjs.Dayjs) => {
-  // 可以禁用未来的日期，这里暂时不禁用任何日期
-  return false;
-};
 
 // 当前时间更新器
 let timeUpdater: number | undefined;
@@ -711,44 +327,24 @@ const updateMobileTimelineHeight = () => {
   const viewportHeight = window.innerHeight;
   mobileTimelineHeight.value = Math.max(300, viewportHeight - rect.top);
 };
-// 获取时间段显示的标题
-const getSlotTitle = (slot: TimeSlot) => {
-  if (slot.title) return slot.title;
-  const category = config.value.categories.find(
-    (cat) => cat.id === slot.categoryId,
-  );
-  return category?.name || '未知分类';
-};
-
-// 获取时间段所属分类
-const getSlotCategory = (slot: TimeSlot) => {
-  return config.value.categories.find((cat) => cat.id === slot.categoryId);
-};
-
-// 判断时间段是否为未来
-const isSlotFuture = (slot: TimeSlot) => {
-  const today = dayjs().format('YYYY-MM-DD');
-  return (
-    slot.date > today ||
-    (slot.date === today && slot.startMinute > currentTime.value)
-  );
-};
-
-// 获取时间段的分类图标
-const getSlotIcon = (slot: TimeSlot) => {
-  const category = config.value.categories.find(
-    (cat) => cat.id === slot.categoryId,
-  );
-  if (category?.icon) {
-    try {
-      return createIconifyIcon(category.icon);
-    } catch (error) {
-      console.warn(`Failed to create icon: ${category.icon}`, error);
-      return null;
-    }
-  }
-  return null;
-};
+const categoriesById = computed(
+  () =>
+    new Map(config.value.categories.map((category) => [category.id, category])),
+);
+const getSlotCategory = (slot: TimeSlot) =>
+  categoriesById.value.get(slot.categoryId);
+const getSlotTitle = (slot: TimeSlot) =>
+  slot.title || getSlotCategory(slot)?.name || '未知分类';
+const categoryIcons = computed(
+  () =>
+    new Map(
+      config.value.categories
+        .filter((category) => category.icon)
+        .map((category) => [category.id, createIconifyIcon(category.icon!)]),
+    ),
+);
+const getSlotIcon = (slot: TimeSlot) =>
+  categoryIcons.value.get(slot.categoryId);
 
 // 判断时间槽是否应该显示图标（时间太短时不显示，避免拥挤）
 const shouldShowSlotIcon = (slot: TimeSlot) => {
@@ -759,31 +355,29 @@ const shouldShowSlotIcon = (slot: TimeSlot) => {
 // 响应式时间轴高度，窗口大小变化时更新，触发 slot 位置重新计算
 const timelineHeight = ref(800);
 
-const syncTimelineHeight = () => {
-  const weekContainer = document.querySelector(
-    '.week-days-container',
-  ) as HTMLElement | null;
-  const monthContainer = document.querySelector(
-    '.month-days-container',
-  ) as HTMLElement | null;
-  const h =
+function syncTimelineHeight() {
+  const container =
     statMode.value === 'week'
-      ? weekContainer?.offsetHeight
+      ? weekDaysContainerRef.value
       : statMode.value === 'month'
-        ? monthContainer?.offsetHeight
-        : timelineRef.value?.offsetHeight;
-  if (h) timelineHeight.value = h;
-};
+        ? monthDaysContainerRef.value
+        : timelineRef.value;
+  if (container?.offsetHeight) timelineHeight.value = container.offsetHeight;
+}
 
-// 获取时间轴高度
-const getTimelineHeight = () => {
-  return timelineHeight.value;
-};
+watch(
+  [viewMode, statMode, hasCurrent],
+  () => {
+    cancelDrag();
+    updateMobileTimelineHeight();
+    void nextTick(syncTimelineHeight);
+  },
+  { flush: 'post' },
+);
 
 // 获取时间段样式类
 const getSlotClass = (slot: TimeSlot) => {
-  const timelineHeight = getTimelineHeight();
-  const { height } = getSlotPosition(slot, timelineHeight);
+  const { height } = getSlotPosition(slot, timelineHeight.value);
   if (height < 20) return 'is-tiny';
   if (height < 40) return 'is-small';
   return '';
@@ -791,12 +385,8 @@ const getSlotClass = (slot: TimeSlot) => {
 
 // 样式计算
 const getSlotStyle = (slot: TimeSlot) => {
-  const timelineHeight = getTimelineHeight();
-
-  const { top, height } = getSlotPosition(slot, timelineHeight);
-  const category = config.value.categories.find(
-    (cat) => cat.id === slot.categoryId,
-  );
+  const { top, height } = getSlotPosition(slot, timelineHeight.value);
+  const category = getSlotCategory(slot);
 
   // 高亮显示选中的分类
   const isHighlighted =
@@ -814,7 +404,7 @@ const getSlotStyle = (slot: TimeSlot) => {
     slot.date > today ||
     (slot.date === today && slot.startMinute > currentTime.value);
 
-  const style: any = {
+  const style: CSSProperties = {
     top: `${top}px`,
     height: `${height}px`,
     backgroundColor: category?.color || token.value.colorFill,
@@ -846,349 +436,19 @@ const getSlotStyle = (slot: TimeSlot) => {
   return style;
 };
 
-const getDragPreviewStyle = () => {
-  if (!dragOperation.value || !timelineRef.value) return {};
-
-  const startMinute = Math.min(
-    dragOperation.value.startMinute,
-    dragOperation.value.currentTime,
-  );
-  const endMinute = Math.max(
-    dragOperation.value.startMinute,
-    dragOperation.value.currentTime,
-  );
-  const duration = getSlotDuration({ startMinute, endMinute });
-
-  if (duration < 5) return {}; // 允许显示较短的时间段预览，但至少保留5分钟高度以可见
-
-  const top = (startMinute / 1440) * timelineRef.value.offsetHeight;
-  const height = (duration / 1440) * timelineRef.value.offsetHeight;
-  const category = config.value.categories.find(
-    (cat) => cat.id === config.value.defaultCategoryId,
-  );
-
-  return {
-    top: `${top}px`,
-    height: `${height}px`,
-    backgroundColor: `${category?.color}80`, // 半透明
-  };
-};
-
-// 事件处理函数
-const getClientY = (event: MouseEvent | TouchEvent) => {
-  if ('touches' in event && event.touches.length > 0) {
-    return event.touches[0]?.clientY || 0;
-  }
-  if ('changedTouches' in event && event.changedTouches.length > 0) {
-    return event.changedTouches[0]?.clientY || 0;
-  }
-  return (event as MouseEvent).clientY || 0;
-};
-
-const handleTrackPointerDown = (event: MouseEvent | TouchEvent) => {
-  if (creatingSlot.value) return;
-  if (isMobile.value) return;
-  if (!timelineRef.value) return;
-  const rect = timelineRef.value.getBoundingClientRect();
-  const y = getClientY(event) - rect.top;
-  const startMinute = Math.max(
-    0,
-    Math.min(
-      1439,
-      snapToGrid(getTimeFromPosition(y, timelineRef.value.offsetHeight)),
-    ),
-  );
-  dragOperation.value = {
-    type: 'create',
-    startY: y,
-    startMinute,
-    currentTime: startMinute,
-  };
-
-  // 添加全局事件监听，支持拖出容器
-  window.addEventListener('mousemove', handleTrackPointerMove);
-  window.addEventListener('mouseup', handleTrackPointerUp);
-  window.addEventListener('touchmove', handleTrackPointerMove, {
-    passive: false,
-  });
-  window.addEventListener('touchend', handleTrackPointerUp);
-};
-
-const handleTrackPointerMove = (event: MouseEvent | TouchEvent) => {
-  if (!dragOperation.value || !timelineRef.value) return;
-  const rect = timelineRef.value.getBoundingClientRect();
-  const y = getClientY(event) - rect.top;
-  dragOperation.value.currentTime = Math.max(
-    0,
-    Math.min(
-      1439,
-      snapToGrid(getTimeFromPosition(y, timelineRef.value.offsetHeight)),
-    ),
-  );
-
-  // 处理创建时的碰撞检测
-  if (dragOperation.value.type === 'create') {
-    const start = dragOperation.value.startMinute;
-    let current = dragOperation.value.currentTime;
-    const currentDate = getCurrentSelectedDate();
-
-    // 获取当天的所有时间段
-    const daySlots = timeSlots.value.filter((s) => s.date === currentDate);
-
-    if (current > start) {
-      // 向下拖拽
-      // 找到开始时间在当前拖拽起始点之后最近的一个时间段
-      const firstSlotAfter = daySlots
-        .filter((s) => s.startMinute >= start)
-        .sort((a, b) => a.startMinute - b.startMinute)[0];
-
-      if (
-        firstSlotAfter && // 限制当前时间不能超过该时间段的开始时间
-        current >= firstSlotAfter.startMinute
-      ) {
-        current = firstSlotAfter.startMinute - 1;
-      }
-    } else if (current < start) {
-      // 向上拖拽
-      // 找到结束时间在当前拖拽起始点之前最近的一个时间段
-      const firstSlotBefore = daySlots
-        .filter((s) => s.endMinute <= start)
-        .sort((a, b) => b.endMinute - a.endMinute)[0];
-
-      if (
-        firstSlotBefore && // 限制当前时间不能小于该时间段的结束时间
-        current <= firstSlotBefore.endMinute
-      ) {
-        current = firstSlotBefore.endMinute + 1;
-      }
-    }
-    dragOperation.value.currentTime = current;
-  }
-
-  // 处理时间段移动和调整大小
-  if (
-    dragOperation.value.type === 'move' ||
-    dragOperation.value.type === 'resize'
-  ) {
-    const deltaY = y - dragOperation.value.startY;
-    const deltaTime = getTimeFromPosition(
-      deltaY,
-      timelineRef.value.offsetHeight,
-    );
-
-    const slot = timeSlots.value.find(
-      (s) => s.id === dragOperation.value!.slotId,
-    );
-    if (!slot) return;
-
-    const nextSlot =
-      dragOperation.value.type === 'move'
-        ? moveSlot(
-            timeSlots.value,
-            slot,
-            dragOperation.value.startMinute + deltaTime,
-          )
-        : resizeSlot(
-            timeSlots.value,
-            slot,
-            dragOperation.value.direction || 'bottom',
-            dragOperation.value.startMinute + deltaTime,
-            config.value.minSlotDuration,
-          );
-
-    slot.startMinute = nextSlot.startMinute;
-    slot.endMinute = nextSlot.endMinute;
-    dragOperation.value.changed =
-      dragOperation.value.originalStart !== slot.startMinute ||
-      dragOperation.value.originalEnd !== slot.endMinute;
-  }
-};
-
-function removeTrackPointerListeners() {
-  window.removeEventListener('mousemove', handleTrackPointerMove);
-  window.removeEventListener('mouseup', handleTrackPointerUp);
-  window.removeEventListener('touchmove', handleTrackPointerMove);
-  window.removeEventListener('touchend', handleTrackPointerUp);
-}
-
-const handleTrackPointerUp = async () => {
-  removeTrackPointerListeners();
-
-  if (!dragOperation.value) {
-    dragOperation.value = null;
-    return;
-  }
-
-  if (dragOperation.value.type === 'create') {
-    // 创建新时间段
-    const startMinute = Math.min(
-      dragOperation.value.startMinute,
-      dragOperation.value.currentTime,
-    );
-    const endMinute = Math.max(
-      dragOperation.value.startMinute,
-      dragOperation.value.currentTime,
-    );
-    const duration = getSlotDuration({ startMinute, endMinute });
-
-    if (
-      isValidSlot({ startMinute, endMinute }) &&
-      duration >= config.value.minSlotDuration
-    ) {
-      const slotDate = selectedDate.value.format('YYYY-MM-DD');
-      creatingSlot.value = true;
-      const hideRecommendLoading = message.loading('处理中', 0);
-      let recommendedCategoryId = config.value.defaultCategoryId;
-
-      try {
-        const middleTime = Math.floor((startMinute + endMinute) / 2);
-        const result = await recommendType({
-          date: slotDate,
-          time: middleTime,
-        });
-        if (result) {
-          recommendedCategoryId = result;
-        }
-      } catch (error) {
-        console.error('获取推荐分类失败', error);
-      } finally {
-        hideRecommendLoading();
-        creatingSlot.value = false;
-      }
-
-      const newSlot: TimeSlot = {
-        id: '',
-        startMinute,
-        endMinute,
-        categoryId: recommendedCategoryId,
-        title: '',
-        date: slotDate,
-      };
-      // 检查是否重叠
-      const daySlots = timeSlots.value.filter((s) => s.date === newSlot.date);
-      if (hasOverlap(daySlots, newSlot)) {
-        message.warning('时间段重叠，无法创建');
-      } else {
-        creatingSlot.value = true;
-        const hideLoading = message.loading('保存中', 0);
-        try {
-          const { id: _id, ...payload } = newSlot;
-          newSlot.id = await save(payload);
-          timeSlots.value.push(newSlot);
-          trendRefreshKey.value++;
-        } catch (error) {
-          console.error('创建时间段失败', error);
-        } finally {
-          hideLoading();
-          creatingSlot.value = false;
-        }
-      }
-    }
-  } else {
-    const { changed, slotId, originalStart, originalEnd } = dragOperation.value;
-    const slot = timeSlots.value.find((s) => s.id === slotId);
-    if (
-      slot &&
-      changed &&
-      originalStart !== undefined &&
-      originalEnd !== undefined
-    ) {
-      void saveSlotTimes(slot, {
-        startMinute: originalStart,
-        endMinute: originalEnd,
-      });
-    }
-  }
-
-  dragOperation.value = null;
-};
-
-const handleTrackPointerLeave = () => {
-  // 移除原有逻辑，防止拖拽出容器时中断操作
-  // if (dragOperation.value?.type === 'create') {
-  //   dragOperation.value = null;
-  // }
-};
-
-const RESIZE_EDGE = 8; // 边缘检测像素阈值
-
-const handleSlotPointerDown = (
-  event: MouseEvent | TouchEvent,
-  slot: TimeSlot,
-) => {
-  event.stopPropagation();
-  if (isMobile.value || savingSlotTimes.value.has(slot.id)) return;
-
-  if (!timelineRef.value) return;
-
-  const rect = timelineRef.value.getBoundingClientRect();
-  const y = getClientY(event) - rect.top;
-
-  // 通过 slot 的绝对定位计算点击在 slot 内的相对位置
-  const timelineHeight = getTimelineHeight();
-  const { top: slotTop, height: slotHeight } = getSlotPosition(
-    slot,
-    timelineHeight,
-  );
-  const relativeY = y - slotTop;
-
-  // 检测是否在边缘区域
-  const isTopEdge = relativeY <= RESIZE_EDGE;
-  const isBottomEdge = relativeY >= slotHeight - RESIZE_EDGE;
-
-  if (isTopEdge || isBottomEdge) {
-    const direction = isTopEdge ? 'top' : 'bottom';
-    dragOperation.value = {
-      type: 'resize',
-      slotId: slot.id,
-      startY: y,
-      startMinute: direction === 'top' ? slot.startMinute : slot.endMinute,
-      currentTime: direction === 'top' ? slot.startMinute : slot.endMinute,
-      direction,
-      originalStart: slot.startMinute,
-      originalEnd: slot.endMinute,
-      changed: false,
-    };
-  } else {
-    dragOperation.value = {
-      type: 'move',
-      slotId: slot.id,
-      startY: y,
-      startMinute: slot.startMinute,
-      currentTime: slot.startMinute,
-      originalStart: slot.startMinute,
-      originalEnd: slot.endMinute,
-      changed: false,
-    };
-  }
-
-  // 添加全局事件监听
-  window.addEventListener('mousemove', handleTrackPointerMove);
-  window.addEventListener('mouseup', handleTrackPointerUp);
-  window.addEventListener('touchmove', handleTrackPointerMove, {
-    passive: false,
-  });
-  window.addEventListener('touchend', handleTrackPointerUp);
-};
-
-const handleSlotClick = async (slot: TimeSlot) => {
-  if (dragOperation.value || savingSlotTimes.value.has(slot.id)) return;
+const handleSlotClick = (slot: TimeSlot, event?: MouseEvent) => {
+  if (!canEditSlot(slot.id, event)) return;
   timeTrackerModalRef.value?.open(slot, undefined, timeSlots.value);
 };
 
-const handleAddSlot = async () => {
-  const currentDate = getCurrentSelectedDate();
+const handleAddSlot = () => {
+  const currentDate = currentDayInfo.value.date;
   timeTrackerModalRef.value?.open(undefined, currentDate, timeSlots.value);
 };
 
 const handleModalSuccess = () => {
   trendRefreshKey.value++;
   loadData();
-};
-
-// 获取某天的时间段数据
-const getDaySlots = (date: string): TimeSlot[] => {
-  return timeSlots.value.filter((slot: TimeSlot) => slot.date === date);
 };
 </script>
 
@@ -1206,7 +466,7 @@ const getDaySlots = (date: string): TimeSlot[] => {
             <Button
               type="text"
               :aria-label="statMode === 'day' ? '前一天' : '上一周期'"
-              @click="goToPreviousPeriod"
+              @click="changePeriod(-1)"
               :disabled="loading"
               class="date-nav-button"
               :size="isMobile ? 'small' : 'middle'"
@@ -1224,7 +484,6 @@ const getDaySlots = (date: string): TimeSlot[] => {
                 format="YYYY-MM-DD"
                 :allow-clear="false"
                 @change="handleDateChange"
-                :disabled-date="disabledDate"
                 :disabled="loading"
                 :size="isMobile ? 'small' : 'middle'"
               >
@@ -1234,7 +493,7 @@ const getDaySlots = (date: string): TimeSlot[] => {
             <Button
               type="text"
               :aria-label="statMode === 'day' ? '后一天' : '下一周期'"
-              @click="goToNextPeriod"
+              @click="changePeriod(1)"
               :disabled="loading"
               class="date-nav-button"
               :size="isMobile ? 'small' : 'middle'"
@@ -1286,6 +545,18 @@ const getDaySlots = (date: string): TimeSlot[] => {
       </div>
     </div>
 
+    <div
+      v-if="currentFailed || previousFailed || categoryFailed"
+      role="alert"
+      class="flex items-center justify-center gap-2"
+    >
+      <span v-if="currentFailed">本期记录加载失败</span>
+      <span v-if="previousFailed">上期对比加载失败</span>
+      <span v-if="categoryFailed">分类加载失败</span>
+      <Button size="small" :disabled="loading" @click="loadData(true)">
+        重试
+      </Button>
+    </div>
     <div class="content-layout">
       <div
         class="left-panel"
@@ -1302,145 +573,16 @@ const getDaySlots = (date: string): TimeSlot[] => {
           :spinning="loading"
           :size="isMobile ? 'small' : 'large'"
         >
-          <template v-if="viewMode === 'card'">
-            <div class="card-view-container">
-              <div
-                v-if="sortedCardTimeSlots.length === 0"
-                class="card-empty-state"
-              >
-                <Empty
-                  :image="Empty.PRESENTED_IMAGE_SIMPLE"
-                  description="暂无时间记录"
-                />
-              </div>
-              <template v-else>
-                <!-- 日视图：直接铺卡片 -->
-                <div v-if="statMode === 'day'" class="card-grid">
-                  <div
-                    v-for="slot in sortedCardTimeSlots"
-                    :key="slot.id"
-                    class="time-card"
-                    :class="{
-                      'is-future': isSlotFuture(slot),
-                      'is-highlighted':
-                        selectedFilterCategoryIds.length > 0 &&
-                        categoryMatches(
-                          slot.categoryId,
-                          selectedFilterCategoryIds,
-                          config.categories,
-                        ),
-                      'is-dimmed':
-                        selectedFilterCategoryIds.length > 0 &&
-                        !categoryMatches(
-                          slot.categoryId,
-                          selectedFilterCategoryIds,
-                          config.categories,
-                        ),
-                    }"
-                    :style="{
-                      borderLeftColor:
-                        getSlotCategory(slot)?.color || token.colorFill,
-                    }"
-                    @click="handleSlotClick(slot)"
-                  >
-                    <div class="time-card-header">
-                      <component
-                        v-if="getSlotIcon(slot)"
-                        :is="getSlotIcon(slot)"
-                        class="time-card-icon"
-                      />
-                      <span class="time-card-category">{{
-                        categoryPath(slot.categoryId, config.categories)
-                      }}</span>
-                    </div>
-                    <div class="time-card-time">
-                      {{ formatSlotTime(slot) }}
-                    </div>
-                    <div class="time-card-footer">
-                      <span class="time-card-duration">
-                        {{ formatDuration(getSlotDuration(slot)) }}
-                      </span>
-                      <span
-                        v-if="slot.title"
-                        class="time-card-title"
-                        :title="slot.title"
-                      >
-                        {{ slot.title }}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-                <!-- 周/月视图：按日期分组 -->
-                <div v-else class="card-day-groups">
-                  <div
-                    v-for="group in groupedCardTimeSlots"
-                    :key="group.date"
-                    class="card-day-group"
-                  >
-                    <div class="card-day-group-header">
-                      <span class="card-day-weekday">{{ group.weekday }}</span>
-                      <span class="card-day-date">{{ group.date }}</span>
-                    </div>
-                    <div class="card-grid">
-                      <div
-                        v-for="slot in group.slots"
-                        :key="slot.id"
-                        class="time-card"
-                        :class="{
-                          'is-future': isSlotFuture(slot),
-                          'is-highlighted':
-                            selectedFilterCategoryIds.length > 0 &&
-                            categoryMatches(
-                              slot.categoryId,
-                              selectedFilterCategoryIds,
-                              config.categories,
-                            ),
-                          'is-dimmed':
-                            selectedFilterCategoryIds.length > 0 &&
-                            !categoryMatches(
-                              slot.categoryId,
-                              selectedFilterCategoryIds,
-                              config.categories,
-                            ),
-                        }"
-                        :style="{
-                          borderLeftColor:
-                            getSlotCategory(slot)?.color || token.colorFill,
-                        }"
-                        @click="handleSlotClick(slot)"
-                      >
-                        <div class="time-card-header">
-                          <component
-                            v-if="getSlotIcon(slot)"
-                            :is="getSlotIcon(slot)"
-                            class="time-card-icon"
-                          />
-                          <span class="time-card-category">{{
-                            categoryPath(slot.categoryId, config.categories)
-                          }}</span>
-                        </div>
-                        <div class="time-card-time">
-                          {{ formatSlotTime(slot) }}
-                        </div>
-                        <div class="time-card-footer">
-                          <span class="time-card-duration">
-                            {{ formatDuration(getSlotDuration(slot)) }}
-                          </span>
-                          <span
-                            v-if="slot.title"
-                            class="time-card-title"
-                            :title="slot.title"
-                          >
-                            {{ slot.title }}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </template>
-            </div>
-          </template>
+          <div v-if="!hasCurrent && currentFailed"></div>
+          <TrackerCards
+            v-else-if="viewMode === 'card'"
+            :time-slots="timeSlots"
+            :selected="selectedFilterCategoryIds"
+            :categories="config.categories"
+            :grouped="statMode !== 'day'"
+            :current-time="currentTime"
+            @edit="handleSlotClick"
+          />
           <template v-else>
             <template v-if="statMode === 'week'">
               <div
@@ -1451,11 +593,11 @@ const getDaySlots = (date: string): TimeSlot[] => {
                 <div class="week-header">
                   <div class="time-scale-header"></div>
                   <div
-                    v-for="(day, index) in weekDays"
-                    :key="index"
+                    v-for="day in weekDays"
+                    :key="day.date"
                     class="week-day-header"
-                    @click="selectWeekDay(index)"
-                    :class="{ active: selectedWeekDayIndex === index }"
+                    @click="selectDay(day.date)"
+                    :class="{ active: currentDayInfo.date === day.date }"
                   >
                     <div class="day-name">{{ day.weekday }}</div>
                     <div class="day-date">
@@ -1478,14 +620,14 @@ const getDaySlots = (date: string): TimeSlot[] => {
                     </div>
                   </div>
 
-                  <div class="week-days-container">
+                  <div class="week-days-container" ref="weekDaysContainerRef">
                     <div
-                      v-for="(day, index) in weekDays"
-                      :key="index"
+                      v-for="day in weekDays"
+                      :key="day.date"
                       class="week-day-track"
                     >
                       <div
-                        v-for="slot in getDaySlots(day.date)"
+                        v-for="slot in daySlots.get(day.date) ?? []"
                         :key="slot.id"
                         class="time-slot"
                         :class="getSlotClass(slot)"
@@ -1494,7 +636,7 @@ const getDaySlots = (date: string): TimeSlot[] => {
                           pointerEvents: loading ? 'none' : 'auto',
                         }"
                         @mousedown="handleSlotPointerDown($event, slot)"
-                        @click="handleSlotClick(slot)"
+                        @click="handleSlotClick(slot, $event)"
                       >
                         <div class="slot-content">
                           <div
@@ -1554,11 +696,11 @@ const getDaySlots = (date: string): TimeSlot[] => {
                 <div class="month-header" ref="monthHeaderRef">
                   <div class="time-scale-header"></div>
                   <div
-                    v-for="(day, index) in monthDays"
-                    :key="index"
+                    v-for="day in monthDays"
+                    :key="day.date"
                     class="month-day-header"
-                    @click="selectMonthDay(index)"
-                    :class="{ active: selectedMonthDayIndex === index }"
+                    @click="selectDay(day.date)"
+                    :class="{ active: currentDayInfo.date === day.date }"
                   >
                     <div class="day-name">{{ day.weekday }}</div>
                     <div class="day-date">
@@ -1587,12 +729,12 @@ const getDaySlots = (date: string): TimeSlot[] => {
                     @scroll="syncMonthScroll"
                   >
                     <div
-                      v-for="(day, index) in monthDays"
-                      :key="index"
+                      v-for="day in monthDays"
+                      :key="day.date"
                       class="month-day-track"
                     >
                       <div
-                        v-for="slot in getDaySlots(day.date)"
+                        v-for="slot in daySlots.get(day.date) ?? []"
                         :key="slot.id"
                         class="time-slot"
                         :style="{
@@ -1600,7 +742,7 @@ const getDaySlots = (date: string): TimeSlot[] => {
                           pointerEvents: loading ? 'none' : 'auto',
                         }"
                         @mousedown="handleSlotPointerDown($event, slot)"
-                        @click="handleSlotClick(slot)"
+                        @click="handleSlotClick(slot, $event)"
                       >
                         <div class="slot-content">
                           <div class="slot-info">
@@ -1664,9 +806,6 @@ const getDaySlots = (date: string): TimeSlot[] => {
                     ref="timelineRef"
                     class="timeline-track"
                     @mousedown="handleTrackPointerDown"
-                    @mousemove="handleTrackPointerMove"
-                    @mouseup="handleTrackPointerUp"
-                    @mouseleave="handleTrackPointerLeave"
                     :style="{
                       cursor: loading
                         ? 'not-allowed'
@@ -1685,7 +824,7 @@ const getDaySlots = (date: string): TimeSlot[] => {
                         pointerEvents: loading ? 'none' : 'auto',
                       }"
                       @mousedown="handleSlotPointerDown($event, slot)"
-                      @click="handleSlotClick(slot)"
+                      @click="handleSlotClick(slot, $event)"
                     >
                       <div class="slot-content">
                         <div class="slot-info">
@@ -1707,9 +846,9 @@ const getDaySlots = (date: string): TimeSlot[] => {
                       </div>
                     </div>
                     <div
-                      v-if="dragOperation"
+                      v-if="dragPreview"
                       class="drag-preview"
-                      :style="getDragPreviewStyle()"
+                      :style="dragPreview"
                     ></div>
                   </div>
                 </div>
@@ -1720,129 +859,17 @@ const getDaySlots = (date: string): TimeSlot[] => {
       </div>
       <div class="right-panel">
         <div>
-          <div class="stats-row">
-            <div class="stats-cards-group">
-              <div class="stat-square-card">
-                <span class="stat-label-corner">时长</span>
-                <span class="stat-value-center">{{
-                  formatDuration(totalDuration)
-                }}</span>
-              </div>
-              <div
-                class="stat-square-card"
-                v-if="
-                  (statMode === 'week' || statMode === 'month') &&
-                  selectedFilterCategoryIds.length > 0
-                "
-              >
-                <span class="stat-label-corner">平均</span>
-                <span class="stat-value-center">{{
-                  formatDuration(Math.round(averageDuration))
-                }}</span>
-              </div>
-              <div
-                class="stat-square-card"
-                v-if="selectedFilterCategoryIds.length === 0"
-                :style="freeTimeCardStyle"
-              >
-                <span class="stat-label-corner">空闲</span>
-                <span class="stat-value-center">{{
-                  formatDuration(freeTime)
-                }}</span>
-              </div>
-              <div
-                class="stat-square-card"
-                v-for="comp in trackTimeComparisons"
-                :key="comp.id"
-              >
-                <span class="stat-label-corner">{{ comp.name }}</span>
-                <div
-                  class="stat-diff-corner"
-                  :style="{
-                    color:
-                      comp.diff === 0
-                        ? '#8c8c8c'
-                        : comp.diff > 0
-                          ? token.colorError
-                          : token.colorSuccess,
-                  }"
-                >
-                  <span v-if="comp.diff !== 0" style="margin-right: 2px">
-                    {{ comp.diff > 0 ? '↑' : '↓' }}
-                  </span>
-                  <span v-if="comp.diff !== 0">
-                    {{ formatDuration(comp.absDiff) }}
-                  </span>
-                  <span v-else> - </span>
-                </div>
-                <div class="stat-value-center">
-                  {{ formatDuration(comp.currentDuration) }}
-                </div>
-              </div>
-            </div>
-
-            <CategoryTrendLineChart
-              :categories="config.categories"
-              :selected-date="selectedDate"
-              :stat-mode="statMode"
-              :selected-filter-category-ids="selectedFilterCategoryIds"
-              :refresh-key="trendRefreshKey"
-            />
-
-            <!-- 在周/月视图且有分类筛选时显示每日分类柱状图 -->
-            <DailyCategoryBarChart
-              v-if="
-                (statMode === 'week' || statMode === 'month') &&
-                selectedFilterCategoryIds.length > 0
-              "
-              :time-slots="timeSlots"
-              :categories="config.categories"
-              :selected-date="selectedDate"
-              :stat-mode="statMode"
-              :selected-filter-category-ids="selectedFilterCategoryIds"
-            />
-            <!-- 默认显示分类柱状图 -->
-            <TimeCategoryBarChart
-              v-if="
-                selectedFilterCategoryIds.length === 0 || statMode === 'day'
-              "
-              :time-slots="timeSlots"
-              :categories="config.categories"
-              :selected-date="selectedDate"
-              :selected-filter-category-ids="selectedFilterCategoryIds"
-            />
-            <DailyStatsPieChart
-              v-if="
-                (statMode === 'week' || statMode === 'month') &&
-                selectedFilterCategoryIds.length > 0
-              "
-              :time-slots="timeSlots"
-              :categories="config.categories"
-              :selected-date="selectedDate"
-              :stat-mode="statMode"
-              :selected-filter-category-ids="selectedFilterCategoryIds"
-            />
-            <TimeCategoryPieChart
-              v-if="
-                statMode === 'day' && selectedFilterCategoryIds.length === 0
-              "
-              :time-slots="timeSlots"
-              :categories="config.categories"
-              :selected-date="selectedDate"
-              :selected-filter-category-ids="selectedFilterCategoryIds"
-            />
-            <TimeCategoryStackedAreaChart
-              v-if="
-                (statMode === 'week' || statMode === 'month') &&
-                selectedFilterCategoryIds.length === 0
-              "
-              :time-slots="timeSlots"
-              :categories="config.categories"
-              :selected-date="selectedDate"
-              :stat-mode="statMode"
-              :selected-filter-category-ids="selectedFilterCategoryIds"
-            />
-          </div>
+          <TrackerStatistics
+            :time-slots="timeSlots"
+            :previous="previousPeriodTimeSlots"
+            :categories="config.categories"
+            :selected-date="selectedDate"
+            :selected-filter-category-ids="selectedFilterCategoryIds"
+            :stat-mode="statMode"
+            :trend-refresh-key="trendRefreshKey"
+            :has-current="hasCurrent"
+            :has-comparison="hasComparison"
+          />
         </div>
       </div>
     </div>
@@ -1964,11 +991,6 @@ const getDaySlots = (date: string): TimeSlot[] => {
   flex-direction: column;
   gap: 16px;
   min-width: 300px;
-}
-
-.header h2 {
-  margin: 0;
-  color: v-bind('token.colorText');
 }
 
 .date-picker-container {
@@ -2477,238 +1499,6 @@ const getDaySlots = (date: string): TimeSlot[] => {
   border-radius: 4px;
 }
 
-/* ===== 时间卡片视图 ===== */
-.card-view-container {
-  padding: 12px;
-  background: v-bind('token.colorBgContainer');
-  border: 1px solid v-bind('token.colorBorder');
-  border-radius: 6px;
-}
-
-.card-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 12px;
-}
-
-.card-day-groups {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.card-day-group {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.card-day-group-header {
-  display: flex;
-  gap: 8px;
-  align-items: baseline;
-  padding: 4px 4px 6px;
-  border-bottom: 1px dashed v-bind('token.colorSplit');
-}
-
-.card-day-weekday {
-  font-size: 14px;
-  font-weight: 600;
-  color: v-bind('token.colorText');
-}
-
-.card-day-date {
-  font-size: 12px;
-  color: v-bind('token.colorTextSecondary');
-  font-variant-numeric: tabular-nums;
-}
-
-.time-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  width: 100%;
-  height: 120px;
-  padding: 12px 14px 10px 16px;
-  overflow: hidden;
-  cursor: pointer;
-  background: v-bind('token.colorBgContainer');
-  border: 1px solid v-bind('token.colorBorderSecondary');
-  border-left: 4px solid v-bind('token.colorFill');
-  border-radius: 8px;
-  box-shadow: inset 0 0 20px rgb(0 0 0 / 2%);
-  transition: all 0.25s ease;
-}
-
-.time-card:hover {
-  border-color: transparent;
-  box-shadow: 0 6px 18px rgb(0 0 0 / 10%);
-  transform: translateY(-2px);
-}
-
-.time-card.is-future {
-  background-image: radial-gradient(rgb(0 0 0 / 3%) 1.5px, transparent 1.5px);
-  background-size: 6px 6px;
-}
-
-.time-card.is-dimmed {
-  opacity: 0.35;
-}
-
-.time-card.is-highlighted {
-  border-color: v-bind('token.colorPrimary');
-  box-shadow:
-    0 0 0 1px v-bind('token.colorPrimary'),
-    0 6px 18px v-bind('token.colorPrimary');
-}
-
-.time-card-header {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  min-width: 0;
-}
-
-.time-card-icon {
-  flex-shrink: 0;
-  width: 14px;
-  height: 14px;
-  color: v-bind('token.colorTextSecondary');
-}
-
-.time-card-category {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: 13px;
-  font-weight: 500;
-  color: v-bind('token.colorText');
-  white-space: nowrap;
-}
-
-.time-card-time {
-  font-size: 18px;
-  font-weight: 600;
-  line-height: 1.2;
-  color: v-bind('token.colorText');
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.2px;
-}
-
-.time-card-footer {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  justify-content: space-between;
-  min-width: 0;
-}
-
-.time-card-duration {
-  flex-shrink: 0;
-  font-size: 12px;
-  color: v-bind('token.colorTextSecondary');
-  font-variant-numeric: tabular-nums;
-}
-
-.time-card-title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: 12px;
-  color: v-bind('token.colorTextTertiary');
-  white-space: nowrap;
-}
-
-.card-empty-state {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 240px;
-}
-
-.stats-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.stats-cards-group {
-  display: flex;
-  flex: none;
-  flex-flow: row wrap;
-  gap: 7px;
-  width: 100%;
-}
-
-.stat-square-card {
-  position: relative;
-  display: flex;
-  flex: 1;
-  align-items: center;
-  justify-content: center;
-  min-width: 100px;
-  height: 100px;
-  overflow: hidden; /* 确保背景不溢出圆角 */
-  cursor: default;
-  background: v-bind('token.colorBgContainer');
-  border: 1px solid v-bind('token.colorBorderSecondary'); /* 更淡的边框 */
-  border-radius: 12px;
-  box-shadow: inset 0 0 20px rgb(0 0 0 / 2%); /* 内阴影增加质感 */
-  transition: all 0.3s;
-}
-
-.stat-square-card:hover {
-  border-color: transparent;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 12%); /* 更柔和的悬浮阴影 */
-  transform: translateY(-2px);
-}
-
-.stat-label-corner {
-  position: absolute;
-  top: 12px;
-  left: 14px;
-  z-index: 2; /* 确保在背景之上 */
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 1;
-  color: v-bind('token.colorTextSecondary');
-  text-shadow: 0 0 4px v-bind('token.colorBgElevated'); /* 增加文字光晕，提高在复杂背景下的可读性 */
-}
-
-.stat-diff-corner {
-  position: absolute;
-  top: 12px;
-  right: 14px;
-  z-index: 2;
-  display: flex;
-  align-items: center;
-  font-size: 12px;
-  font-weight: normal;
-  text-shadow: 0 0 4px v-bind('token.colorBgElevated');
-}
-
-.stat-value-center {
-  z-index: 2; /* 确保在背景之上 */
-  font-family:
-    -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue',
-    Arial, monospace;
-  font-size: 18px;
-  font-weight: 700;
-  color: v-bind('token.colorText');
-  text-shadow: 0 0 4px v-bind('token.colorBgElevated'); /* 增加文字光晕，提高在复杂背景下的可读性 */
-}
-
-.pie-chart-card {
-  flex: 2;
-  min-width: 300px;
-}
-
-/* Custom padding overrides */
-:deep(.bar-chart-card .ant-card-body),
-:deep(.daily-bar-chart-card .ant-card-body),
-:deep(.pie-chart-card .ant-card-body) {
-  padding: 10px !important;
-}
-
 /* 手机端样式 */
 @media (max-width: 1024px) {
   .date-nav-button.ant-btn {
@@ -2758,11 +1548,6 @@ const getDaySlots = (date: string): TimeSlot[] => {
 
   .date-picker-container {
     margin-right: auto;
-  }
-
-  .category-selector {
-    flex-direction: column;
-    align-items: flex-start;
   }
 
   .timeline-container {
@@ -2845,65 +1630,6 @@ const getDaySlots = (date: string): TimeSlot[] => {
 
   .day-date {
     font-size: 7px;
-  }
-
-  .stats-cards-group {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 8px;
-    width: 100%;
-  }
-
-  .stat-square-card {
-    width: 100%;
-    min-width: 0;
-    height: 80px;
-  }
-
-  .stat-label-corner {
-    top: 8px;
-    left: 10px;
-    font-size: 12px;
-  }
-
-  .stat-diff-corner {
-    top: 8px;
-    right: 10px;
-    font-size: 11px;
-  }
-
-  .stat-value-center {
-    font-size: 15px;
-  }
-
-  .card-view-container {
-    padding: 8px;
-  }
-
-  .card-grid {
-    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-    gap: 8px;
-  }
-
-  .time-card {
-    height: 96px;
-    padding: 10px 12px 8px 14px;
-  }
-
-  .time-card-time {
-    font-size: 15px;
-  }
-
-  .time-card-category {
-    font-size: 12px;
-  }
-
-  .card-day-weekday {
-    font-size: 13px;
-  }
-
-  .card-day-date {
-    font-size: 11px;
   }
 }
 </style>
