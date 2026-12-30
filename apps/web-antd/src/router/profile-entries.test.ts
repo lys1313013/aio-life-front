@@ -47,7 +47,6 @@ async function navigation(menus: RouteRecordStringComponent[]) {
     pageMap: {
       '../views/_core/profile/index.vue': page,
       '../views/system/user/index.vue': page,
-      '../views/system/user-dict/index.vue': page,
       '../views/system/wardrobe-categories/index.vue': page,
       '../views/time/time-tracker/admin/index.vue': page,
       '../views/mcp/tools/index.vue': page,
@@ -116,12 +115,6 @@ describe('个人中心的 AI 接入和 API Key 管理', () => {
 it('管理员分类从侧栏移除，保留授权路由及父级和单项菜单锁', async () => {
   const categories = [
     {
-      name: 'UserDictAdmin',
-      path: '/system/user-dict',
-      component: 'system/user-dict/index',
-      meta: { title: '用户字典管理', menuId: '1903' },
-    },
-    {
       name: 'TimeTrackerCategoryAdmin',
       path: '/time/category-admin',
       component: 'time/time-tracker/admin/index',
@@ -170,6 +163,11 @@ it('管理员分类从侧栏移除，保留授权路由及父级和单项菜单�
       ).toBe(path);
     }
   }
+  expect(router.hasRoute('UserDictAdmin')).toBe(false);
+  expect(lockedMenuForRoute(router.resolve('/system'), {
+    isMenuLocked: (id) => id === '1900',
+    isUnlocked: () => false,
+  })).toBe('/system');
   const denied = await navigation([]);
   for (const entry of categories)
     expect(denied.router.hasRoute(entry.name)).toBe(false);

@@ -346,7 +346,7 @@ async function remove(id: string) {
         <Alert
           v-if="options.length === 0"
           type="warning"
-          message="请先在用户字典管理中启用公共支出类型"
+          message="请先在「分类管理（管理员）→ 支出分类」中启用公共支出类型"
         />
         <Alert v-else-if="error" type="error" :message="error" />
       </Form>

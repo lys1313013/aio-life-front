@@ -51,7 +51,6 @@ try {
       { name: 'System', path: '/system', component: 'BasicLayout', meta: { title: '系统管理', menuId: '1900' }, children: [
         { name: 'UserCenter', path: '/system/user', component: 'system/user/index', meta: { title: '用户中心', menuId: '1901' } },
         { name: 'WardrobeCategoryAdmin', path: '/system/wardrobe-categories', component: 'system/wardrobe-categories/index', meta: { title: '衣橱分类', authority: ['admin'], hideInMenu: true, menuId: '1913' } },
-        { name: 'UserDictAdmin', path: '/system/user-dict', component: 'system/user-dict/index', meta: { title: '用户字典管理', authority: ['admin'], hideInMenu: true, menuId: '1903' } },
         { name: 'TimeTrackerCategoryAdmin', path: adminPath, component: 'time/time-tracker/admin/index', meta: { title: '时迹分类', authority: ['admin'], hideInMenu: true, menuId: '1304' } },
       ] },
     ],
@@ -247,6 +246,10 @@ try {
   assert.equal(adminWrites[2].parentId, root.id);
   assert.equal(adminWrites[2].extraData, '{"measureInMinutes":true}');
   await expect(page.getByRole('button', { name: '编辑瑜伽', exact: true }).first()).toBeVisible();
+  await page.goto(`${origin}/system/user-dict`);
+  await expect(page).toHaveURL(`${origin}/profile?tab=admin-categories`);
+  await expect(adminNav.getByRole('button')).toHaveText(['时迹分类', ...dictionaries.map(([, name]) => name), '衣橱分类']);
+  await expect(page.getByText('模拟公共时迹分类', { exact: true })).toBeVisible();
   await page.goto(`${origin}${adminPath}`);
   await expect(page.getByText('模拟公共时迹分类', { exact: true })).toBeVisible();
   await expect(page.getByText('系统管理', { exact: true }).filter({ visible: true })).toBeVisible();

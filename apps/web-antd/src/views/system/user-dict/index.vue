@@ -17,7 +17,6 @@ import {
 } from '@ant-design/icons-vue';
 import {
   Button,
-  Card,
   Form,
   Input,
   InputNumber,
@@ -25,8 +24,6 @@ import {
   Popconfirm,
   Select,
   Switch,
-  TabPane,
-  Tabs,
   Tag,
   Tooltip,
 } from 'ant-design-vue';
@@ -50,7 +47,7 @@ import { extractIconSet, getCategoryIcon } from '#/utils/dict-icon';
 import { dictionaryPatch } from '#/utils/dictionary-patch';
 import { exerciseMinutePatch, measuresMinutes } from '#/utils/exercise-minutes';
 
-const props = defineProps<{ dictType?: string }>();
+const props = defineProps<{ dictType: string }>();
 let disposed = false;
 onBeforeUnmount(() => { disposed = true; });
 
@@ -58,39 +55,32 @@ onBeforeUnmount(() => { disposed = true; });
 const dictTypeOptions = ref<
   { label: string; maxLevel?: number; value: string }[]
 >([]);
-const activeTab = ref<string>('');
+const category = computed(() =>
+  dictTypeOptions.value.find((item) => item.value === props.dictType),
+);
 
 onMounted(async () => {
   try {
     const res = await getDictTypeEnum();
     if (disposed) return;
     dictTypeOptions.value = res || [];
-    if (props.dictType && !dictTypeOptions.value.some((item) => item.value === props.dictType)) {
+    if (!category.value) {
       message.error('分类类型不可用');
       return;
     }
-    activeTab.value = props.dictType ?? dictTypeOptions.value[0]?.value ?? '';
     await nextTick();
-    if (!disposed && activeTab.value) gridApi.query();
+    if (!disposed) gridApi.query();
   } catch (error) {
     console.error('Failed to load dict type enum', error);
   }
 });
 
 const parent = ref<{ dictLabel: string; id: string }>();
-const hierarchical = computed(
-  () =>
-    dictTypeOptions.value.find((t) => t.value === activeTab.value)?.maxLevel ===
-    2,
-);
+const hierarchical = computed(() => category.value?.maxLevel === 2);
 function openLevel(row?: { dictLabel: string; id: string }) {
   parent.value = row;
   gridApi.reload();
 }
-
-const handleTabChange = () => {
-  openLevel();
-};
 
 const showEditModal = ref(false);
 const showIconPickerModal = ref(false);
@@ -224,14 +214,14 @@ const gridOptions: VxeGridProps<any> = {
     autoLoad: false,
     ajax: {
       query: async ({ page }, formValues) => {
-        if (!activeTab.value) {
+        if (!category.value) {
           return { items: [], total: 0 };
         }
         const res = await adminQuery({
           page: page.currentPage,
           pageSize: page.pageSize,
           condition: {
-            dictType: activeTab.value,
+            dictType: props.dictType,
             parentId: parent.value?.id,
             dictLabel: formValues.dictLabel || undefined,
             isEnabled: formValues.isEnabled ?? undefined,
@@ -288,7 +278,7 @@ const queryNextSortOrder = async (dictType: string) => {
 };
 
 async function handleRowDragEnd({ _index, dragPos, dragRow, newRow }: any) {
-  const dictType = activeTab.value;
+  const dictType = category.value?.value;
   if (!dictType || dragSortLoading.value) {
     return;
   }
@@ -365,7 +355,7 @@ const handleAdd = () => {
   measureInMinutes.value = false;
   selectedIconSet.value = 'ant-design';
   formState.value = {
-    dictType: activeTab.value,
+    dictType: props.dictType,
     parentId: parent.value?.id,
     dictLabel: '',
     color: CATEGORY_COLOR_PRESETS[0] || '#1890ff',
@@ -464,27 +454,13 @@ const handleSave = async () => {
 </script>
 
 <template>
-  <Page :auto-content-height="!dictType" :content-class="dictType ? 'p-0' : undefined">
+  <Page content-class="p-0">
     <div class="flex h-full flex-col space-y-4">
-      <Card
-        v-if="!dictType"
-        :bordered="false"
-        :body-style="{ padding: '0 16px', paddingTop: '12px' }"
-      >
-        <Tabs v-model:active-key="activeTab" @change="handleTabChange">
-          <TabPane
-            v-for="tab in dictTypeOptions"
-            :key="tab.value"
-            :tab="tab.label"
-          />
-        </Tabs>
-      </Card>
-
       <Button v-if="parent" class="self-start" type="link" @click="openLevel()">
         ‹ 一级分类 / {{ parent.dictLabel }}
       </Button>
       <div class="flex-1 overflow-hidden bg-background">
-        <Grid :viewport-fill="dictType ? undefined : 'page'">
+        <Grid>
           <template #rowDragIcon="{ row }">
             <LoadingOutlined
               v-if="sortingRowIds.has(String(row.id))"
@@ -582,7 +558,7 @@ const handleSave = async () => {
         </Grid>
       </div>
     </div>
-    <GlobalFloatBtn v-if="activeTab" @click="handleAdd" />
+    <GlobalFloatBtn v-if="category" @click="handleAdd" />
     <!-- 添加/编辑基础值模态框 -->
     <Modal
       v-model:open="showEditModal"

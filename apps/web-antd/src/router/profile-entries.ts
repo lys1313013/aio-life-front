@@ -5,7 +5,7 @@ export const apiKeysPath = '/mcp/api-keys';
 export const queryGroupPath = '/ai';
 export const adminCategoryPaths = {
   time: '/time/category-admin',
-  general: '/system/user-dict',
+  general: '/system',
   wardrobe: '/system/wardrobe-categories',
 };
 
@@ -23,7 +23,7 @@ export function withProfileEntries(menus: RouteRecordStringComponent[]) {
     if (item.path === '/profile') {
       item.meta = { title: '个人中心', ...item.meta, fullPathKey: false };
     }
-    if (Object.values(adminCategoryPaths).includes(item.path)) {
+    if ([adminCategoryPaths.time, adminCategoryPaths.wardrobe].includes(item.path)) {
       item.meta = { title: '分类管理（管理员）', ...item.meta, hideInMenu: true };
     }
     if (item.path === mcpToolsPath || item.path === apiKeysPath) {

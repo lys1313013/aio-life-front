@@ -112,17 +112,6 @@ const routes: RouteRecordRaw[] = [
       },
       {
         meta: {
-          icon: 'mdi:book-open-page-variant',
-          title: '用户字典管理',
-          hideInMenu: true,
-          authority: ['admin'],
-        },
-        name: 'UserDictAdmin',
-        path: '/system/user-dict',
-        component: () => import('#/views/system/user-dict/index.vue'),
-      },
-      {
-        meta: {
           icon: 'mdi:message-alert-outline',
           title: '反馈管理',
           authority: ['admin'],

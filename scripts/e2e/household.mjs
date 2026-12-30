@@ -33,6 +33,15 @@ const fixtures = {
   '/auth/codes': ['admin'],
   '/menu/all': [
     {
+      name: 'System',
+      path: '/system',
+      component: 'BasicLayout',
+      meta: { title: '系统管理', menuId: '1900' },
+      children: [
+        { name: 'UserCenter', path: '/system/user', component: 'system/user/index', meta: { title: '用户中心', menuId: '1901' } },
+      ],
+    },
+    {
       name: 'Goods',
       path: '/goods',
       component: 'BasicLayout',
@@ -50,12 +59,6 @@ const fixtures = {
           path: '/my-hub/exercise/category-config',
           component: '/my-hub/exercise/category-config/index',
           meta: { title: '通用分类' },
-        },
-        {
-          name: 'UserDictAdmin',
-          path: '/system/user-dict',
-          component: '/system/user-dict/index',
-          meta: { title: '用户字典管理' },
         },
       ],
     },
@@ -282,19 +285,14 @@ try {
     .filter({ hasText: /^口腔护理$/ })
     .click();
   await query;
-  for (const label of ['通用分类', '用户字典管理']) {
-    const route = fixtures['/menu/all'][0].children.find(
-      (item) => item.meta.title === label,
-    );
-    await page.goto(`${origin}${route.path}`);
-    if (label === '通用分类') {
-      const nav = page.getByRole('navigation', { name: '分类管理' });
+  for (const [label, tab] of [['分类管理', 'categories'], ['分类管理（管理员）', 'admin-categories']]) {
+    await page.goto(`${origin}/profile?tab=${tab}`);
+    const nav = page.getByRole('navigation', { name: label, exact: true });
+    if (tab === 'categories') {
       await nav.getByRole('button', { name: '衣橱分类', exact: true }).click();
       await expect(page.getByRole('textbox', { name: '搜索衣橱分类' })).toBeVisible();
-      await nav.getByRole('button', { name: '生活用品分类', exact: true }).click();
-    } else {
-      await page.getByText('生活用品类型', { exact: true }).first().click();
     }
+    await nav.getByRole('button', { name: '生活用品分类', exact: true }).click();
     await page.getByLabel('管理口腔护理子分类').first().click();
     await expect(page.getByText('牙膏', { exact: true }).first()).toBeVisible();
     await page.screenshot({

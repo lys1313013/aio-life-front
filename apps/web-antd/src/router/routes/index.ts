@@ -26,6 +26,8 @@ const externalRoutes: RouteRecordRaw[] = [];
 const routes: RouteRecordRaw[] = [
   ...coreRoutes,
   ...externalRoutes,
+  // 旧书签只跳转至个人中心，分类权限和菜单锁由目标页按当前账号检查。
+  { path: '/system/user-dict', redirect: '/profile?tab=admin-categories' },
   fallbackNotFoundRoute,
 ];
 
