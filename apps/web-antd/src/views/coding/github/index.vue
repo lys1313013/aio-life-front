@@ -144,16 +144,15 @@ async function fetchRepoStats(
   repos: GithubRepositoryRow[],
   generation: number,
 ) {
-  const targetRepos = repos.slice(0, 30);
-
-  for (const repo of targetRepos) {
+  for (const repo of repos) {
     if (generation !== repoGeneration) return;
     try {
       const contributors = await getGithubContributorsApi(repo.name);
       const contributor = contributors.find(
         (item) => item.login?.toLowerCase() === user.toLowerCase(),
       );
-      repo.myCommits = contributor?.contributions ?? 0;
+      repo.myCommits =
+        contributor?.contributions ?? (contributors.length < 100 ? 0 : '-');
     } catch {
       repo.myCommits = 'Error';
     }
@@ -190,6 +189,7 @@ async function fetchRepositories() {
   reposLoading.value = true;
   reposFailed.value = false;
   const known = new Set(repoList.value.map((repo) => repo.id));
+  const startIndex = repoList.value.length;
   try {
     while (nextRepositoryPage <= MAX_REPOSITORY_PAGE) {
       const page = nextRepositoryPage;
@@ -201,10 +201,9 @@ async function fetchRepositories() {
         repoList.value.push({
           ...repo,
           myCommits: '-',
-          loadingStats: page === 1 && repoList.value.length < 30,
+          loadingStats: true,
         });
       }
-      if (page === 1) void fetchRepoStats(user, repoList.value, generation);
       nextRepositoryPage++;
       if (rows.length < REPOSITORY_PAGE_SIZE) break;
     }
@@ -212,7 +211,10 @@ async function fetchRepositories() {
     if (generation === repoGeneration) reposFailed.value = true;
     // 全局拦截器已提示。
   } finally {
-    if (generation === repoGeneration) reposLoading.value = false;
+    if (generation === repoGeneration) {
+      reposLoading.value = false;
+      void fetchRepoStats(user, repoList.value.slice(startIndex), generation);
+    }
   }
 }
 
