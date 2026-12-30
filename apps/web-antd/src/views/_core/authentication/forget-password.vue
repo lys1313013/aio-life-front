@@ -12,6 +12,8 @@ import { message } from 'ant-design-vue';
 
 import { resetPasswordApi, sendResetPasswordCodeApi } from '#/api/core/auth';
 
+import { verificationFields } from './verification-fields';
+
 defineOptions({ name: 'ForgetPassword' });
 
 const loading = ref(false);
@@ -31,85 +33,7 @@ const formSchema = computed((): VbenFormSchema[] => {
         .min(1, { message: $t('authentication.emailTip') })
         .email($t('authentication.emailValidErrorTip')),
     },
-    {
-      component: 'VbenPinInput',
-      componentProps: {
-        codeLength: 6,
-        createText: (countdown: number) => {
-          const text =
-            countdown > 0
-              ? $t('authentication.sendText', [countdown])
-              : $t('authentication.sendCode');
-          return text;
-        },
-        placeholder: $t('authentication.code'),
-      },
-      dependencies: {
-        triggerFields: ['email'],
-        componentProps(values) {
-          return {
-            handleSendCode: async () => {
-              const { email } = values;
-              if (!email) {
-                message.warning($t('authentication.emailTip'));
-                throw new Error('Email is required');
-              }
-              // 简单校验邮箱格式
-              if (!/^[^\s@]+@[^\s@][^\s.@]*\.[^\s@]+$/.test(email)) {
-                message.warning($t('authentication.emailTip'));
-                throw new Error('Email format is invalid');
-              }
-              try {
-                await sendResetPasswordCodeApi(email);
-                message.success($t('authentication.sendCodeSuccess'));
-              } catch (error) {
-                throw error;
-              }
-            },
-          };
-        },
-      },
-      fieldName: 'code',
-      label: $t('authentication.code'),
-      rules: z.string().length(6, {
-        message: $t('authentication.codeTip', [6]),
-      }),
-    },
-    {
-      component: 'VbenInputPassword',
-      componentProps: {
-        passwordStrength: true,
-        placeholder: $t('authentication.password'),
-      },
-      fieldName: 'password',
-      label: $t('authentication.password'),
-      renderComponentContent() {
-        return {
-          strengthText: () => $t('authentication.passwordStrength'),
-        };
-      },
-      rules: z.string().min(1, { message: $t('authentication.passwordTip') }),
-    },
-    {
-      component: 'VbenInputPassword',
-      componentProps: {
-        placeholder: $t('authentication.confirmPassword'),
-      },
-      dependencies: {
-        rules(values) {
-          const { password } = values;
-          return z
-            .string({ required_error: $t('authentication.passwordTip') })
-            .min(1, { message: $t('authentication.passwordTip') })
-            .refine((value) => value === password, {
-              message: $t('authentication.confirmPasswordTip'),
-            });
-        },
-        triggerFields: ['password'],
-      },
-      fieldName: 'confirmPassword',
-      label: $t('authentication.confirmPassword'),
-    },
+    ...verificationFields(sendResetPasswordCodeApi),
   ];
 });
 

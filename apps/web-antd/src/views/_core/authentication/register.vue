@@ -15,6 +15,8 @@ import { AppModal as Modal } from '#/components/app-modal';
 import LegalPolicyContent from '#/components/legal-policy/LegalPolicyContent.vue';
 import { useLegalPolicy } from '#/components/legal-policy/use-legal-policy';
 
+import { verificationFields } from './verification-fields';
+
 defineOptions({ name: 'Register' });
 
 const loading = ref(false);
@@ -57,90 +59,10 @@ const formSchema = computed((): VbenFormSchema[] => {
       label: $t('authentication.email'),
       rules: z.string().email({ message: $t('authentication.emailTip') }),
     },
-    {
-      component: 'VbenPinInput',
-      componentProps: {
-        codeLength: 6,
-        createText: (countdown: number) => {
-          const text =
-            countdown > 0
-              ? $t('authentication.sendText', [countdown])
-              : $t('authentication.sendCode');
-          return text;
-        },
-        placeholder: $t('authentication.code'),
-      },
-      dependencies: {
-        triggerFields: ['email', 'agreePolicy'],
-        componentProps(values) {
-          return {
-            handleSendCode: async () => {
-              if (!values.agreePolicy || !policy.value) {
-                message.warning('请先加载并同意隐私政策和服务条款');
-                throw new Error('Policy acceptance required');
-              }
-              const { email } = values;
-              if (!email) {
-                message.warning($t('authentication.emailTip'));
-                throw new Error('Email is required');
-              }
-              // 简单校验邮箱格式
-              if (!/^[^\s@]+@[^\s@][^\s.@]*\.[^\s@]+$/.test(email)) {
-                message.warning($t('authentication.emailTip'));
-                throw new Error('Email format is invalid');
-              }
-              try {
-                await sendEmailCodeApi(email);
-                message.success($t('authentication.sendCodeSuccess'));
-              } catch (error) {
-                // message.error($t('authentication.sendCodeFailed'));
-                throw error;
-              }
-            },
-          };
-        },
-      },
-      fieldName: 'code',
-      label: $t('authentication.code'),
-      rules: z.string().length(6, {
-        message: $t('authentication.codeTip', [6]),
-      }),
-    },
-    {
-      component: 'VbenInputPassword',
-      componentProps: {
-        passwordStrength: true,
-        placeholder: $t('authentication.password'),
-      },
-      fieldName: 'password',
-      label: $t('authentication.password'),
-      renderComponentContent() {
-        return {
-          strengthText: () => $t('authentication.passwordStrength'),
-        };
-      },
-      rules: z.string().min(1, { message: $t('authentication.passwordTip') }),
-    },
-    {
-      component: 'VbenInputPassword',
-      componentProps: {
-        placeholder: $t('authentication.confirmPassword'),
-      },
-      dependencies: {
-        rules(values) {
-          const { password } = values;
-          return z
-            .string({ required_error: $t('authentication.passwordTip') })
-            .min(1, { message: $t('authentication.passwordTip') })
-            .refine((value) => value === password, {
-              message: $t('authentication.confirmPasswordTip'),
-            });
-        },
-        triggerFields: ['password'],
-      },
-      fieldName: 'confirmPassword',
-      label: $t('authentication.confirmPassword'),
-    },
+    ...verificationFields(
+      sendEmailCodeApi,
+      (agreed) => agreed && !!policy.value,
+    ),
     {
       component: 'VbenCheckbox',
       fieldName: 'agreePolicy',
