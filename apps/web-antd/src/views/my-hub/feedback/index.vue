@@ -41,6 +41,14 @@ import ContentLoading from '#/components/ContentLoading.vue';
 import GlobalFloatBtn from '#/components/global-float-btn/index.vue';
 import ImageUpload from '#/components/ImageUpload.vue';
 import { useFeedbackDetail } from '#/composables/use-feedback-detail';
+import {
+  statusColors,
+  statusLabels,
+  statusOptions,
+  typeColors,
+  typeLabels,
+  typeOptions,
+} from '#/constants/feedback';
 import { fetchAuthImageUrl } from '#/utils/file';
 
 import { usePagedRecords } from '../composables/usePagedRecords';
@@ -59,45 +67,6 @@ const {
 } = usePagedRecords<FeedbackVO>((params) =>
   queryMyFeedbacks({ ...params, status: activeTab.value || undefined }),
 );
-
-const statusOptions = [
-  { label: '全部', value: '' },
-  { label: '待处理', value: 'PENDING' },
-  { label: '处理中', value: 'PROCESSING' },
-  { label: '已解决', value: 'RESOLVED' },
-  { label: '已关闭', value: 'CLOSED' },
-  { label: '已驳回', value: 'REJECTED' },
-];
-
-const statusColors: Record<string, string> = {
-  PENDING: 'orange',
-  PROCESSING: 'blue',
-  RESOLVED: 'green',
-  CLOSED: 'default',
-  REJECTED: 'red',
-};
-
-const statusLabels: Record<string, string> = {
-  PENDING: '待处理',
-  PROCESSING: '处理中',
-  RESOLVED: '已解决',
-  CLOSED: '已关闭',
-  REJECTED: '已驳回',
-};
-
-const typeLabels: Record<string, string> = {
-  BUG: '缺陷',
-  SUGGESTION: '建议',
-  QUESTION: '咨询',
-  OTHER: '其他',
-};
-
-const typeColors: Record<string, string> = {
-  BUG: 'red',
-  SUGGESTION: 'cyan',
-  QUESTION: 'blue',
-  OTHER: 'default',
-};
 
 // ========== 提交弹窗 ==========
 const createModalVisible = ref(false);
@@ -318,10 +287,13 @@ const getImageUrl = (fileId: string) => {
       <AForm ref="formRef" :model="formState" :rules="rules" layout="vertical">
         <AFormItem label="类型" name="feedbackType">
           <ASelect v-model:value="formState.feedbackType">
-            <ASelectOption value="BUG">缺陷</ASelectOption>
-            <ASelectOption value="SUGGESTION">建议</ASelectOption>
-            <ASelectOption value="QUESTION">咨询</ASelectOption>
-            <ASelectOption value="OTHER">其他</ASelectOption>
+            <ASelectOption
+              v-for="option in typeOptions"
+              :key="option.value"
+              :value="option.value"
+            >
+              {{ option.label }}
+            </ASelectOption>
           </ASelect>
         </AFormItem>
         <AFormItem label="标题" name="title">

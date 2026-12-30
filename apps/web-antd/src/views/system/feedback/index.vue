@@ -18,39 +18,15 @@ import {
 } from '#/api/core/feedback';
 import ImageUpload from '#/components/ImageUpload.vue';
 import { useFeedbackDetail } from '#/composables/use-feedback-detail';
+import {
+  statusColors,
+  statusLabels,
+  statusOptions,
+  typeColors,
+  typeLabels,
+  typeOptions,
+} from '#/constants/feedback';
 import { fetchAuthImageUrl } from '#/utils/file';
-
-const statusOptions = [
-  { label: '全部', value: '' },
-  { label: '待处理', value: 'PENDING' },
-  { label: '处理中', value: 'PROCESSING' },
-  { label: '已解决', value: 'RESOLVED' },
-  { label: '已关闭', value: 'CLOSED' },
-  { label: '已驳回', value: 'REJECTED' },
-];
-
-const statusColors: Record<string, string> = {
-  PENDING: 'orange',
-  PROCESSING: 'blue',
-  RESOLVED: 'green',
-  CLOSED: 'default',
-  REJECTED: 'red',
-};
-
-const statusLabels: Record<string, string> = {
-  PENDING: '待处理',
-  PROCESSING: '处理中',
-  RESOLVED: '已解决',
-  CLOSED: '已关闭',
-  REJECTED: '已驳回',
-};
-
-const typeLabels: Record<string, string> = {
-  BUG: '缺陷',
-  SUGGESTION: '建议',
-  QUESTION: '咨询',
-  OTHER: '其他',
-};
 
 // ========== 表格 ==========
 const formOptions: VbenFormProps = {
@@ -76,12 +52,7 @@ const formOptions: VbenFormProps = {
       label: '类型',
       componentProps: {
         placeholder: '全部类型',
-        options: [
-          { label: '缺陷', value: 'BUG' },
-          { label: '建议', value: 'SUGGESTION' },
-          { label: '咨询', value: 'QUESTION' },
-          { label: '其他', value: 'OTHER' },
-        ],
+        options: typeOptions,
         allowClear: true,
       },
     },
@@ -236,7 +207,9 @@ const getImageUrl = (fileId: string) => {
         <Grid viewport-fill="page">
           <!-- 类型插槽 -->
           <template #typeSlot="{ row }">
-            <Tag>{{ typeLabels[row.feedbackType] || row.feedbackType }}</Tag>
+            <Tag :color="typeColors[row.feedbackType]">
+              {{ typeLabels[row.feedbackType] || row.feedbackType }}
+            </Tag>
           </template>
 
           <!-- 状态插槽 -->
@@ -271,7 +244,9 @@ const getImageUrl = (fileId: string) => {
             <Tag :color="statusColors[detail.status]">
               {{ statusLabels[detail.status] }}
             </Tag>
-            <Tag>{{ typeLabels[detail.feedbackType] }}</Tag>
+            <Tag :color="typeColors[detail.feedbackType]">
+              {{ typeLabels[detail.feedbackType] }}
+            </Tag>
             <span class="text-gray-500">用户：{{ detail.userName }}</span>
             <span class="text-gray-500">{{ detail.createTime }}</span>
           </div>
