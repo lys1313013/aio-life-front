@@ -139,13 +139,8 @@ watch(
   { immediate: true },
 );
 
-onMounted(async () => {
-  await loadDictOptions();
-  if (props.values) {
-    formApi.setValues(props.values);
-    syncFileId(props.values);
-  }
-});
+// 字典只更新选项，表单和封面由记录变化时初始化。
+onMounted(loadDictOptions);
 
 const handleSubmit = async () => {
   if (busy.value) return;
@@ -161,7 +156,14 @@ const handleSubmit = async () => {
     if (props.values?.id) {
       const original = props.values;
       const changes: Record<string, any> = {};
-      for (const key of ['title', 'venue', 'eventDate', 'eventType', 'city', 'ticketPrice']) {
+      for (const key of [
+        'title',
+        'venue',
+        'eventDate',
+        'eventType',
+        'city',
+        'ticketPrice',
+      ]) {
         if (formData[key] === undefined) continue;
         if (formData[key] == null || formData[key] === '') {
           message.warning('请填写名称、类型、日期、城市、地点和票价');
@@ -177,7 +179,9 @@ const handleSubmit = async () => {
       ) {
         changes.participants = formData.participants || null;
       }
-      const oldFiles = (original.files ?? []).map((file: { id: string }) => file.id);
+      const oldFiles = (original.files ?? []).map(
+        (file: { id: string }) => file.id,
+      );
       if ((oldFiles[0] ?? null) !== fileId.value) {
         changes.fileIds = [...payload.fileIds, ...oldFiles.slice(1)];
       }

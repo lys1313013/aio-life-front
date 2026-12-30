@@ -30,6 +30,7 @@ import {
   updateBiVideo,
 } from '#/api/core/bilibili-video';
 import { PROGRESS_STATUS } from '#/api/core/progress-status';
+import { hasMorePageItems } from '#/api/pagination';
 import { AppModal as Modal } from '#/components/app-modal';
 import GlobalFloatBtn from '#/components/global-float-btn/index.vue';
 
@@ -230,9 +231,7 @@ export default {
         this.stopCovers();
         this.videos = append ? [...this.videos, ...next] : next;
         this.videoPage = page;
-        this.videosHasMore =
-          res.items.length === pageSize &&
-          (res.total === null || page * pageSize < res.total);
+        this.videosHasMore = hasMorePageItems(res, this.videos.length);
         this.pollCovers();
       } catch {
         if (revision !== this.queryRevision) return;
@@ -301,8 +300,22 @@ export default {
       try {
         if (this.newVideo.id) {
           const changes = {};
-          for (const key of ['title', 'url', 'durationSeconds', 'watchedDurationSeconds', 'status',
-            'episodes', 'currentEpisode', 'bvid', 'aid', 'notes', 'cover', 'description', 'ownerName', 'pagesInfo']) {
+          for (const key of [
+            'title',
+            'url',
+            'durationSeconds',
+            'watchedDurationSeconds',
+            'status',
+            'episodes',
+            'currentEpisode',
+            'bvid',
+            'aid',
+            'notes',
+            'cover',
+            'description',
+            'ownerName',
+            'pagesInfo',
+          ]) {
             const value = this.newVideo[key];
             if (value === this.originalVideo[key]) continue;
             changes[key] = value === '' ? null : value;

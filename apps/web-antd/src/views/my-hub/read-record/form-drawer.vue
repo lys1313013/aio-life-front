@@ -12,6 +12,7 @@ import { PROGRESS_STATUS } from '#/api/core/progress-status';
 import { ReadRecordApi } from '#/api/readRecord';
 import { AppModalDelete, AppModalFooter } from '#/components/app-modal';
 
+import { mediaFormFields } from '../media-form-fields';
 import { mediaUpdate } from '../media-update';
 import { useMediaCover } from '../use-media-cover';
 
@@ -45,35 +46,7 @@ const [Form, formApi] = useAppForm({
   columns: 2,
   layout: 'vertical',
   schema: [
-    {
-      component: 'Select',
-      fieldName: 'type',
-      label: '类型',
-      componentProps: {
-        options: typeOptions,
-      },
-      rules: 'required',
-      defaultValue: 1,
-    },
-    {
-      component: 'Select',
-      fieldName: 'status',
-      label: '状态',
-      componentProps: {
-        options: statusOptions,
-      },
-      defaultValue: PROGRESS_STATUS.NOT_STARTED,
-    },
-    {
-      component: 'Input',
-      fieldName: 'url',
-      label: '链接 (支持豆瓣一键解析)',
-      formItemClass: 'app-form-full',
-      dependencies: {
-        show: () => false,
-        triggerFields: ['url'],
-      },
-    },
+    ...mediaFormFields(typeOptions, statusOptions),
     {
       component: 'Input',
       fieldName: 'title',
@@ -280,7 +253,9 @@ const handleDelete = async () => {
       class="mb-5 rounded-xl border border-gray-200/80 bg-gray-50/70 p-3.5 dark:border-gray-700 dark:bg-gray-800/40"
     >
       <div class="flex flex-col gap-4 sm:flex-row">
-        <div class="relative flex w-20 shrink-0 flex-col self-center sm:self-start">
+        <div
+          class="relative flex w-20 shrink-0 flex-col self-center sm:self-start"
+        >
           <Upload
             accept="image/*"
             :show-upload-list="false"
