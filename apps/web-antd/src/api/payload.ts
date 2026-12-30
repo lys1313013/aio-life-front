@@ -1596,6 +1596,10 @@ export interface UserThirdPartyAccountCreateReq {
   metaFields?: null | string;
 }
 
+export interface UserThirdPartyAccountEnabledReq {
+  enabled: boolean;
+}
+
 export interface UserThirdPartyAccountUpdateReq {
   id: string;
   platform?: string;
@@ -1886,6 +1890,7 @@ export interface ApiRequests {
   UserTagOrderReq: UserTagOrderReq;
   UserTagUpdateReq: UserTagUpdateReq;
   UserThirdPartyAccountCreateReq: UserThirdPartyAccountCreateReq;
+  UserThirdPartyAccountEnabledReq: UserThirdPartyAccountEnabledReq;
   UserThirdPartyAccountUpdateReq: UserThirdPartyAccountUpdateReq;
   UserThirdPartyAccountVerifyReq: UserThirdPartyAccountVerifyReq;
   UserUpdateReq: UserUpdateReq;
@@ -3334,6 +3339,9 @@ const fields: Record<string, Record<string, null | string>> = {
     accessToken: null,
     metaFields: null,
   },
+  UserThirdPartyAccountEnabledReq: {
+    enabled: null,
+  },
   UserThirdPartyAccountUpdateReq: {
     id: null,
     platform: null,
@@ -3803,7 +3811,7 @@ const queryFields: Record<string, string[]> = {
   '/userDictData/{id}': [],
   '/userDictType/dictTypeEnum': [],
   '/userDictType/getByDictType': ['dictType'],
-  '/userbinds/list': [],
+  '/userbinds/list': ['includeDisabled'],
   '/system/wechat-bill-rules': [],
   '/system/wechat-bill-rules/expense-types': [],
   '/bill-import/wechat-rules': [],
@@ -4583,6 +4591,12 @@ const requestModels: Array<{
     method: 'PUT',
     path: '/userbinds',
     model: 'UserThirdPartyAccountUpdateReq',
+    list: false,
+  },
+  {
+    method: 'PUT',
+    path: '/userbinds/{id}/enabled',
+    model: 'UserThirdPartyAccountEnabledReq',
     list: false,
   },
   {
@@ -6775,6 +6789,12 @@ export interface StoragePageVO {
   nextCursor: null | string;
 }
 
+export interface SysDictDataPageVO {
+  items: Array<SysDictDataRecordVO> | null;
+  total: null | number;
+  typeCounts: Array<SysDictTypeCountVO> | null;
+}
+
 export interface SysDictDataRecordVO {
   id?: string;
   dictTypeId?: string;
@@ -6795,6 +6815,11 @@ export interface SysDictDataVO {
   id: null | string;
   value: null | string;
   label: null | string;
+}
+
+export interface SysDictTypeCountVO {
+  dictType: null | string;
+  count: number;
 }
 
 export interface SysDictTypeDetailVO {
@@ -7064,6 +7089,7 @@ export interface UserTagVO {
 export interface UserThirdPartyAccountVO {
   id?: string;
   platform?: string;
+  enabled?: boolean;
   platformUsername?: string;
   metaFields?: string;
 }
