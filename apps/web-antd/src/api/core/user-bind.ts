@@ -4,11 +4,18 @@ import type {
   UserThirdPartyAccountVO,
 } from '#/api/payload';
 
-import { pickPayload } from '#/api/payload';
+import { pickPayload, pickQuery } from '#/api/payload';
 import { requestClient } from '#/api/request';
 
 export async function getUserBindListApi() {
   return requestClient.get<UserThirdPartyAccountVO[]>('/userbinds/list');
+}
+
+export async function getManagedUserBindListApi() {
+  const path = '/userbinds/list';
+  return requestClient.get<UserThirdPartyAccountVO[]>(path, {
+    params: pickQuery(path, { includeDisabled: true }),
+  });
 }
 
 export const addUserBindApi = (

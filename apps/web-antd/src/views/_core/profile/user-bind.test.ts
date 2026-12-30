@@ -18,7 +18,7 @@ const bindings = vi.hoisted(() => ({
 vi.mock('#/api/core/user-bind', () => ({
   addUserBindApi: bindings.add,
   deleteUserBindApi: bindings.delete,
-  getUserBindListApi: bindings.list,
+  getManagedUserBindListApi: bindings.list,
   updateUserBindApi: bindings.update,
   verifyUserBindApi: bindings.verify,
 }));
@@ -45,11 +45,13 @@ it('保存后保留原列表，响应乱序时不会恢复已删除的绑定', a
   const github = {
     id: '9007199254740993',
     platform: 'github',
+    enabled: false,
     platformUsername: '旧账号',
   };
   const leetcode = {
     id: '9007199254740995',
     platform: 'leetcode',
+    enabled: true,
     platformUsername: '将解绑的账号',
   };
   const updated = { ...github, platformUsername: '新账号' };
@@ -74,6 +76,7 @@ it('保存后保留原列表，响应乱序时不会恢复已删除的绑定', a
   expect(wrapper.find('[aria-label="更新账号绑定"]').exists()).toBe(true);
   expect(wrapper.find('[aria-label="加载账号绑定"]').exists()).toBe(false);
   expect(wrapper.text()).toContain('旧账号');
+  expect(wrapper.text()).toContain('已停用');
   expect(wrapper.text()).toContain('将解绑的账号');
 
   wrapper.findAllComponents(Popconfirm)[1]!.vm.$emit('confirm');

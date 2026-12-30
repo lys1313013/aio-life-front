@@ -21,7 +21,7 @@ import {
   getTaskProjects,
   updateTask,
 } from './core/todo';
-import { getUserBindListApi } from './core/user-bind';
+import { getManagedUserBindListApi, getUserBindListApi } from './core/user-bind';
 import { getWereadRecent } from './core/weread';
 import { MovieApi } from './movie';
 import { ReadRecordApi } from './readRecord';
@@ -75,6 +75,7 @@ describe('web 请求参数契约', () => {
 
   it('绑定和 GitHub 数据通过 AIO Life 后端读取，查询参数不含平台凭证', async () => {
     await getUserBindListApi();
+    await getManagedUserBindListApi();
     vi.mocked(requestClient.get).mockResolvedValueOnce({
       data: {
         user: {
@@ -105,6 +106,7 @@ describe('web 请求参数契约', () => {
     await getGithubRepositoryInfoApi('fixture-repo');
     expect(vi.mocked(requestClient.get).mock.calls).toEqual([
       ['/userbinds/list'],
+      ['/userbinds/list', { params: { includeDisabled: true } }],
       ['/github/calendar'],
       ['/github/repos', { params: { page: 1 } }],
       ['/github/repository/contributors', { params: { name: 'fixture-repo' } }],

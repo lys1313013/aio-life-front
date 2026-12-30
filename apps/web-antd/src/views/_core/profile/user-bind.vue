@@ -21,7 +21,7 @@ import {
 import {
   addUserBindApi,
   deleteUserBindApi,
-  getUserBindListApi,
+  getManagedUserBindListApi,
   updateUserBindApi,
   verifyUserBindApi,
 } from '#/api/core/user-bind';
@@ -167,7 +167,7 @@ const fetchList = async () => {
   loading.value = true;
   loadFailed.value = false;
   try {
-    const records = await getUserBindListApi();
+    const records = await getManagedUserBindListApi();
     if (revision !== listRevision) return;
     data.value = records;
     loaded.value = true;
@@ -359,6 +359,12 @@ onBeforeUnmount(() => {
               ? '微信读书'
               : record.platformUsername || getPlatform(record.platform).label
           }}
+        </span>
+        <span
+          v-if="record.enabled === false"
+          class="shrink-0 text-xs text-muted-foreground"
+        >
+          已停用
         </span>
         <div class="flex shrink-0 items-center gap-1 text-muted-foreground">
           <Tooltip title="编辑">
