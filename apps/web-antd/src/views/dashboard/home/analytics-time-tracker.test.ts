@@ -189,7 +189,7 @@ it('首次加载失败提供重试，不显示成功空态', async () => {
   mocks.records.mockRejectedValueOnce(new Error('offline'));
   const wrapper = mountCard();
   await flushPromises();
-  expect(wrapper.text()).not.toContain('今日暂无记录');
+  expect(wrapper.text()).not.toContain('暂无记录');
   await wrapper.get('button[aria-label="时迹加载失败，重试"]').trigger('click');
   await flushPromises();
   expect(wrapper.vm.failed).toBe(false);

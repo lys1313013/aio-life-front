@@ -210,7 +210,7 @@ watch(
                 ? pieData
                 : [
                     {
-                      name: `${dateLabel.value}暂无记录`,
+                      name: '暂无记录',
                       value: 0,
                       itemStyle: { color: '#ccc' },
                       label: { show: false },
@@ -343,7 +343,7 @@ watch(
           v-else
           class="flex h-full items-center justify-center text-xs text-muted-foreground"
         >
-          {{ dateLabel }}暂无记录
+          暂无记录
         </div>
       </div>
     </div>
