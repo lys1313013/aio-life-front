@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <g fill="currentColor">
+    <g transform="rotate(26 32 32)">
+      <path d="M11 24Q11 5 30 5Q49 5 49 20V22Q41 22 38 29Q36 34 40 38Q40 31 46 28Q57 22 58 32Q58 41 45 46H16Q11 37 11 24Z"/>
+      <rect x="16" y="49" width="30" height="11" rx="3.5" opacity="0.77"/>
+    </g>
+  </g>
+</svg>

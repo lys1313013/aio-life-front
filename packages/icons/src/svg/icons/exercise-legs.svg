@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <g fill="currentColor">
+    <path d="M16 5Q32 9 48 5L52 20L35 25L32 21L29 25L12 20Z" opacity="0.4"/>
+    <path d="M12 23L29 28Q29 36 26 42Q24 46 26 49Q27 53 24 58H17Q17 50 16 43Q12 35 12 23Z"/>
+    <g transform="translate(64 0) scale(-1 1)">
+      <path d="M12 23L29 28Q29 36 26 42Q24 46 26 49Q27 53 24 58H17Q17 50 16 43Q12 35 12 23Z"/>
+    </g>
+  </g>
+</svg>

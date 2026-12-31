@@ -36,23 +36,24 @@ import { SvgAbWheelIcon } from '@vben/icons';
 
 也可以通过 `createIconifyIcon('svg:ab-wheel')` 创建组件。
 
-健身房动作图标为项目原创 SVG，采用人物姿势与器械轮廓，继承 `currentColor`。
+运动分类按接口返回的图标标识展示。[运动预设](../../apps/web-antd/src/constants/dict-category.ts)维护选择器中的图标和名称。分组和动作即使曾经共用图标，也分别按分类配置取图。新增的 `svg:exercise-*` 图形继承 `currentColor`，原有图形继续供未调整的分类和个人配置使用。台球使用本地收录的 `mdi:billiards`。
 
 | 动作 | 图标 |
 | --- | --- |
-| 高位下拉 | `svg:lat-pulldown` |
-| 坐姿划船 | `svg:seated-row` |
+| 高位下拉 | `svg:exercise-lat-pulldown` |
+| 坐姿划船 | `svg:exercise-seated-row` |
 | 哑铃推举 | `svg:dumbbell-shoulder-press` |
 | 哑铃侧平举 | `svg:dumbbell-lateral-raise` |
-| 绳索面拉 | `svg:cable-face-pull` |
-| 腿举 | `svg:leg-press` |
-| 腿屈伸 | `svg:leg-extension` |
-| 腿弯举 | `svg:leg-curl` |
+| 绳索面拉 | `svg:exercise-cable-face-pull` |
+| 腿举 | `svg:exercise-leg-press` |
+| 腿屈伸 | `svg:exercise-leg-extension` |
+| 腿弯举 | `svg:exercise-leg-curl` |
 | 罗马尼亚硬拉 | `svg:romanian-deadlift` |
 | 臀推 | `svg:hip-thrust` |
-| 绳索下压 | `svg:cable-triceps-pushdown` |
-| 椭圆机 | `svg:elliptical-trainer` |
-| 爬坡（上台阶） | `svg:uphill-walk` |
+| 绳索下压 | `svg:exercise-triceps-pushdown` |
+| 椭圆机 | `svg:exercise-elliptical` |
+| 爬楼梯 | `svg:uphill-walk` |
+| 爬坡 | `svg:exercise-uphill-walk` |
 
 新增图标已加入运动预设；移动端通过 `npm run icons:sync` 同步，不复制或手改生成目录。
 

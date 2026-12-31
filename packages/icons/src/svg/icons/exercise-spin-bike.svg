@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <g fill="currentColor">
+    <g opacity="0.65">
+      <path d="M6 55H58M12 55L18 45M47 47L52 55M22 32L15 19M41 28L49 9H57" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="4.5"/>
+    </g>
+    <path d="M7 19H23" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="7"/>
+    <path d="M19 29C34 27 37 20 45 20A15 15 0 0 1 45 50C37 50 33 47 19 47A9 9 0 0 1 19 29ZM37 35A8 8 0 1 0 53 35A8 8 0 1 0 37 35M16 38A3 3 0 1 0 22 38A3 3 0 1 0 16 38" fill-rule="evenodd"/>
+    <circle cx="45" cy="35" r="4"/>
+  </g>
+</svg>

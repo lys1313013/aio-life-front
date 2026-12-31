@@ -43,14 +43,14 @@ const types = [
     id: hike,
     parentId: walk,
     dictLabel: '健走',
-    icon: 'mdi:hiking',
+    icon: 'svg:exercise-brisk-walk',
     extraData: '{"aliases":["快走"]}',
   },
   {
     id: squat,
     parentId: legs,
     dictLabel: '深蹲',
-    icon: 'mdi:weight-lifter',
+    icon: 'svg:exercise-squat',
     frequentRank: 1,
   },
   { id: '9007199254741904', parentId: walk, dictLabel: '旧项目', isEnabled: 0 },
@@ -212,6 +212,9 @@ try {
         await field.click();
         await expect(button(modal, '最近 · 跑步')).toBeVisible();
         await expect(button(modal, '常用 · 深蹲')).toBeVisible();
+        await expect(
+          button(modal, '走跑与户外 / 健走').locator('svg'),
+        ).toHaveAttribute('viewBox', '0 0 64 64');
         await expect(modal.locator('.group-tabs button')).toHaveCount(12);
         await expect(button(modal, '全部走跑与户外')).toHaveCount(0);
         await expect(button(modal, '走跑与户外 / 旧项目')).toHaveCount(0);
@@ -226,6 +229,9 @@ try {
         );
         await button(modal, '腿臀训练').click();
         await expect(button(modal, '腿臀训练 / 深蹲')).toBeVisible();
+        await expect(
+          button(modal, '腿臀训练 / 深蹲').locator('svg'),
+        ).toHaveAttribute('viewBox', '0 0 64 64');
         await modal.getByLabel('搜索运动', { exact: true }).fill('快走');
         await expect(
           modal.getByText('走跑与户外', { exact: true }),

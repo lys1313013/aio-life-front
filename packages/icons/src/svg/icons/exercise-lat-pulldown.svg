@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <g fill="currentColor">
+    <g opacity="0.65">
+      <path d="M32 11V4M32 46V57M20 57H44" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="4"/>
+      <path d="M7 17L18 11H46L57 17M22 45H42" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="4.7"/>
+    </g>
+    <circle cx="32" cy="21" r="5"/>
+    <path d="M37.5 35L36.6 39.8A4.65 4.65 0 0 1 27.4 39.8L26.5 35A5.55 5.55 0 1 1 37.5 35Z"/>
+    <path d="M29.1 36.2L14.2 31.8A2.9 2.9 0 0 1 15.7 26.2L30.8 29.8A3.3 3.3 0 1 1 29.1 36.2ZM12.1 29.5L9.6 15.4A2.45 2.45 0 0 1 14.4 14.4L17.8 28.3A2.9 2.9 0 1 1 12.1 29.5Z"/>
+    <path d="M31.7 43.8L19.4 49.2A3.55 3.55 0 0 1 16.3 42.9L28 36.4A4.15 4.15 0 1 1 31.7 43.8ZM21.4 47.1L17.8 57.9A2.95 2.95 0 0 1 12.1 56.4L14.5 45.2A3.55 3.55 0 1 1 21.4 47.1Z"/>
+    <g transform="translate(64 0) scale(-1 1)">
+      <path d="M29.1 36.2L14.2 31.8A2.9 2.9 0 0 1 15.7 26.2L30.8 29.8A3.3 3.3 0 1 1 29.1 36.2ZM12.1 29.5L9.6 15.4A2.45 2.45 0 0 1 14.4 14.4L17.8 28.3A2.9 2.9 0 1 1 12.1 29.5Z"/>
+      <path d="M31.7 43.8L19.4 49.2A3.55 3.55 0 0 1 16.3 42.9L28 36.4A4.15 4.15 0 1 1 31.7 43.8ZM21.4 47.1L17.8 57.9A2.95 2.95 0 0 1 12.1 56.4L14.5 45.2A3.55 3.55 0 1 1 21.4 47.1Z"/>
+    </g>
+  </g>
+</svg>
