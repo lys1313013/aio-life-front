@@ -74,8 +74,10 @@ const fixtures = {
   '/membership/stats': {
     activeCount: 4,
     expiringCount: 0,
+    renewingCount: 0,
     expiredCount: 0,
     expiringThisMonthCount: 0,
+    renewingThisMonthCount: 0,
     monthlyAmount: 40,
   },
 };

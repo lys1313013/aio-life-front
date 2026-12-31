@@ -20,6 +20,7 @@ import { getMembershipStats, queryMemberships } from '#/api/membership';
 import ContentLoading from '#/components/ContentLoading.vue';
 import GlobalFloatBtn from '#/components/global-float-btn/index.vue';
 import ItemOrderButton from '#/components/ItemOrderButton.vue';
+import { membershipDate, renewalCountdown } from '#/utils/membership-status';
 
 import { BILLING_CYCLES, CATEGORIES } from './constants';
 import MembershipFormModal from './form-modal.vue';
@@ -28,6 +29,7 @@ import MembershipLogo from './MembershipLogo.vue';
 const STATUS_META: Record<string, { color: string; label: string }> = {
   active: { label: '生效中', color: 'success' },
   expiring: { label: '即将到期', color: 'warning' },
+  renewing: { label: '即将续费', color: 'blue' },
   expired: { label: '已过期', color: 'default' },
 };
 
@@ -37,8 +39,10 @@ const members = ref<MembershipVO[]>([]);
 const stats = ref<MembershipStatsVO>({
   activeCount: 0,
   expiringCount: 0,
+  renewingCount: 0,
   expiredCount: 0,
   expiringThisMonthCount: 0,
+  renewingThisMonthCount: 0,
   monthlyAmount: 0,
 });
 const loading = ref(false);
@@ -48,6 +52,24 @@ const statsLoading = ref(false);
 // Filters
 const selectedCategory = ref('');
 const includeExpired = ref(false);
+const statusFilter = ref<MembershipVO['status'] | ''>('');
+const statusOptions = [
+  { code: 'active', field: 'activeCount', color: '' },
+  {
+    code: 'expiring',
+    field: 'expiringCount',
+    color: 'text-amber-700 dark:text-amber-400',
+  },
+  {
+    code: 'renewing',
+    field: 'renewingCount',
+    color: 'text-blue-600 dark:text-blue-400',
+  },
+] as const;
+
+function matchesStatus(item: MembershipVO) {
+  return !statusFilter.value || item.status === statusFilter.value;
+}
 
 const modalVisible = ref(false);
 const currentMember = ref<MembershipVO>();
@@ -68,12 +90,16 @@ const visibleMembers = computed(() =>
 
 const categoryTabs = computed(() => {
   const counts = new Map<string, number>();
+  let total = 0;
+  // 保留状态筛选后为零的分类，用户可以在原分类直接切换状态。
   for (const item of visibleMembers.value) {
     const category = getCategoryMeta(item.category).value;
-    counts.set(category, (counts.get(category) ?? 0) + 1);
+    const count = matchesStatus(item) ? 1 : 0;
+    counts.set(category, (counts.get(category) ?? 0) + count);
+    total += count;
   }
   return [
-    { value: '', label: '全部', count: visibleMembers.value.length },
+    { value: '', label: '全部', count: total },
     ...CATEGORIES.filter((category) => counts.has(category.value)).map(
       (category) => ({
         value: category.value,
@@ -93,8 +119,9 @@ watch(categoryTabs, (tabs) => {
 const filteredMembers = computed(() =>
   visibleMembers.value.filter(
     (item) =>
-      !selectedCategory.value ||
-      getCategoryMeta(item.category).value === selectedCategory.value,
+      matchesStatus(item) &&
+      (!selectedCategory.value ||
+        getCategoryMeta(item.category).value === selectedCategory.value),
   ),
 );
 
@@ -127,14 +154,17 @@ const loadData = async () => {
   }
 };
 
+let statsRevision = 0;
 const loadStats = async () => {
+  const current = ++statsRevision;
   try {
     statsLoading.value = true;
-    stats.value = await getMembershipStats();
+    const result = await getMembershipStats();
+    if (current === statsRevision) stats.value = result;
   } catch (error) {
     console.error('Failed to load membership stats:', error);
   } finally {
-    statsLoading.value = false;
+    if (current === statsRevision) statsLoading.value = false;
   }
 };
 
@@ -203,30 +233,50 @@ const formatAmount = (value?: number) => Number(value ?? 0).toFixed(2);
           {{ statsLoading ? '—' : `¥${formatAmount(stats.monthlyAmount)}` }}
         </p>
       </div>
-      <dl class="grid min-w-0 grid-cols-3 gap-2 sm:flex-[2] sm:gap-4">
-        <div>
-          <dt class="text-xs text-muted-foreground">生效中</dt>
-          <dd class="mt-1 text-xl font-medium tabular-nums leading-7">
-            {{ statsLoading ? '—' : stats.activeCount }}
-          </dd>
-        </div>
-        <div>
-          <dt class="text-xs text-muted-foreground">本月到期</dt>
-          <dd class="mt-1 text-xl font-medium tabular-nums leading-7">
-            {{ statsLoading ? '—' : stats.expiringThisMonthCount }}
-          </dd>
-        </div>
-        <div>
-          <dt class="text-xs text-muted-foreground">即将到期</dt>
-          <dd
-            class="mt-1 text-xl font-medium tabular-nums leading-7"
-            :class="{
-              'text-amber-700 dark:text-amber-400': stats.expiringCount > 0,
-            }"
-          >
-            {{ statsLoading ? '—' : stats.expiringCount }}
-          </dd>
-        </div>
+      <dl
+        class="grid min-w-0 grid-cols-2 gap-2 sm:flex-[3] sm:grid-cols-4 sm:gap-4"
+      >
+        <template v-for="{ code, field, color } in statusOptions" :key="code">
+          <div class="relative">
+            <dt class="text-xs text-muted-foreground">
+              <button
+                type="button"
+                class="after:absolute after:-inset-1 after:rounded-lg after:border after:border-transparent hover:text-primary hover:after:bg-primary/5 focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:outline-primary"
+                :class="{
+                  'text-primary after:!border-primary after:bg-primary/5':
+                    statusFilter === code,
+                }"
+                :aria-pressed="statusFilter === code"
+                :aria-label="
+                  getStatusMeta(code).label +
+                  ' ' +
+                  (statsLoading ? '—' : stats[field])
+                "
+                @click="statusFilter = statusFilter === code ? '' : code"
+              >
+                {{ getStatusMeta(code).label }}
+              </button>
+            </dt>
+            <dd
+              class="mt-1 text-xl font-medium tabular-nums leading-7"
+              :class="stats[field] > 0 ? color : ''"
+            >
+              {{ statsLoading ? '—' : stats[field] }}
+            </dd>
+          </div>
+          <div v-if="code === 'active'">
+            <dt class="text-xs text-muted-foreground">本月到期 / 续费</dt>
+            <dd class="mt-1 text-xl font-medium tabular-nums leading-7">
+              <span class="text-amber-700 dark:text-amber-400">{{
+                statsLoading ? '—' : stats.expiringThisMonthCount
+              }}</span>
+              <span class="text-muted-foreground"> / </span>
+              <span class="text-blue-600 dark:text-blue-400">{{
+                statsLoading ? '—' : stats.renewingThisMonthCount
+              }}</span>
+            </dd>
+          </div>
+        </template>
       </dl>
     </section>
 
@@ -286,7 +336,7 @@ const formatAmount = (value?: number) => Number(value ?? 0).toFixed(2);
             />
           </template>
           <template #default="{ row }">
-            {{ row.expiryDate ? `${row.expiryDate} 到期` : '终生有效' }}
+            {{ membershipDate(row) }}
           </template>
         </ItemOrderButton>
       </div>
@@ -304,9 +354,11 @@ const formatAmount = (value?: number) => Number(value ?? 0).toFixed(2);
       >
         <AEmpty
           :description="
-            members.length > 0 && !includeExpired
-              ? '暂无生效中的会员'
-              : '暂无会员'
+            statusFilter
+              ? '没有符合条件的订阅'
+              : members.length > 0 && !includeExpired
+                ? '暂无生效中的会员'
+                : '暂无会员'
           "
         />
       </div>
@@ -343,7 +395,10 @@ const formatAmount = (value?: number) => Number(value ?? 0).toFixed(2);
                 {{ item.providerName || item.provider }}
               </p>
             </div>
-            <span v-if="item.autoRenew === 1" class="shrink-0">
+            <span
+              v-if="item.autoRenew === 1 && item.status === 'active'"
+              class="shrink-0"
+            >
               <ATag color="processing" class="m-0 border-0 text-xs">
                 <span class="inline-flex items-center gap-0.5">
                   <IconifyIcon icon="mdi:autorenew" />
@@ -382,7 +437,7 @@ const formatAmount = (value?: number) => Number(value ?? 0).toFixed(2);
             >
               <CalendarOutlined class="opacity-50" />
               <span class="font-medium text-card-foreground/80">
-                {{ item.expiryDate ?? '终生有效' }}
+                {{ membershipDate(item) }}
               </span>
             </span>
             <span
@@ -391,15 +446,19 @@ const formatAmount = (value?: number) => Number(value ?? 0).toFixed(2);
               :class="
                 item.status === 'expired'
                   ? 'bg-gray-500/10 text-gray-400'
-                  : Number(item.remainingDays) <= 7
-                    ? 'bg-orange-500/10 text-orange-500'
-                    : 'bg-green-500/10 text-green-500'
+                  : item.status === 'renewing'
+                    ? 'bg-blue-500/10 text-blue-700 dark:text-blue-400'
+                    : item.status === 'expiring'
+                      ? 'bg-orange-500/10 text-orange-500'
+                      : 'bg-green-500/10 text-green-500'
               "
             >
               {{
                 item.status === 'expired'
                   ? '已过期'
-                  : `剩 ${item.remainingDays} 天`
+                  : item.status === 'renewing'
+                    ? renewalCountdown(item.remainingDays)
+                    : `剩 ${item.remainingDays} 天`
               }}
             </span>
           </div>

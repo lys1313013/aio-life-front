@@ -37,7 +37,7 @@ export interface BusinessCardItem {
   media?: boolean;
   autoRenew?: boolean;
   badge?: string;
-  badgeUrgent?: boolean;
+  badgeTone?: 'info' | 'warning';
   membership?: boolean;
   providerIconKey?: null | string;
   category?: string;

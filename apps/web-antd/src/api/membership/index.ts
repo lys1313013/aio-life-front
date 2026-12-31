@@ -47,8 +47,8 @@ export interface MembershipVO {
   providerIconKey?: null | string;
   /** 只读平台图标主色，与订阅自身的 color 分开。 */
   providerIconColor: null | string;
-  /** active-生效中 expiring-即将到期 expired-已过期 */
-  status: 'active' | 'expired' | 'expiring';
+  /** active-生效中 expiring-即将到期 renewing-即将续费 expired-已过期 */
+  status: 'active' | 'expired' | 'expiring' | 'renewing';
   /** 剩余天数，已过期为负数，终生订阅为空 */
   remainingDays: null | string;
 }
@@ -59,8 +59,10 @@ export interface MembershipVO {
 export interface MembershipStatsVO {
   activeCount: number;
   expiringCount: number;
+  renewingCount: number;
   expiredCount: number;
   expiringThisMonthCount: number;
+  renewingThisMonthCount: number;
   monthlyAmount: number;
 }
 

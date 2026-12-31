@@ -578,9 +578,11 @@ defineExpose({
               v-if="item.badge"
               class="shrink-0 whitespace-nowrap text-xs tabular-nums"
               :class="
-                item.badgeUrgent
-                  ? 'text-amber-600 dark:text-amber-400'
-                  : 'text-muted-foreground'
+                item.badgeTone === 'info'
+                  ? 'text-blue-600 dark:text-blue-400'
+                  : item.badgeTone === 'warning'
+                    ? 'text-amber-600 dark:text-amber-400'
+                    : 'text-muted-foreground'
               "
               >{{ item.badge }}</span
             >

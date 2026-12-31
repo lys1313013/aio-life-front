@@ -387,6 +387,29 @@ describe('首页卡片显示规则', () => {
     expect(mocks.goals).toHaveBeenCalledTimes(goalReads);
   });
 
+  it('固定的即将续费订阅按服务端剩余天数提示，省略重复的自动续费图标', async () => {
+    mocks.memberships.mockResolvedValue(
+      ['0', '4'].map((remainingDays) => ({
+        id: `900719925474099${remainingDays}`,
+        name: `续费订阅${remainingDays}`,
+        isPinned: 1,
+        status: 'renewing',
+        autoRenew: 1,
+        expiryDate: remainingDays === '0' ? '2026-12-31' : '2027-01-04',
+        remainingDays,
+      })),
+    );
+    const wrapper = mount(BusinessCards);
+    await flushPromises();
+    expect(wrapper.get('[aria-label="编辑续费订阅0"]').text()).toContain(
+      '今日续费',
+    );
+    const row = wrapper.get('[aria-label="编辑续费订阅4"]');
+    expect(row.text()).toContain('2027-01-04 预计续费');
+    expect(row.text()).toContain('4 天后续费');
+    expect(row.find('[aria-label="自动续费"]').exists()).toBe(false);
+  });
+
   it('终生订阅固定到首页后只显示有效期，不显示倒计时', async () => {
     mocks.memberships.mockResolvedValue([
       {

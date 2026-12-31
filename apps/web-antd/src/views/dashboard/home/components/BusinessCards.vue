@@ -32,6 +32,7 @@ import { AppModal } from '#/components/app-modal';
 import { defaultAnniversaryIcon } from '#/constants/anniversary';
 import { useMenuVisualsStore } from '#/store/menu-visuals';
 import { useSecondaryLockStore } from '#/store/secondary-lock';
+import { membershipDate, renewalCountdown } from '#/utils/membership-status';
 import { findMenuChain } from '#/utils/menu-chain';
 
 import {
@@ -186,15 +187,23 @@ const configurations = [
         items: sortMemberships(await queryMemberships()).map((row) => ({
           id: row.id,
           title: row.name,
-          subtitle: row.expiryDate ? `${row.expiryDate} 到期` : '终生有效',
-          badge: row.expiryDate
-            ? dateDistance(row.expiryDate, true)
-            : undefined,
-          badgeUrgent: row.status === 'expiring' || row.status === 'expired',
+          subtitle: membershipDate(row),
+          badge:
+            row.status === 'renewing'
+              ? renewalCountdown(row.remainingDays)
+              : row.expiryDate
+                ? dateDistance(row.expiryDate, true)
+                : undefined,
+          badgeTone:
+            row.status === 'renewing'
+              ? 'info'
+              : row.status === 'expiring'
+                ? 'warning'
+                : undefined,
           membership: true,
           providerIconKey: row.providerIconKey,
           category: row.category,
-          autoRenew: row.autoRenew === 1,
+          autoRenew: row.autoRenew === 1 && row.status === 'active',
           record: row,
         })),
       };
