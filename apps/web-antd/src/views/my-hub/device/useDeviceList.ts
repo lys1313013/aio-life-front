@@ -36,7 +36,10 @@ export function useDeviceList() {
   const typesFailed = ref(false);
   const filters = shallowRef<DeviceFilters>({});
   const sort = ref<DeviceSort>();
-  const filtered = computed(() => Object.values(filters.value).some(Boolean));
+  const statusFilter = ref('');
+  const filtered = computed(
+    () => !!statusFilter.value || Object.values(filters.value).some(Boolean),
+  );
   const statistics = shallowRef<DeviceStatisticsVO[]>();
   const usedTypes = shallowRef(new Set<string>());
   const statsLoading = ref(false);
@@ -107,6 +110,7 @@ export function useDeviceList() {
       page,
       pageSize,
       ...(sort.value ? { sort: sort.value } : {}),
+      ...(statusFilter.value ? { status: statusFilter.value } : {}),
       ...(type ? { type } : {}),
     });
     return { ...result, items: result.items.map((item) => withCosts(item)) };
@@ -137,22 +141,32 @@ export function useDeviceList() {
     }
   }
 
-  function applyFilters(next: DeviceFilters, nextSort?: DeviceSort) {
+  function applyFilters(
+    next: DeviceFilters,
+    nextSort?: DeviceSort,
+    nextStatus = statusFilter.value,
+  ) {
     const changed =
       next.keyword !== filters.value.keyword ||
       next.startDate !== filters.value.startDate ||
       next.endDate !== filters.value.endDate ||
       next.minPrice !== filters.value.minPrice ||
       next.maxPrice !== filters.value.maxPrice;
-    if (!changed && sort.value === nextSort) return;
+    if (
+      !changed &&
+      sort.value === nextSort &&
+      statusFilter.value === nextStatus
+    )
+      return;
 
     const type = tabKey.value;
     sort.value = nextSort;
+    statusFilter.value = nextStatus;
     if (changed) {
       filters.value = next;
       statistics.value = undefined;
     }
-    // 新条件下不能展示旧结果；切换排序时保留同一范围的统计。
+    // 状态和排序只改变列表，保留同一范围的完整统计。
     current.value = { type, page: 1 };
     loaded.value = false;
     electronics.value = [];
@@ -212,6 +226,13 @@ export function useDeviceList() {
   return {
     filters,
     sort,
+    statusFilter,
+    toggleStatus: (value: string) =>
+      applyFilters(
+        filters.value,
+        sort.value,
+        statusFilter.value === value ? '' : value,
+      ),
     filtered,
     applyFilters,
     statsLoading,

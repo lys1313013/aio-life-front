@@ -29,6 +29,7 @@ export async function query(
     page: number;
     pageSize: number;
     sort?: DeviceSort;
+    status?: string;
     type?: string;
   },
 ) {

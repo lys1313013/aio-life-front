@@ -41,6 +41,8 @@ const {
   filters,
   filtered,
   sort,
+  statusFilter,
+  toggleStatus,
   statsLoading,
   statsFailed,
   electronics,
@@ -112,6 +114,12 @@ const statuses: Record<string, { class: string; label: string }> = {
 function status(value?: string) {
   return statuses[value ?? '1'] ?? statuses[1]!;
 }
+const statusOptions = [
+  ['1', 'usingCount'],
+  ['4', 'idleCount'],
+  ['2', 'damagedCount'],
+  ['3', 'givenCount'],
+] as const;
 function amount(value?: null | number | string) {
   return value == null ? '—' : Number(value).toFixed(2);
 }
@@ -170,7 +178,12 @@ async function changePage(value: number) {
         @deleted="refresh"
       />
 
-      <DeviceFilterBar :filters="filters" :sort="sort" @apply="applyFilters">
+      <DeviceFilterBar
+        :filters="filters"
+        :sort="sort"
+        :status-filter="statusFilter"
+        @apply="applyFilters"
+      >
         <template #order>
           <ItemOrderButton
             label="设备"
@@ -205,19 +218,18 @@ async function changePage(value: number) {
         </div>
         <div class="stat-card status-card">
           <div class="stat-label">设备状态</div>
-          <div class="status-tags">
-            <span class="status-tag using"
-              >使用中 {{ summary?.usingCount ?? '—' }}</span
+          <div class="status-tags" role="group" aria-label="设备状态筛选">
+            <button
+              v-for="[code, field] in statusOptions"
+              :key="code"
+              type="button"
+              class="status-tag"
+              :class="status(code).class"
+              :aria-pressed="statusFilter === code"
+              @click="toggleStatus(code)"
             >
-            <span class="status-tag idle"
-              >吃灰中 {{ summary?.idleCount ?? '—' }}</span
-            >
-            <span class="status-tag damaged"
-              >已损坏 {{ summary?.damagedCount ?? '—' }}</span
-            >
-            <span class="status-tag given"
-              >已送人 {{ summary?.givenCount ?? '—' }}</span
-            >
+              {{ status(code).label }} {{ summary?.[field] ?? '—' }}
+            </button>
           </div>
         </div>
       </div>
@@ -509,26 +521,22 @@ async function changePage(value: number) {
 }
 
 /* 与 Mobile devices.uvue 的状态色一致，卡片与统计共用。 */
-.status-using,
-.status-tag.using {
+.status-using {
   color: #389367;
   background-color: rgb(56 147 103 / 14%);
 }
 
-.status-idle,
-.status-tag.idle {
+.status-idle {
   color: #aa801a;
   background-color: rgb(170 128 26 / 14%);
 }
 
-.status-damaged,
-.status-tag.damaged {
+.status-damaged {
   color: #bd5050;
   background-color: rgb(189 80 80 / 14%);
 }
 
-.status-processed,
-.status-tag.given {
+.status-processed {
   color: #687385;
   background-color: rgb(104 115 133 / 14%);
 }
@@ -582,10 +590,27 @@ async function changePage(value: number) {
 
 .status-tag {
   display: inline-block;
-  padding: 2px 10px;
+  min-height: 28px;
+  padding: 2px 9px;
   font-size: 12px;
+  cursor: pointer;
+  border: 1px solid transparent;
   border-radius: 10px;
   white-space: nowrap;
+}
+
+.status-tag:hover,
+.status-tag[aria-pressed='true'] {
+  border-color: currentcolor;
+}
+
+.status-tag[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1px currentcolor;
+}
+
+.status-tag:focus-visible {
+  outline: 2px solid currentcolor;
+  outline-offset: 2px;
 }
 
 @container (max-width: 760px) {

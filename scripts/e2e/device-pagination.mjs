@@ -119,9 +119,12 @@ try {
         return route.fulfill({ json: { code: 1, message: '模拟失败' } });
       }
       lastQuery = Object.fromEntries(url.searchParams);
-      const { page, pageSize, type, sort } = lastQuery;
+      const { page, pageSize, type, sort, status } = lastQuery;
       const items = rows.filter(
-        (row) => (!type || row.type === type) && matches(row, lastQuery),
+        (row) =>
+          (!type || row.type === type) &&
+          (!status || row.status === status) &&
+          matches(row, lastQuery),
       );
       if (sort) {
         const field = sort.startsWith('RATING') ? 'rating' : 'purchasePrice';
@@ -148,8 +151,8 @@ try {
         return {
           type,
           count,
-          usingCount: count,
-          idleCount: 0,
+          usingCount: selected.filter((row) => row.status === '1').length,
+          idleCount: selected.filter((row) => row.status === '4').length,
           damagedCount: 0,
           givenCount: 0,
           amount,
@@ -174,7 +177,7 @@ try {
       isPinned: i === 0 ? 1 : 0,
       rating: i === 0 ? 5 : 0,
       type: i === size - 1 ? '82' : '81',
-      status: '1',
+      status: i === 999 ? '4' : '1',
       purchasePrice: 100,
       purchaseDate: '2026-10-01',
       endDate: '2026-10-03',
@@ -203,10 +206,23 @@ try {
       const pin = card.getByRole('img', { name: '已固定到首页' });
       await expect(pin).toBeVisible();
       await expect(cards.getByLabel('已固定到首页')).toHaveCount(1);
-      const cover = await card.locator('.card-image').boundingBox();
-      const icon = await pin.boundingBox();
-      expect(icon.y - cover.y).toBeCloseTo(12, 0);
-      expect(cover.x + cover.width - icon.x - icon.width).toBeCloseTo(12, 0);
+      // 页面入场会缩放卡片，在同一帧测量封面和固定图标的最终间距。
+      await expect
+        .poll(() =>
+          card.evaluate((element) => {
+            const cover = element
+              .querySelector('.card-image')
+              .getBoundingClientRect();
+            const icon = element
+              .querySelector('[aria-label="已固定到首页"]')
+              .getBoundingClientRect();
+            return Math.max(
+              Math.abs(icon.top - cover.top - 12),
+              Math.abs(cover.right - icon.right - 12),
+            );
+          }),
+        )
+        .toBeLessThan(0.5);
       await expect(
         card.locator('.price').getByRole('img', { name: '喜爱度 5 颗红心' }),
       ).toBeVisible();
@@ -390,6 +406,35 @@ try {
   await tab('全部').click();
   await expect(cards).toHaveCount(30);
   console.log('PASS 搜索、排序、日期及零元价格、取消、空分类、重置与统计联动');
+  const statuses = device.getByRole('group', { name: '设备状态筛选' });
+  const idle = statuses.getByRole('button', { name: '吃灰中 1' });
+  const beforeStatus = count('/device/statistics');
+  await idle.click();
+  await expect(idle).toHaveAttribute('aria-pressed', 'true');
+  await expect(cards).toHaveCount(1);
+  await expect(cards.first()).toContainText('设备999');
+  assert.equal(lastQuery.status, '4');
+  await statuses.screenshot({ path: 'node_modules/.cache/device-status.png' });
+  await tab('电脑').click();
+  await expect(device.getByText('没有符合条件的设备')).toBeVisible();
+  assert.equal(lastQuery.type, '81');
+  const using = statuses.getByRole('button', { name: '使用中 999' });
+  await using.click();
+  await expect(cards.first()).toContainText('设备0');
+  await device.locator('.ant-pagination-item-2').click();
+  await expect(cards.first()).toContainText(rows[30].name);
+  assert.equal(lastQuery.status, '1');
+  await using.press('Enter');
+  await expect(cards.first()).toContainText('设备0');
+  assert.equal(lastQuery.status, undefined);
+  assert.equal(lastQuery.page, '1');
+  await statuses.getByRole('button', { name: '已损坏 0' }).click();
+  await expect(device.getByText('没有符合条件的设备')).toBeVisible();
+  await device.getByRole('button', { name: '清空设备筛选和临时排序' }).click();
+  await expect(cards.first()).toContainText('设备0');
+  await expect(statuses.getByRole('button', { pressed: true })).toHaveCount(0);
+  assert.equal(count('/device/statistics'), beforeStatus);
+  console.log('PASS 设备状态跨页筛选、分类空态、键盘取消与清空');
   rows.at(-1).name = '长设备名称与配置'.repeat(16);
   for (const width of [390, 820, 1440]) {
     await page.setViewportSize({ width, height: 900 });

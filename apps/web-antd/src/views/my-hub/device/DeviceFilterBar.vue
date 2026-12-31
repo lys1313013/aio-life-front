@@ -13,9 +13,13 @@ import { Button, DatePicker, Input, Select } from 'ant-design-vue';
 import { AppModal } from '#/components/app-modal';
 import { itemRating } from '#/constants/item-rating';
 
-const props = defineProps<{ filters: DeviceFilters; sort?: DeviceSort }>();
+const props = defineProps<{
+  filters: DeviceFilters;
+  sort?: DeviceSort;
+  statusFilter: string;
+}>();
 const emit = defineEmits<{
-  apply: [filters: DeviceFilters, sort?: DeviceSort];
+  apply: [filters: DeviceFilters, sort?: DeviceSort, status?: string];
 }>();
 
 const sortOptions: { label: string; value: DeviceSort }[] = [
@@ -101,8 +105,9 @@ function confirm() {
 }
 
 function reset() {
+  clearTimeout(timer);
   keyword.value = '';
-  apply({});
+  emit('apply', {}, undefined, '');
 }
 </script>
 
@@ -148,7 +153,7 @@ function reset() {
         type="text"
         aria-label="清空设备筛选和临时排序"
         title="清空筛选和临时排序"
-        :disabled="!keyword && !sort && ranges.length === 0"
+        :disabled="!keyword && !sort && !statusFilter && ranges.length === 0"
         @click="reset"
       >
         <template #icon><ReloadOutlined /></template>

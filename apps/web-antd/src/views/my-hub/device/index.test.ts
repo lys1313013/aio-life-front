@@ -253,6 +253,35 @@ describe('设备服务端分页与独立统计', () => {
 });
 
 describe('设备组合筛选', () => {
+  it('快速切换状态时保留分类、搜索和排序，丢弃旧响应，再点取消', async () => {
+    const vm = await render(64);
+    await vm.onTabChange('81');
+    await vm.applyFilters({ keyword: '设备' }, 'PRICE_ASC');
+    await vm.onPageChange(2);
+    const stale = deferred<unknown>();
+    api.query.mockReturnValueOnce(stale.promise);
+    const first = vm.toggleStatus('1');
+    api.query.mockResolvedValueOnce({ items: [], total: 0 });
+    await vm.toggleStatus('4');
+    stale.resolve({ items: [rows[0]], total: 1 });
+    await first;
+    expect(vm.tabKey).toBe('81');
+    expect(vm.electronics).toEqual([]);
+    expect(vm.summary?.count).toBe(63);
+    const base = {
+      keyword: '设备',
+      page: 1,
+      pageSize: 30,
+      sort: 'PRICE_ASC',
+      type: '81',
+    };
+    expect(api.query).toHaveBeenLastCalledWith({ ...base, status: '4' });
+    await vm.toggleStatus('4');
+    expect(api.query).toHaveBeenLastCalledWith(base);
+    expect(vm.electronics).toHaveLength(30);
+    expect(api.getDeviceStatistics).toHaveBeenCalledTimes(2);
+  });
+
   it('回到分类首页，筛选同步统计，排序和翻页只查明细', async () => {
     const vm = await render(65);
     await vm.onTabChange('81');
