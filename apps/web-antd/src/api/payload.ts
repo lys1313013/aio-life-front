@@ -3611,6 +3611,7 @@ const queryFields: Record<string, string[]> = {
     'pageSize',
     'sort',
     'startDate',
+    'status',
     'type',
   ],
   '/device/statistics': [
@@ -3781,7 +3782,7 @@ const queryFields: Record<string, string[]> = {
   '/thought/dashboard': [],
   '/timeRecord/query': ['date'],
   '/timeRecord/queryByDateRange': ['endDate', 'page', 'pageSize', 'startDate'],
-  '/timeRecord/queryByDateRangeForAI': [],
+  '/timeRecord/queryByDateRangeForAI': ['endDate', 'startDate'],
   '/timeRecord/{id}': [],
   '/timeRecord/recommendType': ['date', 'time'],
   '/timeRecord/recommendNext': ['date'],
@@ -5034,6 +5035,12 @@ const requestModels: Array<{
   },
   {
     method: 'PUT',
+    path: '/wardrobe/outfits/order',
+    model: 'ItemMoveReq',
+    list: false,
+  },
+  {
+    method: 'PUT',
     path: '/wardrobe/outfits/{id}',
     model: 'OutfitUpdateReq',
     list: false,
@@ -6210,8 +6217,10 @@ export interface MembershipProviderVO {
 export interface MembershipStatsVO {
   activeCount: null | number;
   expiringCount: null | number;
+  renewingCount: null | number;
   expiredCount: null | number;
   expiringThisMonthCount: null | number;
+  renewingThisMonthCount: null | number;
   monthlyAmount: null | number | string;
 }
 
@@ -7163,6 +7172,7 @@ export interface WardrobeOutfitVO {
   rating: number;
   remark: null | string;
   version: number;
+  hasCustomOrder: boolean;
   updateTime: null | string;
   items: Array<OutfitItemVO> | null;
 }
