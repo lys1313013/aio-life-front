@@ -330,7 +330,7 @@ try {
       await selector
         .getByRole('button', { name: '腿臀训练 / 深蹲', exact: true })
         .click();
-      await expect(editor).toContainText('腿臀训练 / 深蹲');
+      await expect(editor.locator('.exercise-type-name')).toHaveText('深蹲');
       await saveGroup();
       await expect(tab('深蹲，2组，合计32')).toHaveAttribute(
         'aria-pressed',

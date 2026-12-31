@@ -3,6 +3,7 @@ import type { TimeSlot, TimeSlotCategory } from './types';
 import { describe, expect, it } from 'vitest';
 
 import {
+  categoryChoices,
   categoryMatches,
   categoryPath,
   categoryStatistics,
@@ -12,8 +13,20 @@ import { getSlotDuration } from './utils';
 
 const categories: TimeSlotCategory[] = [
   { id: 'work', name: '工作', parentId: null, color: '#1890ff', sortOrder: 0 },
-  { id: 'coding', name: '开发', parentId: 'work', color: '#389eff', sortOrder: 10 },
-  { id: 'meeting', name: '会议', parentId: 'work', color: '#489eff', sortOrder: 20 },
+  {
+    id: 'coding',
+    name: '开发',
+    parentId: 'work',
+    color: '#389eff',
+    sortOrder: 10,
+  },
+  {
+    id: 'meeting',
+    name: '会议',
+    parentId: 'work',
+    color: '#489eff',
+    sortOrder: 20,
+  },
   { id: 'rest', name: '休息', color: '#777777', sortOrder: 30 },
 ];
 const slots: TimeSlot[] = [
@@ -48,6 +61,23 @@ const slots: TimeSlot[] = [
 ];
 
 describe('时迹两级分类', () => {
+  it('选择列表按名称区分同名子类，保留完整路径和原始 ID', () => {
+    const options = categoryChoices([
+      ...categories,
+      { id: 'hobby', name: '开发', parentId: 'rest', color: '#777777' },
+    ]);
+    expect(options.find((item) => item.id === 'meeting')).toMatchObject({
+      label: '会议',
+      path: '工作 / 会议',
+    });
+    expect(options.find((item) => item.id === 'coding')?.label).toBe(
+      '工作 / 开发',
+    );
+    expect(options.find((item) => item.id === 'hobby')?.label).toBe(
+      '休息 / 开发',
+    );
+  });
+
   it('一级汇总包含直接记录与所有子级，且不重复', () => {
     const view = categoryStatistics(categories, slots);
     expect(view.categories.map((c) => c.id)).toEqual(['work', 'rest']);

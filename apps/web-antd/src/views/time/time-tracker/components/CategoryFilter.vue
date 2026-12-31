@@ -6,7 +6,7 @@ import { computed, ref } from 'vue';
 import { CheckOutlined, FilterOutlined } from '@ant-design/icons-vue';
 import { Button, Popover } from 'ant-design-vue';
 
-import { categoryPath, orderCategoryTree } from '../category-tree';
+import { categoryChoices } from '../category-tree';
 import { getCategoryColor } from '../config';
 
 interface Props {
@@ -32,17 +32,12 @@ const selectedFilterCategoryIds = ref<string[]>([]);
 
 // 分类计算属性
 const visibleCategories = computed(() => {
-  return orderCategoryTree(props.categories);
+  return categoryChoices(props.categories);
 });
 
 // 获取显示颜色
 const getDisplayColor = (category: MergedCategory | TimeSlotCategory) => {
   return getCategoryColor(category.id, props.categories);
-};
-
-// 获取显示名称
-const getDisplayName = (category: MergedCategory | TimeSlotCategory) => {
-  return categoryPath(category.id, props.categories);
 };
 
 const isSelected = (categoryId: string) => {
@@ -110,7 +105,9 @@ defineExpose({
                 class="color-indicator"
                 :style="{ backgroundColor: getDisplayColor(category) }"
               ></div>
-              <span class="category-name">{{ getDisplayName(category) }}</span>
+              <span class="category-name" :title="category.path">{{
+                category.label
+              }}</span>
               <CheckOutlined
                 v-if="isSelected(category.id)"
                 class="check-icon"

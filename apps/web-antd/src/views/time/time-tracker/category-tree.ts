@@ -40,6 +40,24 @@ export function categoryPath(id: string, categories: CategoryNode[]): string {
   return parent ? `${parent.name} / ${category.name}` : category.name;
 }
 
+/** 平铺的选择列表仅为同名选项补上父级，完整路径保留给读屏。 */
+export function categoryChoices<T extends CategoryNode & { id: string }>(
+  visible: T[],
+  categories: CategoryNode[] = visible,
+) {
+  const counts = new Map<string, number>();
+  for (const item of visible)
+    counts.set(item.name, (counts.get(item.name) ?? 0) + 1);
+  return orderCategoryTree(visible).map((item) => {
+    const path = categoryPath(item.id, categories);
+    return {
+      ...item,
+      path,
+      label: counts.get(item.name) === 1 ? item.name : path,
+    };
+  });
+}
+
 /** 一级筛选包含自身和二级；通过集合去重，父子同时勾选不会重复计时。 */
 export function categoryMatches(
   id: string,

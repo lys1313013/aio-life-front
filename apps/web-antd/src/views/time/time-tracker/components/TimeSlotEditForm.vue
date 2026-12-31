@@ -39,9 +39,9 @@ import {
 } from '#/components/app-modal';
 import ExerciseTypePicker from '#/components/ExerciseTypePicker.vue';
 import { measuresMinutes } from '#/utils/exercise-minutes';
-import { exercisePath, useExerciseTypes } from '#/utils/exercise-types';
+import { useExerciseTypes } from '#/utils/exercise-types';
 
-import { categoryPath, orderCategoryTree } from '../category-tree';
+import { categoryChoices, categoryPath } from '../category-tree';
 import { getCategoryColor, getCategoryIconById } from '../config';
 import {
   endBounds,
@@ -74,7 +74,10 @@ const { token } = useToken();
 
 // 分类计算属性
 const visibleCategories = computed(() =>
-  orderCategoryTree(props.categories.filter((c) => !c.isHidden)),
+  categoryChoices(
+    props.categories.filter((c) => !c.isHidden),
+    props.categories,
+  ),
 );
 
 const selectedCategory = computed(() => {
@@ -89,11 +92,6 @@ const categoryModalVisible = ref(false);
 // 获取显示颜色
 const getDisplayColor = (category: MergedCategory | TimeSlotCategory) => {
   return getCategoryColor(category.id, props.categories);
-};
-
-// 获取显示名称
-const getDisplayName = (category: MergedCategory | TimeSlotCategory) => {
-  return categoryPath(category.id, props.categories);
 };
 
 // 获取显示图标
@@ -649,7 +647,7 @@ const handleDelete = () => {
           ></span>
           <AppstoreOutlined v-else class="category-icon-small" />
           <span class="category-name-small">{{
-            selectedCategory ? getDisplayName(selectedCategory) : '选择分类'
+            selectedCategory?.name || '选择分类'
           }}</span>
           <RightOutlined class="trigger-arrow" />
         </button>
@@ -849,7 +847,7 @@ const handleDelete = () => {
           :key="category.id"
           class="category-grid-item"
           :class="{ active: formState.categoryId === category.id }"
-          :aria-label="getDisplayName(category)"
+          :aria-label="category.path"
           :aria-pressed="formState.categoryId === category.id"
           @click="handleCategorySelect(category)"
         >
@@ -866,9 +864,7 @@ const handleDelete = () => {
               :style="{ backgroundColor: getDisplayColor(category) }"
             ></div>
           </div>
-          <span class="category-name-large">{{
-            getDisplayName(category)
-          }}</span>
+          <span class="category-name-large">{{ category.label }}</span>
         </button>
       </div>
     </Modal>
@@ -901,7 +897,6 @@ const handleDelete = () => {
             :style="{ color: getExerciseTypeOption(exerciseTypeDraft)?.color }"
           />
           <span class="exercise-type-name">{{
-            exercisePath(exerciseTypeOptions, exerciseTypeDraft) ||
             exerciseName(exerciseTypeDraft)
           }}</span>
           <RightOutlined class="trigger-arrow" />

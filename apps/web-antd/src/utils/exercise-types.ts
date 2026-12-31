@@ -6,14 +6,6 @@ import { getExerciseTypes } from '#/api/core/exerciseRecord';
 
 import { exerciseOptions } from './exercise-minutes';
 
-export function exercisePath(types: ExerciseType[], id?: string) {
-  const type = types.find((item) => item.id === id);
-  if (!type) return '';
-  const parent =
-    type.parentId && types.find((item) => item.id === type.parentId);
-  return parent ? `${parent.dictLabel} / ${type.dictLabel}` : type.dictLabel;
-}
-
 export function exerciseDirectory(types: ExerciseType[], history = false) {
   const roots = types.filter(
     (item) => !item.parentId && (history || item.isEnabled !== 0),

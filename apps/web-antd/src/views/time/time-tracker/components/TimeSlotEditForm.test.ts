@@ -263,7 +263,7 @@ describe('二级运动分类', () => {
       ],
     });
     expect(wrapper.text()).toContain('运动明细');
-    expect(wrapper.text()).toContain('运动 / 跑步');
+    expect(wrapper.get('.category-name-small').text()).toBe('跑步');
     wrapper.unmount();
   });
 });
