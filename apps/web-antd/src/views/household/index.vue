@@ -63,10 +63,19 @@ const dates = [
 ] as const;
 interface Category {
   children?: Category[];
+  name: string;
   title: string;
   value: string;
 }
 const types = ref<Category[]>([]);
+const typeNames = computed(() => {
+  const names = new Map<string, string>();
+  for (const root of types.value) {
+    names.set(root.value, root.name);
+    for (const child of root.children ?? []) names.set(child.value, child.name);
+  }
+  return names;
+});
 const keyword = ref('');
 const status = ref<number>();
 const typeId = ref<string>();
@@ -93,18 +102,21 @@ const busy = computed(() => saving.value || uploading.value);
 const deleting = ref(new Set<string>());
 let revision = 0;
 let requested = 1;
+function typeName(item: HouseholdItemVO) {
+  // 停用分类可能只在用品响应中保留「一级 / 二级」路径。
+  return (
+    typeNames.value.get(item.typeId ?? '') ||
+    item.typeName?.replace(/^.*? \/ /, '')
+  );
+}
 const options = computed(() => {
   const item = editing.value;
-  return item?.typeId &&
-    !types.value.some(
-      (root) =>
-        root.value === item.typeId ||
-        root.children?.some((child) => child.value === item.typeId),
-    )
+  return item?.typeId && !typeNames.value.has(item.typeId)
     ? [
         ...types.value,
         {
           value: item.typeId,
+          name: typeName(item) || '已停用',
           title: item.typeName || '已停用',
           disabled: true,
         },
@@ -138,11 +150,13 @@ async function load(next = 1) {
       types.value = all
         .filter((t) => !t.parentId)
         .map((root) => ({
+          name: root.dictLabel,
           title: root.dictLabel,
           value: root.id,
           children: all
             .filter((t) => t.parentId === root.id)
             .map((t) => ({
+              name: t.dictLabel,
               title: `${root.dictLabel} / ${t.dictLabel}`,
               value: t.id,
             })),
@@ -320,6 +334,7 @@ async function remove(id: string) {
           allow-clear
           show-search
           tree-node-filter-prop="title"
+          tree-node-label-prop="name"
           placeholder="全部分类"
           :tree-data="types"
           @change="load()"
@@ -401,7 +416,7 @@ async function remove(id: string) {
             <div class="text-xs text-muted-foreground">
               {{
                 [
-                  item.typeName || '未分类',
+                  typeName(item) || '未分类',
                   item.brand,
                   item.spec,
                   item.location,
@@ -489,6 +504,7 @@ async function remove(id: string) {
               allow-clear
               show-search
               tree-node-filter-prop="title"
+              tree-node-label-prop="name"
               :tree-data="options"
               placeholder="未分类"
             />

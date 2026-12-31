@@ -200,8 +200,8 @@ try {
     id: id + i,
     name: i ? '薄荷牙膏' : '长名称牙膏'.repeat(9),
     status: i % 4,
-    typeId: id,
-    typeName: '口腔护理 / 牙膏',
+    typeId: i === 0 ? '900719925474099499' : id,
+    typeName: i === 0 ? '口腔护理 / 停用牙膏' : '口腔护理 / 牙膏',
     spec: '120g',
     brand: '品牌',
     location: '浴室',
@@ -210,6 +210,8 @@ try {
   }));
   await page.locator('.ant-input-search-button').first().click();
   await page.locator('article').first().waitFor();
+  await expect(page.locator('article').first()).toContainText('停用牙膏 · 品牌');
+  await expect(page.locator('article').filter({ hasText: '口腔护理 /' })).toHaveCount(0);
   for (const width of [390, 820, 1440])
     for (const mode of ['light', 'dark']) {
       await page.setViewportSize({ width, height: 850 });
@@ -264,7 +266,7 @@ try {
         path: `${output}/${width}-${mode}-picker.png`,
       });
       await match.click();
-      await expect(tree).toContainText('美妆彩妆 / 口红');
+      await expect(tree.locator('.ant-select-selection-item')).toHaveText('口红');
       await editor.locator('textarea').scrollIntoViewIfNeeded();
       await expect(editor.locator('textarea')).toBeInViewport();
       await expect(save).toBeInViewport({ ratio: 1 });
