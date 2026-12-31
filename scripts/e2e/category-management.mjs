@@ -34,6 +34,7 @@ try {
     '/user/info': { id: '7', userId: '7', username: 'fixture', realName: '模拟分类管理员', roles: ['admin'], homePath: '/profile?tab=categories' },
     '/auth/codes': ['admin'],
     '/auth/secondary-lock/menus': [],
+    '/auth/secondary-lock/unlocks': {},
     '/auth/wechat/web/capabilities': { enabled: false },
     '/message/unread-count': { count: 0 },
     '/message/page': { items: [], total: 0 },
@@ -57,6 +58,7 @@ try {
     '/userDictType/dictTypeEnum': dictionaries.map(([value, , label]) => ({ value, label, maxLevel: ['household_type','exercise_type'].includes(value) ? 2 : 1 })),
     '/timeTrackerCategory/list': [{ id: '9223372036854775806', parentId: null, userId: '7', name: '模拟个人时迹分类', color: '#52c41a', isEnabled: 1, isTrackTime: 1, sortOrder: 10 }],
     '/timeTrackerCategory/hidden': [],
+    '/system/membership-providers': [{ id: '41', name: '模拟会员平台', code: 'mock_video', category: 'video', iconKey: null, iconColor: null, isEnabled: 1, sortOrder: 0 }],
     '/system/wardrobe-categories': [{ id: '12', name: '模拟公共衣橱分类', parentId: null, sortOrder: 0 }],
     '/timeTrackerCategory/admin/list': [{ id: '9223372036854775805', parentId: null, userId: '0', name: '模拟公共时迹分类', color: '#1890ff', isEnabled: 1, isTrackTime: 1, sortOrder: 10 }],
   };
@@ -190,10 +192,13 @@ try {
   await adminTab.click();
   await expect(page).toHaveURL(`${origin}/profile?tab=admin-categories`);
   const adminNav = page.getByRole('navigation', { name: '分类管理（管理员）' });
-  await expect(adminNav.getByRole('button')).toHaveText(['时迹分类', ...dictionaries.map(([, name]) => name), '衣橱分类']);
+  await expect(adminNav.getByRole('button')).toHaveText(['时迹分类', ...dictionaries.map(([, name]) => name), '衣橱分类', '会员平台']);
   await expect(page.getByText('模拟公共时迹分类', { exact: true })).toBeVisible();
   await settleMotion();
   await page.screenshot({ path: `${output}/admin-time.png` });
+  await adminNav.getByRole('button', { name: '会员平台', exact: true }).click();
+  await expect(page.getByRole('button', { name: '编辑模拟会员平台' })).toBeVisible();
+  await expect(page).toHaveURL(`${origin}/profile?tab=admin-categories`);
   await adminNav.getByRole('button', { name: '衣橱分类' }).click();
   await expect(page.getByText('模拟公共衣橱分类', { exact: true })).toBeVisible();
   for (const [type, name] of [...dictionaries].reverse()) {
@@ -248,11 +253,17 @@ try {
   await expect(page.getByRole('button', { name: '编辑瑜伽', exact: true }).first()).toBeVisible();
   await page.goto(`${origin}/system/user-dict`);
   await expect(page).toHaveURL(`${origin}/profile?tab=admin-categories`);
-  await expect(adminNav.getByRole('button')).toHaveText(['时迹分类', ...dictionaries.map(([, name]) => name), '衣橱分类']);
+  await expect(adminNav.getByRole('button')).toHaveText(['时迹分类', ...dictionaries.map(([, name]) => name), '衣橱分类', '会员平台']);
   await expect(page.getByText('模拟公共时迹分类', { exact: true })).toBeVisible();
   await page.goto(`${origin}${adminPath}`);
   await expect(page.getByText('模拟公共时迹分类', { exact: true })).toBeVisible();
   await expect(page.getByText('系统管理', { exact: true }).filter({ visible: true })).toBeVisible();
+  fixtures['/auth/secondary-lock/menus'] = ['1900'];
+  await page.goto(`${origin}/profile?tab=admin-categories`);
+  await adminNav.getByRole('button', { name: '会员平台', exact: true }).click();
+  await expect(page.getByRole('button', { name: '解锁会员平台' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '编辑模拟会员平台' })).toHaveCount(0);
+  fixtures['/auth/secondary-lock/menus'] = [];
   fixtures['/user/info'].roles = ['user'];
   fixtures['/menu/all'] = fixtures['/menu/all'].filter(item => item.path !== '/system');
   await page.goto(`${origin}/profile?tab=admin-categories`);

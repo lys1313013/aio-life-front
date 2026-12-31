@@ -44,7 +44,7 @@ const failed = ref(false);
 const iconsLoading = ref(false);
 const iconsFailed = ref(false);
 const keyword = ref('');
-const category = ref<string>();
+const category = ref('');
 const busyIds = ref(new Set<string>());
 const editorOpen = ref(false);
 const saving = ref(false);
@@ -52,7 +52,7 @@ const editingId = ref<string>();
 const formRef = ref<FormInstance>();
 const emptyForm = (): MembershipProviderRequest => ({
   name: '',
-  category: 'other',
+  category: category.value || 'other',
   iconKey: null,
   sortOrder: 0,
   isEnabled: 1,
@@ -69,16 +69,29 @@ const rules: Record<string, Rule[]> = {
   category: [{ required: true, message: '请选择分类' }],
   sortOrder: [{ required: true, message: '请输入排序' }],
 };
+const matches = computed(() => {
+  const query = keyword.value.trim().toLowerCase();
+  return providers.value.filter((item) =>
+    `${item.name} ${item.code}`.toLowerCase().includes(query),
+  );
+});
+const categoryTabs = computed(() => {
+  const counts = new Map<string, number>();
+  for (const item of matches.value) {
+    counts.set(item.category, (counts.get(item.category) ?? 0) + 1);
+  }
+  return [
+    { value: '', label: '全部', count: matches.value.length },
+    ...CATEGORIES.map(({ label, value }) => ({
+      value,
+      label,
+      count: counts.get(value) ?? 0,
+    })),
+  ];
+});
 const filtered = computed(() =>
-  providers.value
-    .filter(
-      (item) =>
-        (!category.value || item.category === category.value) &&
-        (!keyword.value ||
-          `${item.name} ${item.code}`
-            .toLowerCase()
-            .includes(keyword.value.toLowerCase())),
-    )
+  matches.value
+    .filter((item) => !category.value || item.category === category.value)
     .toSorted(
       (a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name),
     ),
@@ -171,103 +184,120 @@ async function remove(provider: MembershipProviderVO) {
 </script>
 
 <template>
-  <div class="min-h-full bg-background/50 p-4">
-    <div class="mx-auto max-w-5xl">
-      <div class="mb-4 flex flex-wrap items-center gap-2">
-        <Input
-          v-model:value="keyword"
-          class="min-w-0 flex-1 sm:max-w-72"
-          placeholder="搜索平台"
-          allow-clear
+  <div class="min-w-0">
+    <div class="flex items-center justify-between gap-2">
+      <Input
+        v-model:value="keyword"
+        class="min-w-0 flex-1 sm:max-w-72"
+        aria-label="搜索平台"
+        placeholder="搜索平台"
+        allow-clear
+      />
+      <Button
+        type="primary"
+        aria-label="新增会员平台"
+        :disabled="loading || failed"
+        class="!h-11 !w-11"
+        @click="edit()"
+      >
+        <template #icon>
+          <IconifyIcon class="text-lg" icon="mdi:plus" />
+        </template>
+      </Button>
+    </div>
+    <nav
+      aria-label="会员平台分类"
+      :aria-busy="loading"
+      class="my-2 flex min-w-0 gap-1 overflow-x-auto"
+    >
+      <button
+        v-for="tab in categoryTabs"
+        :key="tab.value"
+        type="button"
+        class="min-h-11 shrink-0 rounded-lg px-2 text-sm focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary"
+        :class="
+          category === tab.value
+            ? 'bg-primary/10 font-medium text-primary'
+            : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+        "
+        :aria-pressed="category === tab.value"
+        @click="category = tab.value"
+      >
+        {{ tab.label }}
+        <sup class="text-xs tabular-nums">{{
+          loading || failed ? '—' : tab.count
+        }}</sup>
+      </button>
+    </nav>
+    <ContentLoading v-if="loading" min-height="240px" />
+    <div
+      v-else-if="failed"
+      class="flex items-center justify-center gap-2 py-12"
+      role="alert"
+    >
+      加载失败<Button @click="loadProviders">重试</Button>
+    </div>
+    <Empty
+      v-else-if="filtered.length === 0"
+      :description="keyword.trim() ? '没有匹配的会员平台' : '暂无会员平台'"
+      class="py-12"
+    />
+    <ul v-else class="divide-y divide-border overflow-hidden bg-card">
+      <li
+        v-for="provider in filtered"
+        :key="provider.id"
+        class="flex items-center gap-3 py-3"
+      >
+        <MembershipLogo
+          :icon-key="provider.iconKey"
+          :category="provider.category"
+          :name="provider.name"
         />
-        <Select
-          v-model:value="category"
-          class="w-28 sm:w-36"
-          placeholder="分类"
-          :options="CATEGORIES"
-          allow-clear
+        <div class="min-w-0 flex-1">
+          <div class="truncate font-medium text-card-foreground">
+            {{ provider.name }}
+          </div>
+          <div class="truncate text-xs text-muted-foreground">
+            {{ categoryLabel(provider.category) }} · {{ provider.code }}
+          </div>
+        </div>
+        <Switch
+          :checked="provider.isEnabled === 1"
+          :loading="busyIds.has(provider.id)"
+          :aria-label="`${provider.isEnabled === 1 ? '停用' : '启用'}${provider.name}`"
+          @change="toggle(provider)"
         />
         <Button
-          type="primary"
-          aria-label="新增会员平台"
+          type="text"
+          :aria-label="`编辑${provider.name}`"
+          :disabled="busyIds.has(provider.id)"
           class="!h-11 !w-11"
-          @click="edit()"
+          @click="edit(provider)"
         >
           <template #icon>
-            <IconifyIcon class="text-lg" icon="mdi:plus" />
+            <IconifyIcon class="text-lg" icon="mdi:pencil-outline" />
           </template>
         </Button>
-      </div>
-      <ContentLoading v-if="loading" min-height="240px" />
-      <div
-        v-else-if="failed"
-        class="flex items-center justify-center gap-2 py-12"
-        role="alert"
-      >
-        加载失败<Button @click="loadProviders">重试</Button>
-      </div>
-      <Empty
-        v-else-if="filtered.length === 0"
-        description="暂无平台"
-        class="py-12"
-      />
-      <ul v-else class="overflow-hidden rounded-xl bg-card px-3 sm:px-4">
-        <li
-          v-for="provider in filtered"
-          :key="provider.id"
-          class="flex items-center gap-3 py-3"
+        <Popconfirm
+          :title="`确定删除「${provider.name}」？已被引用的平台只能停用。`"
+          placement="topRight"
+          :disabled="busyIds.has(provider.id)"
+          @confirm="remove(provider)"
         >
-          <MembershipLogo
-            :icon-key="provider.iconKey"
-            :category="provider.category"
-            :name="provider.name"
-          />
-          <div class="min-w-0 flex-1">
-            <div class="truncate font-medium text-card-foreground">
-              {{ provider.name }}
-            </div>
-            <div class="truncate text-xs text-muted-foreground">
-              {{ categoryLabel(provider.category) }} · {{ provider.code }}
-            </div>
-          </div>
-          <Switch
-            :checked="provider.isEnabled === 1"
-            :loading="busyIds.has(provider.id)"
-            :aria-label="`${provider.isEnabled === 1 ? '停用' : '启用'}${provider.name}`"
-            @change="toggle(provider)"
-          />
           <Button
             type="text"
-            :aria-label="`编辑${provider.name}`"
-            :disabled="busyIds.has(provider.id)"
+            danger
+            :aria-label="`删除${provider.name}`"
+            :loading="busyIds.has(provider.id)"
             class="!h-11 !w-11"
-            @click="edit(provider)"
           >
             <template #icon>
-              <IconifyIcon class="text-lg" icon="mdi:pencil-outline" />
+              <IconifyIcon class="text-lg" icon="mdi:delete-outline" />
             </template>
           </Button>
-          <Popconfirm
-            :title="`确定删除「${provider.name}」？已被引用的平台只能停用。`"
-            placement="topRight"
-            :disabled="busyIds.has(provider.id)"
-            @confirm="remove(provider)"
-          >
-            <Button
-              type="text"
-              danger
-              :aria-label="`删除${provider.name}`"
-              :loading="busyIds.has(provider.id)"
-              class="!h-11 !w-11"
-            >
-              <template #icon>
-                <IconifyIcon class="text-lg" icon="mdi:delete-outline" />
-              </template>
-            </Button>
-          </Popconfirm>
-        </li>
-      </ul>
-    </div>
+        </Popconfirm>
+      </li>
+    </ul>
     <AppModal
       v-model:open="editorOpen"
       :width="560"

@@ -16,6 +16,9 @@ const props = defineProps<{ admin?: boolean }>();
 const AdminGeneralCategories = defineAsyncComponent(
   () => import('#/views/system/user-dict/index.vue'),
 );
+const AdminMembershipProviders = defineAsyncComponent(
+  () => import('#/views/system/membership-providers/index.vue'),
+);
 const AdminTimeCategories = defineAsyncComponent(
   () => import('#/views/time/time-tracker/admin/index.vue'),
 );
@@ -114,6 +117,17 @@ const sections = [
         icons: ['/wardrobe'],
         fallback: 'lucide-lab:coat-hanger',
       },
+      ...(props.admin
+        ? [
+            {
+              key: 'membership-providers',
+              title: '会员平台',
+              path: adminCategoryPaths.general,
+              icons: ['/membership'],
+              fallback: 'lucide:crown',
+            },
+          ]
+        : []),
     ],
   },
 ];
@@ -233,6 +247,9 @@ onMounted(() => {
         <template v-else-if="admin">
           <AdminTimeCategories v-if="current.key === 'time'" embedded />
           <AdminWardrobeCategories v-else-if="current.key === 'wardrobe'" />
+          <AdminMembershipProviders
+            v-else-if="current.key === 'membership-providers'"
+          />
           <AdminGeneralCategories
             v-else
             :key="current.key"
