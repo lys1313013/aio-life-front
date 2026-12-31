@@ -1,4 +1,9 @@
-import type { ApiRequests, ExerciseTypeVO } from '#/api/payload';
+import type { PageResult } from '#/api/pagination';
+import type {
+  ApiRequests,
+  ExerciseRecordVO,
+  ExerciseTypeVO,
+} from '#/api/payload';
 
 import { pickPayload } from '#/api/payload';
 import { getQuery } from '#/api/query';
@@ -16,11 +21,29 @@ export async function getExerciseTypes(): Promise<ExerciseType[]> {
   });
 }
 
-/**
- * 查询运动记录列表
- */
-export async function query(data: any) {
-  return await getQuery('/exerciseRecord/query', data);
+export interface ExercisePage {
+  page: number;
+  pageSize: number;
+  condition: Record<string, unknown>;
+}
+
+export type ExerciseRow = ExerciseRecordVO & { id: string };
+
+/** 翻页和编辑均以字符串 ID 识别记录，缺失时整页交给调用方重试。 */
+export async function query(
+  data: ExercisePage,
+): Promise<PageResult<ExerciseRow>> {
+  const result = await getQuery<PageResult<ExerciseRecordVO>>(
+    '/exerciseRecord/query',
+    data,
+  );
+  const items = result.items.map((row) => {
+    if (typeof row.id !== 'string' || !row.id) {
+      throw new TypeError('运动记录缺少字符串 ID');
+    }
+    return { ...row, id: row.id };
+  });
+  return { ...result, items };
 }
 
 export interface ExerciseStatisticsPoint {

@@ -2,6 +2,8 @@ import type { PageResult } from '#/api/pagination';
 
 import { onMounted, onScopeDispose, ref, shallowRef } from 'vue';
 
+import { hasMorePageItems } from '#/api/pagination';
+
 interface DictionaryPage {
   condition: Record<string, unknown>;
   page: number;
@@ -34,10 +36,8 @@ export function useMobileDictionaryList<Row extends { id: string }>(
           ]),
         ).values(),
       ];
-      const total = result?.total ?? null;
       nextPage.value =
-        rows.length === request.pageSize &&
-        (total === null || request.page * request.pageSize < total)
+        result && hasMorePageItems(result, items.value.length)
           ? { ...request, page: request.page + 1 }
           : undefined;
       loaded.value = true;

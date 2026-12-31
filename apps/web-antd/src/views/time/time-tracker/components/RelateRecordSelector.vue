@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { ProgressStatus } from '#/api/core/progress-status';
 
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
 import { CloseOutlined, SearchOutlined } from '@ant-design/icons-vue';
 import { Button, Empty, Input, Spin, Switch, Tag, theme } from 'ant-design-vue';
@@ -11,6 +11,7 @@ import { MovieApi } from '#/api/movie';
 import { ReadRecordApi } from '#/api/readRecord';
 import { AppModal as Modal } from '#/components/app-modal';
 import AuthImage from '#/components/AuthImage.vue';
+import { usePagedRecords } from '#/views/my-hub/composables/usePagedRecords';
 
 const props = defineProps<{
   relateId?: string;
@@ -24,19 +25,34 @@ const emit = defineEmits<{
 }>();
 
 const visible = ref(false);
-const loading = ref(false);
-const loadingMore = ref(false);
-const recordList = ref<any[]>([]);
-const selectedItem = ref<any>(null);
+type RelatedRecord = MovieApi.MovieVO | ReadRecordApi.ReadRecordVO;
+const selectedItem = ref<null | RelatedRecord>(null);
 const searchKeyword = ref('');
 const showAll = ref(false);
-const currentPage = ref(1);
-const hasMore = ref(true);
-const recordGridRef = ref<HTMLElement>();
-
-const PAGE_SIZE = 24;
+const {
+  items: recordList,
+  failed,
+  hasMore,
+  initialLoading,
+  loading: pending,
+  load,
+  loadNext,
+  clear,
+} = usePagedRecords<RelatedRecord>(({ page, pageSize }) => {
+  const query = {
+    statuses: showAll.value
+      ? undefined
+      : (['not_started', 'in_progress'] as const).slice(),
+    page,
+    pageSize,
+    title: searchKeyword.value.trim() || undefined,
+  };
+  return props.relateType === 1
+    ? ReadRecordApi.pageList({ ...query, inProgressFirst: true })
+    : MovieApi.pageList(query);
+}, 24);
+const loading = computed(() => visible.value && initialLoading.value);
 const SEARCH_DEBOUNCE_MS = 350;
-let requestSerial = 0;
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
 
 const { token } = theme.useToken();
@@ -55,7 +71,8 @@ const emptyDescription = computed(() => {
 const syncSelectedItem = async () => {
   if (!props.relateId || !props.relateType) return;
 
-  const targetId = String(props.relateId);
+  const targetId = props.relateId;
+  const targetType = props.relateType;
   const loadedItem = recordList.value.find(
     (item) => String(item.id) === targetId,
   );
@@ -70,7 +87,7 @@ const syncSelectedItem = async () => {
       props.relateType === 1
         ? await ReadRecordApi.getById(props.relateId)
         : await MovieApi.getById(props.relateId);
-    if (String(props.relateId) === targetId) {
+    if (props.relateId === targetId && props.relateType === targetType) {
       selectedItem.value = item;
     }
   } catch {
@@ -78,86 +95,28 @@ const syncSelectedItem = async () => {
   }
 };
 
-const loadData = async (loadMore = false) => {
-  if (!props.relateType) return;
-  if (loadMore && (loading.value || loadingMore.value || !hasMore.value)) {
-    return;
-  }
-
-  const targetPage = loadMore ? currentPage.value + 1 : 1;
-  const currentRequest = loadMore ? requestSerial : ++requestSerial;
-  if (loadMore) {
-    loadingMore.value = true;
-  } else {
-    loading.value = true;
-    loadingMore.value = false;
-    hasMore.value = true;
-  }
-
-  try {
-    const query = {
-      statuses: showAll.value
-        ? undefined
-        : (['not_started', 'in_progress'] as const).slice(),
-      page: targetPage,
-      pageSize: PAGE_SIZE,
-      title: searchKeyword.value.trim() || undefined,
-    };
-    const response =
-      props.relateType === 1
-        ? await ReadRecordApi.pageList({ ...query, inProgressFirst: true })
-        : await MovieApi.pageList(query);
-
-    if (currentRequest !== requestSerial) return;
-
-    const records = response.items || [];
-    if (loadMore) {
-      const loadedIds = new Set(
-        recordList.value.map((item) => String(item.id)),
-      );
-      recordList.value.push(
-        ...records.filter((item) => !loadedIds.has(String(item.id))),
-      );
-    } else {
-      recordList.value = records;
-      await nextTick();
-      recordGridRef.value?.scrollTo({ top: 0 });
-    }
-    currentPage.value = targetPage;
-    hasMore.value = recordList.value.length < (response.total ?? 0);
-
-    if (!loadMore) await syncSelectedItem();
-  } catch (error) {
-    if (currentRequest === requestSerial) {
-      console.error('获取关联数据失败', error);
-      // 全局拦截器已提示
-    }
-  } finally {
-    if (currentRequest === requestSerial) {
-      loading.value = false;
-      loadingMore.value = false;
-    }
-  }
+const reload = () => {
+  if (searchTimer) clearTimeout(searchTimer);
+  clear();
+  if (visible.value && props.relateType) void load();
 };
 
 const openModal = () => {
   visible.value = true;
-  loadData();
-};
-
-const handleScopeChange = () => {
-  if (searchTimer) clearTimeout(searchTimer);
-  loadData();
+  reload();
 };
 
 const handleScroll = (event: Event) => {
   const target = event.target as HTMLElement;
-  if (target.scrollHeight - target.scrollTop - target.clientHeight < 120) {
-    loadData(true);
+  if (
+    !failed.value &&
+    target.scrollHeight - target.scrollTop - target.clientHeight < 120
+  ) {
+    void loadNext();
   }
 };
 
-const handleSelect = (item: any) => {
+const handleSelect = (item: RelatedRecord) => {
   selectedItem.value = item;
   visible.value = false;
   emit('update:relateId', item.id);
@@ -194,6 +153,8 @@ watch(
       showAll.value = false;
       searchKeyword.value = '';
       if (oldVal !== undefined) {
+        visible.value = false;
+        clear();
         handleClear();
       }
       if (newVal && props.relateId) {
@@ -207,30 +168,35 @@ watch(
 watch(
   () => props.relateId,
   (newVal) => {
-    if (newVal && !selectedItem.value && props.relateType) {
-      syncSelectedItem();
-    } else if (!newVal) {
+    if (newVal !== selectedItem.value?.id) {
       selectedItem.value = null;
+      if (newVal) void syncSelectedItem();
     }
   },
 );
 
+watch(recordList, (rows) => {
+  const selected = rows.find((item) => item.id === props.relateId);
+  if (selected) selectedItem.value = selected;
+});
+
 watch(searchKeyword, () => {
   if (searchTimer) clearTimeout(searchTimer);
   if (!visible.value) return;
-
-  searchTimer = setTimeout(() => {
-    if (visible.value) loadData();
-  }, SEARCH_DEBOUNCE_MS);
+  // 输入变化时就作废旧请求，避免在防抖期间追加上一组结果。
+  clear();
+  searchTimer = setTimeout(reload, SEARCH_DEBOUNCE_MS);
 });
 
-watch(visible, (isVisible) => {
-  if (!isVisible && searchTimer) clearTimeout(searchTimer);
-});
-
-onBeforeUnmount(() => {
+function cancelRequests() {
   if (searchTimer) clearTimeout(searchTimer);
+  clear();
+}
+
+watch(visible, (open) => {
+  if (!open) cancelRequests();
 });
+onBeforeUnmount(cancelRequests);
 </script>
 
 <template>
@@ -304,7 +270,7 @@ onBeforeUnmount(() => {
       :centered="true"
       destroy-on-close
     >
-      <Spin :spinning="loading">
+      <div :aria-busy="pending || loading">
         <div class="record-toolbar">
           <Input
             v-model:value="searchKeyword"
@@ -320,13 +286,27 @@ onBeforeUnmount(() => {
               v-model:checked="showAll"
               :loading="loading"
               size="small"
-              @change="handleScopeChange"
+              @change="reload"
             />
           </label>
         </div>
         <div
-          v-if="recordList.length > 0"
-          ref="recordGridRef"
+          v-if="loading"
+          class="record-grid"
+          aria-label="正在加载关联记录"
+          role="status"
+        >
+          <div v-for="n in 12" :key="n" aria-hidden="true">
+            <div class="card-inner aspect-[3/4]">
+              <span class="cover-img-placeholder"></span>
+            </div>
+            <div class="record-status">
+              <span class="skeleton-line skeleton-line-tag"></span>
+            </div>
+          </div>
+        </div>
+        <div
+          v-else-if="recordList.length > 0"
           class="record-grid"
           @scroll="handleScroll"
         >
@@ -364,19 +344,26 @@ onBeforeUnmount(() => {
               </Tag>
             </div>
           </div>
-          <div v-if="loadingMore" class="load-more-status">
+          <div v-if="pending" class="load-more-status">
             <Spin size="small" />
             <span>加载更多...</span>
           </div>
+          <div v-else-if="hasMore && !failed" class="load-more-status">
+            <Button type="link" @click="loadNext">加载更多</Button>
+          </div>
           <div
-            v-else-if="!hasMore"
+            v-else-if="!failed"
             aria-label="已加载全部"
             class="load-end-divider"
             role="separator"
           ></div>
         </div>
-        <Empty v-else :description="emptyDescription" />
-      </Spin>
+        <Empty v-else-if="!failed" :description="emptyDescription" />
+        <div v-if="failed" class="load-more-status" role="alert">
+          加载失败
+          <Button type="link" @click="loadNext">重试</Button>
+        </div>
+      </div>
     </Modal>
   </div>
 </template>

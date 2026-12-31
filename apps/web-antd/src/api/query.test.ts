@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { query as queryExercise } from './core/exerciseRecord';
 import { getQuery } from './query';
 import { requestClient } from './request';
 
@@ -71,4 +72,18 @@ describe('gET 查询参数', () => {
       },
     );
   });
+});
+
+it('运动分页保留未知总数和大整数 ID，缺失或数字 ID 不进入去重列表', async () => {
+  const page = { page: 2, pageSize: 20, condition: {} };
+  const valid = { items: [{ id: '9007199254740993' }], total: null };
+  vi.mocked(requestClient.get).mockResolvedValueOnce(valid);
+  expect(await queryExercise(page)).toEqual(valid);
+  for (const id of [undefined, '', 123]) {
+    vi.mocked(requestClient.get).mockResolvedValueOnce({
+      items: [...valid.items, { id }],
+      total: 2,
+    });
+    await expect(queryExercise(page)).rejects.toThrow('运动记录缺少字符串 ID');
+  }
 });

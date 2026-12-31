@@ -5,7 +5,11 @@ import type { EchartsUIType } from '@vben/plugins/echarts';
 
 import type { VbenFormProps } from '#/adapter/form';
 import type { VxeGridProps } from '#/adapter/vxe-table';
-import type { ExerciseStatisticsPoint } from '#/api/core/exerciseRecord';
+import type {
+  ExercisePage,
+  ExerciseStatisticsPoint,
+  ExerciseRow as RowType,
+} from '#/api/core/exerciseRecord';
 
 import {
   computed,
@@ -41,7 +45,7 @@ import {
   getStatisticsSummary,
   query,
 } from '#/api/core/exerciseRecord';
-import { MAX_PAGE_SIZE } from '#/api/pagination';
+import { hasMorePageItems, MAX_PAGE_SIZE } from '#/api/pagination';
 import { AppModal as Modal } from '#/components/app-modal';
 import ExerciseTypeField from '#/components/ExerciseTypeField.vue';
 import GlobalFloatBtn from '#/components/global-float-btn/index.vue';
@@ -51,15 +55,6 @@ import { useExerciseTypes } from '#/utils/exercise-types';
 import ExerciseCalendar from './components/ExerciseCalendar.vue';
 import FormDrawerDemo from './form-drawer.vue';
 import { useExerciseCharts } from './use-exercise-charts';
-
-interface RowType {
-  id: string;
-  userId: string;
-  exerciseTypeId: string;
-  exerciseCount: number;
-  exerciseDate: string;
-  description: string;
-}
 
 const { isMobile } = usePreferences();
 
@@ -479,30 +474,42 @@ const gridOptions = computed<VxeGridProps<RowType>>(() => ({
     ajax: {
       query: async ({ page }, formValues) => {
         const revision = ++listRevision;
-        await loadExerciseTypes();
-        // 处理查询条件
+        mobileLoadState.next = undefined;
+        mobileLoadState.hasRows = false;
+        mobileLoadState.failed = false;
+        mobileLoadState.loading = false;
         const processedCondition = processQueryCondition(formValues);
         mobileLoadState.formValues = formValues ?? {};
         // 过期请求回到当前页的结果，避免网格将迟到的旧分组重新渲染出来。
-        latestPage = query({
-          page: page.currentPage,
-          pageSize: page.pageSize,
-          condition: processedCondition,
-        });
-        const [result] = await Promise.all([
-          latestPage,
+        latestPage = Promise.all([
+          query({
+            page: page.currentPage,
+            pageSize: page.pageSize,
+            condition: processedCondition,
+          }),
+          loadExerciseTypes(),
           reloadStatsData(formValues, page.currentPage === 1),
-        ]);
+        ]).then(([result]) => result);
+        let result: Awaited<ReturnType<typeof query>>;
+        try {
+          result = await latestPage;
+        } catch (error) {
+          if (revision !== listRevision) return latestPage;
+          if (isMobile.value) mobileLoadState.failed = true;
+          throw error;
+        }
         if (revision !== listRevision) return latestPage;
 
         // 手机端滚动加载：记录分页状态供 loadMore 使用
         if (isMobile.value) {
-          mobileLoadState.page = page.currentPage;
-          mobileLoadState.pageSize = page.pageSize;
-          mobileLoadState.total = result?.total ?? 0;
-          mobileLoadState.formValues = formValues ?? {};
-          mobileLoadState.finished =
-            (result?.items?.length ?? 0) >= mobileLoadState.total;
+          mobileLoadState.hasRows = result.items.length > 0;
+          if (hasMorePageItems(result, result.items.length)) {
+            mobileLoadState.next = {
+              page: page.currentPage + 1,
+              pageSize: page.pageSize,
+              condition: processedCondition,
+            };
+          }
         }
 
         return result;
@@ -518,54 +525,42 @@ const gridOptions = computed<VxeGridProps<RowType>>(() => ({
   },
 }));
 
-// 手机端滚动加载状态（分页器隐藏，由滚动监听追加数据）
+// 续页沿用首屏已应用的条件。只有成功写入列表后才推进页码。
 const mobileLoadState = reactive({
-  page: 1,
-  pageSize: 20,
-  total: 0,
+  next: undefined as ExercisePage | undefined,
+  hasRows: false,
+  failed: false,
   loading: false,
-  finished: false,
   formValues: {} as any,
 });
 
-// 加载下一页并追加到表格
 const loadMoreMobile = async () => {
-  if (
-    !isMobile.value ||
-    mobileLoadState.loading ||
-    mobileLoadState.finished ||
-    mobileLoadState.total === 0 // 首次查询未完成，不触发
-  ) {
-    return;
-  }
+  const next = mobileLoadState.next;
   const grid = gridApi.grid;
-  if (!grid?.loadData) return;
-
+  if (!isMobile.value || !next || mobileLoadState.loading || !grid?.loadData)
+    return;
+  const revision = listRevision;
   mobileLoadState.loading = true;
+  mobileLoadState.failed = false;
   try {
-    const revision = listRevision;
-    const nextPage = mobileLoadState.page + 1;
-    const condition = processQueryCondition(mobileLoadState.formValues);
-    const result = await query({
-      page: nextPage,
-      pageSize: mobileLoadState.pageSize,
-      condition,
-    });
-    if (revision !== listRevision) return;
-    const items = result?.items ?? [];
-    if (items.length === 0) {
-      mobileLoadState.finished = true;
+    const result = await query(next);
+    if (revision !== listRevision || !isMobile.value) return;
+    if (result.items.length === 0) {
+      mobileLoadState.next = undefined;
       return;
     }
-    mobileLoadState.page = nextPage;
     const { fullData } = grid.getTableData();
-    await grid.loadData([...fullData, ...items]);
-    mobileLoadState.finished =
-      fullData.length + items.length >= mobileLoadState.total;
-  } catch (error) {
-    console.error('加载更多失败:', error);
+    const merged = new Map<string, RowType>();
+    for (const row of [...fullData, ...result.items]) merged.set(row.id, row);
+    await grid.loadData([...merged.values()]);
+    if (revision !== listRevision) return;
+    mobileLoadState.next = hasMorePageItems(result, merged.size)
+      ? { ...next, page: next.page + 1 }
+      : undefined;
+  } catch {
+    if (revision === listRevision) mobileLoadState.failed = true;
   } finally {
-    mobileLoadState.loading = false;
+    if (revision === listRevision) mobileLoadState.loading = false;
   }
 };
 
@@ -574,7 +569,7 @@ const handleMobileScroll = () => {
   const scrollTop = window.scrollY || document.documentElement.scrollTop;
   const remaining =
     document.documentElement.scrollHeight - (scrollTop + window.innerHeight);
-  if (remaining < 300) {
+  if (remaining < 300 && !mobileLoadState.failed) {
     loadMoreMobile();
   }
 };
@@ -584,6 +579,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  listRevision++;
   window.removeEventListener('scroll', handleMobileScroll);
 });
 
@@ -877,9 +873,17 @@ const tableReload = () => {
       <!-- 手机端滚动加载提示 -->
       <div v-if="isMobile" class="mobile-load-tip">
         <span v-if="mobileLoadState.loading">加载中...</span>
-        <span v-else-if="mobileLoadState.finished && mobileLoadState.total > 0">
-          已经到底啦
-        </span>
+        <Button
+          v-else-if="mobileLoadState.next || mobileLoadState.failed"
+          type="link"
+          :aria-label="
+            mobileLoadState.failed ? '重试加载运动记录' : '加载更多运动记录'
+          "
+          @click="mobileLoadState.next ? loadMoreMobile() : gridApi.reload()"
+        >
+          {{ mobileLoadState.failed ? '加载失败，重试' : '加载更多' }}
+        </Button>
+        <span v-else-if="mobileLoadState.hasRows">已经到底啦</span>
       </div>
     </Card>
 

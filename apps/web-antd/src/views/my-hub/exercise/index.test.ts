@@ -11,6 +11,10 @@ const mocks = vi.hoisted(() => ({
   dictionary: vi.fn(),
   render: vi.fn(),
   gridOptions: undefined as any,
+  mobile: false,
+  reload: vi.fn(),
+  loadData: vi.fn(),
+  getTableData: vi.fn(),
 }));
 vi.mock('#/api/core/exerciseRecord', () => ({
   query: mocks.query,
@@ -25,7 +29,7 @@ const directory = (items: any[]) => [
 ];
 vi.mock('@vben/preferences', async () => {
   const { ref } = await import('vue');
-  return { usePreferences: () => ({ isMobile: ref(false) }) };
+  return { usePreferences: () => ({ isMobile: ref(mocks.mobile) }) };
 });
 vi.mock('@vben/plugins/echarts', () => ({
   EchartsUI: { template: '<div />' },
@@ -42,7 +46,7 @@ vi.mock('#/adapter/vxe-table', () => ({
           <slot name="exerciseType" :row="{ exerciseTypeId: '9223372036854775002' }" />
         </div>`,
       },
-      { reload: vi.fn() },
+      { reload: mocks.reload, grid: mocks },
     ];
   },
 }));
@@ -92,7 +96,7 @@ beforeEach(() => {
   mocks.dictionary.mockResolvedValue(
     directory([{ id: typeId, dictLabel: '跑步', isEnabled: 1 }]),
   );
-  mocks.query.mockResolvedValue({
+  mocks.query.mockReset().mockResolvedValue({
     items: [
       {
         id: '9223372036854775100',
@@ -121,6 +125,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   wrapper.unmount();
+  mocks.mobile = false;
   vi.useRealTimers();
 });
 
@@ -393,4 +398,79 @@ it('切换运动筛选后，先发后到的旧列表不能盖掉当前筛选', a
   const current = await queryPage(1, { exerciseTypeId: typeId });
   resolve({ items: [], total: 0 });
   expect(await older).toEqual(current);
+});
+
+it('窄屏明细未知总数可续页，保留失败页，按实际行数去重并停止', async () => {
+  wrapper.unmount();
+  mocks.mobile = true;
+  wrapper = mount(Exercise);
+  const first = { id: '9007199254740993' };
+  const second = { id: '9007199254740994' };
+  mocks.getTableData.mockReturnValue({ fullData: [first] });
+  mocks.query
+    .mockResolvedValueOnce({ items: [first], total: null })
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce({ items: [first, second], total: 2 });
+  await queryPage();
+  const scroll = () => window.dispatchEvent(new Event('scroll'));
+  scroll();
+  await flushPromises();
+  scroll();
+  expect(mocks.query).toHaveBeenCalledTimes(2);
+  await wrapper.get('button[aria-label="重试加载运动记录"]').trigger('click');
+  await flushPromises();
+  scroll();
+  expect(mocks.loadData).toHaveBeenCalledWith([first, second]);
+  expect(mocks.query.mock.calls.map(([args]) => args.page)).toEqual([1, 2, 2]);
+});
+
+it('窄屏切换筛选后，旧续页失败不能干扰新请求或继续请求旧页', async () => {
+  wrapper.unmount();
+  mocks.mobile = true;
+  wrapper = mount(Exercise);
+  let rejectOld!: (error: Error) => void;
+  let finishNew!: (value: unknown) => void;
+  mocks.query
+    .mockResolvedValueOnce({ items: [{ id: '1' }], total: 3 })
+    .mockReturnValueOnce(
+      new Promise((_, reject) => {
+        rejectOld = reject;
+      }),
+    )
+    .mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishNew = resolve;
+      }),
+    );
+  await queryPage();
+  window.dispatchEvent(new Event('scroll'));
+  const current = queryPage(1, { description: '新条件' });
+  rejectOld(new Error('offline'));
+  await flushPromises();
+  window.dispatchEvent(new Event('scroll'));
+  finishNew({ items: [], total: null });
+  await current;
+  window.dispatchEvent(new Event('scroll'));
+  expect(mocks.query.mock.calls.map(([args]) => args.page)).toEqual([1, 2, 1]);
+  expect(wrapper.find('button[aria-label="重试加载运动记录"]').exists()).toBe(
+    false,
+  );
+  expect(mocks.loadData).not.toHaveBeenCalled();
+});
+
+it('窄屏首屏失败允许主动重试，不把失败视作末页或触发续页', async () => {
+  wrapper.unmount();
+  mocks.mobile = true;
+  wrapper = mount(Exercise);
+  mocks.query.mockRejectedValueOnce(new Error('offline'));
+  await expect(queryPage()).rejects.toThrow('offline');
+  window.dispatchEvent(new Event('scroll'));
+  expect(mocks.query).toHaveBeenCalledTimes(1);
+  expect(wrapper.text()).not.toContain('已经到底啦');
+  await wrapper.get('button[aria-label="重试加载运动记录"]').trigger('click');
+  expect(mocks.reload).toHaveBeenCalledOnce();
+  await queryPage();
+  expect(wrapper.find('button[aria-label="重试加载运动记录"]').exists()).toBe(
+    false,
+  );
 });
