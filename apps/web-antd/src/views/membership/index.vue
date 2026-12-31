@@ -420,12 +420,6 @@ const formatAmount = (value?: number) => Number(value ?? 0).toFixed(2);
             >
               {{ getStatusMeta(item.status).label }}
             </ATag>
-            <ATag class="m-0 border-0 font-medium">
-              <span class="inline-flex items-center gap-1">
-                <IconifyIcon :icon="getCategoryMeta(item.category).icon" />
-                {{ getCategoryMeta(item.category).label }}
-              </span>
-            </ATag>
           </div>
 
           <!-- 到期信息 -->
