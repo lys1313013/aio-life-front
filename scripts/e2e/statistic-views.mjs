@@ -353,6 +353,7 @@ try {
         await choose('预览字段', '运动数量');
         await button('预览运动项目').click();
         await button('胸部训练 / 模拟俯卧撑').click();
+        await expect(button('预览运动项目')).toHaveText('模拟俯卧撑');
         await button('预览').click();
         await expect(
           page.getByRole('status').filter({ hasText: '42' }),
@@ -391,6 +392,7 @@ try {
         await choose('筛选字段 1', '训练项目');
         await button('筛选值 1').click();
         await button('胸部训练 / 模拟俯卧撑').click();
+        await expect(button('筛选值 1')).toHaveText('模拟俯卧撑');
         await page.getByLabel('单项要求 1', { exact: true }).fill('50');
         await page.getByLabel('本期要求', { exact: true }).fill('3');
         await button('手动记录').click();

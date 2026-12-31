@@ -5,7 +5,7 @@ import { computed, onMounted, ref } from 'vue';
 
 import { CloseCircleFilled, DownOutlined } from '@ant-design/icons-vue';
 
-import { exercisePath, useExerciseTypes } from '#/utils/exercise-types';
+import { useExerciseTypes } from '#/utils/exercise-types';
 
 import ExerciseTypePicker from './ExerciseTypePicker.vue';
 
@@ -23,7 +23,9 @@ const emit = defineEmits<{ 'update:value': [id: string | undefined] }>();
 const open = ref(false);
 const { types: ownTypes, load, loading, failed } = useExerciseTypes();
 const options = computed(() => props.types ?? ownTypes.value);
-const selected = computed(() => exercisePath(options.value, props.value));
+const selected = computed(
+  () => options.value.find((item) => item.id === props.value)?.dictLabel,
+);
 onMounted(() => {
   if (!props.types) void load();
 });

@@ -200,9 +200,7 @@ try {
         await button(page, '每日运动量类型').click();
         await expect(button(modal, '腿臀训练')).toHaveCount(0);
         await button(modal, '走跑与户外 / 健走').click();
-        await expect(button(page, '每日运动量类型')).toContainText(
-          '走跑与户外 / 健走',
-        );
+        await expect(button(page, '每日运动量类型')).toHaveText('健走');
         await button(page, '清除运动筛选').click();
         await expect(page.locator('.total-amount').last()).toHaveText('3条');
         await button(page, '新增').click();
@@ -233,7 +231,7 @@ try {
           modal.getByText('走跑与户外', { exact: true }),
         ).toBeVisible();
         await button(modal, '走跑与户外 / 健走').click();
-        await expect(field).toHaveText('走跑与户外 / 健走');
+        await expect(field).toHaveText('健走');
         await form.getByRole('spinbutton').fill('22');
         await form.getByRole('button', { name: /^保\s*存$/ }).click();
         await expect(form).toHaveCount(0);
