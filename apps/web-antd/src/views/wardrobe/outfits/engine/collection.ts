@@ -234,6 +234,13 @@ export function useCollection(api: OutfitApi, pageSize = 20) {
     return load(1, page.value);
   }
 
+  function ordered(next: Look[]) {
+    if (!current.value || filters.value.sort) return;
+    // 移动可能跨过其他场景已加载的页边界，只保留当前筛选的连续结果。
+    invalidate();
+    current.value.rows = next;
+  }
+
   function saved(
     value: WardrobeOutfitVO,
     options: { categories?: Category[]; stale?: boolean } = {},
@@ -265,20 +272,25 @@ export function useCollection(api: OutfitApi, pageSize = 20) {
       f.scene?.length ||
       f.sort ||
       f.itemId ||
+      (!old && value.hasCustomOrder) ||
       (hasMore.value && old?.scene.some((s) => !row.scene.includes(s)))
     ) {
       void refresh();
       return;
     }
-    result.rows = [row, ...rows.value.filter((p) => p.id !== row.id)].slice(
-      0,
-      page.value * pageSize,
-    );
+    if (!value.hasCustomOrder) {
+      result.rows = [row, ...rows.value.filter((p) => p.id !== row.id)].slice(
+        0,
+        page.value * pageSize,
+      );
+    }
     if (!old) result.total++;
-    const labels = hasMore.value
-      ? [...row.scene, ...scenes.value]
-      : rows.value.flatMap((p) => p.scene);
-    scenes.value = [...new Set(labels)];
+    // 场景按最近使用排列，不能从手动调整过的卡片顺序反推。
+    const labels = [...new Set([...row.scene, ...scenes.value])];
+    const used = hasMore.value
+      ? null
+      : new Set(rows.value.flatMap((p) => p.scene));
+    scenes.value = used ? labels.filter((label) => used.has(label)) : labels;
   }
   async function remove(row: Look) {
     if (removing.value.includes(row.id)) return;
@@ -312,6 +324,7 @@ export function useCollection(api: OutfitApi, pageSize = 20) {
     scenes,
     filters,
     page,
+    pageSize,
     total,
     pending,
     failure,
@@ -328,6 +341,7 @@ export function useCollection(api: OutfitApi, pageSize = 20) {
     more,
     retry,
     refresh,
+    ordered,
     saved,
     remove,
     clear,

@@ -155,6 +155,15 @@ export function summary(look: Look) {
     .filter(Boolean)
     .join(' · ');
 }
+/** 未命名的搭配用选品辨认，展示文案不写回原搭配。 */
+export function outfitOrderRow(look: Look) {
+  return {
+    id: look.id,
+    name: look.name || look.pieces.map(({ item }) => item.name).join('、'),
+    detail: summary(look),
+    look,
+  };
+}
 export function toggle(values: string[], value: string) {
   return values.includes(value)
     ? values.filter((s) => s !== value)

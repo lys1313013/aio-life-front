@@ -3,7 +3,7 @@ import type { Collection } from './engine/collection';
 import type { Start } from './engine/editor';
 import type { Filters, Look } from './engine/model';
 
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 
 import { EllipsisOutlined, SearchOutlined } from '@ant-design/icons-vue';
 import {
@@ -17,15 +17,41 @@ import {
   Spin,
 } from 'ant-design-vue';
 
+import { outfitApi } from '#/api/wardrobe/outfits';
+import ItemOrderButton from '#/components/ItemOrderButton.vue';
 import ItemPreferenceStatus from '#/components/ItemPreferenceStatus.vue';
 import { itemRating } from '#/constants/item-rating';
 
-import { seasonNames, summary, toggle } from './engine/model';
+import {
+  outfitOrderRow,
+  readLook,
+  seasonNames,
+  summary,
+  toggle,
+} from './engine/model';
 import OutfitBoard from './OutfitBoard.vue';
 
 const props = defineProps<{ related: string; shelf: Collection }>();
 const emit = defineEmits<{ clear: []; open: [start: Start] }>();
 const confirming = ref('');
+const orderRows = computed(() =>
+  props.shelf.rows.map((look) => outfitOrderRow(look)),
+);
+async function loadOrderPage(page: number) {
+  const result = await outfitApi.page({
+    ...props.shelf.filters,
+    page,
+    pageSize: props.shelf.pageSize,
+  });
+  if (!Array.isArray(result.items)) throw new Error('搭配列表异常');
+  return {
+    items: result.items.map((row) => outfitOrderRow(readLook(row))),
+    total: result.total,
+  };
+}
+function applyOrder(rows: ReturnType<typeof outfitOrderRow>[]) {
+  props.shelf.ordered(rows.map((row) => row.look));
+}
 const sortOptions = [
   { value: 'RATING_DESC', label: '喜爱度从高到低' },
   { value: 'RATING_ASC', label: '喜爱度从低到高' },
@@ -69,13 +95,35 @@ async function remove(row: Look) {
         </button>
       </div>
       <Select
+        aria-label="搭配排序"
         class="sort"
         :options="sortOptions"
         :value="shelf.filters.sort"
         allow-clear
-        placeholder="默认排序"
+        placeholder="列表顺序"
         @update:value="sort"
       />
+      <ItemOrderButton
+        label="搭配"
+        resource="/wardrobe/outfits"
+        :items="orderRows"
+        :last-page="shelf.page"
+        :page-size="shelf.pageSize"
+        :total="shelf.total"
+        :load-page="loadOrderPage"
+        :disabled="
+          shelf.pending || !!shelf.failure || shelf.removing.length > 0
+        "
+        :temporary-sort="!!shelf.filters.sort"
+        @ordered="applyOrder"
+      >
+        <template #cover="{ row }">
+          <span class="size-11 shrink-0" aria-hidden="true">
+            <OutfitBoard :look="row.look" />
+          </span>
+        </template>
+        <template #default="{ row }">{{ row.detail }}</template>
+      </ItemOrderButton>
       <Input
         class="search"
         allow-clear

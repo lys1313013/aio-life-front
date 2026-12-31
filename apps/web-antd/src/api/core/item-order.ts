@@ -8,7 +8,8 @@ export type OrderResource =
   | '/device'
   | '/household/items'
   | '/membership'
-  | '/wardrobe/items';
+  | '/wardrobe/items'
+  | '/wardrobe/outfits';
 
 type ItemMoveReq = ApiRequests['ItemMoveReq'];
 

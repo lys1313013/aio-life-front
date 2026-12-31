@@ -88,6 +88,7 @@ function describe(body, id, version) {
   return {
     ...body,
     id,
+    hasCustomOrder: false,
     version,
     items: body.items.map(({ itemId, ...rest }) => ({
       ...rest,
@@ -142,6 +143,8 @@ const mocks = {
 const errors = [];
 const queries = [];
 const writes = [];
+const moves = [];
+let failMove = false;
 let conflict = false;
 let failCollection = false;
 let looks = [];
@@ -179,11 +182,29 @@ await page.route(`${origin}/api/**`, async (route) => {
         !p.has('scene') ||
         p.getAll('scene').some((s) => row.scene?.includes(s)),
     );
+    const number = Number(p.get('page'));
+    const size = Number(p.get('pageSize'));
     return ok({
-      items: selected,
+      items: selected.slice((number - 1) * size, number * size),
       total: selected.length,
-      scenes: [...new Set(filtered.flatMap((r) => r.scene ?? []))],
+      scenes:
+        number === 1
+          ? [...new Set(filtered.flatMap((r) => r.scene ?? []))]
+          : null,
     });
+  }
+  if (path === '/wardrobe/outfits/order' && req.method() === 'PUT') {
+    const move = req.postDataJSON();
+    moves.push(move);
+    if (failMove) return fail('调整搭配失败');
+    const [source] = looks.splice(
+      looks.findIndex((row) => row.id === move.id),
+      1,
+    );
+    const target = looks.findIndex((row) => row.id === move.targetId);
+    looks.splice(target + (move.after ? 1 : 0), 0, source);
+    for (const row of looks) row.hasCustomOrder = true;
+    return ok(looks.map((row) => row.id));
   }
   if (path === '/wardrobe/outfits' && req.method() === 'POST') {
     const data = req.postDataJSON();
@@ -471,6 +492,76 @@ try {
   await modal.locator('[data-modal-confirm]').click();
   await expect(unnamed).toHaveCount(2);
   assert.equal(writes.at(-1).name, null);
+
+  const base = looks[0];
+  looks = Array.from({ length: 42 }, (_, index) => ({
+    ...base,
+    id: String(9_007_199_254_740_993n + BigInt(index)),
+    name: index === 1 ? null : `套装${index + 1}`,
+    items: base.items.slice(0, 2),
+    scene: ['通勤'],
+  }));
+  const start = queries.length;
+  await button(page, '清除关联衣物').click();
+  const cards = page.locator('.look .open');
+  await expect(cards).toHaveCount(20);
+  await button(page, '加载更多').click();
+  await expect(cards).toHaveCount(40);
+  const adjust = button(page, '调整搭配顺序');
+  await adjust.click();
+  const order = page.getByRole('dialog', { name: '调整搭配顺序' });
+  const handles = order.locator('.order-handle');
+  await expect(handles).toHaveCount(40);
+  await expect(order.locator('[data-order-group="1"]')).toHaveCount(0);
+  await expect(handles.nth(1)).toContainText(base.items[0].item.name);
+  await expect(handles.nth(1).locator('.outfit-board .piece')).toHaveCount(2);
+  await expect(handles.nth(1)).toBeEnabled();
+  await handles
+    .nth(1)
+    .dragTo(handles.first(), { targetPosition: { x: 60, y: 5 } });
+  await expect(handles.nth(1)).toContainText('套装1');
+  await expect(order.getByRole('list')).toHaveAttribute('aria-busy', 'false');
+  assert.deepEqual(moves, [
+    { id: '9007199254740994', targetId: '9007199254740993', after: false },
+  ]);
+  await viewport(1440, 940, 'light', 'order');
+  failMove = true;
+  await button(order, '上移：套装1').click();
+  await expect(page.getByText('调整搭配失败').first()).toBeVisible();
+  await expect(handles.nth(1)).toContainText('套装1');
+  failMove = false;
+  failCollection = true;
+  await order.getByText('加载下一页').click();
+  await expect(order.getByText('重试下一页')).toBeVisible();
+  failCollection = false;
+  await order.getByText('重试下一页').click();
+  await expect(handles).toHaveCount(42);
+  await handles.nth(40).press('ArrowUp');
+  await expect(handles.nth(39)).toContainText('套装41');
+  await expect(order.getByRole('list')).toHaveAttribute('aria-busy', 'false');
+  await order.getByRole('button', { name: /关\s*闭/ }).click();
+  await expect(order).toHaveCount(0);
+  await expect(cards.first()).toHaveAttribute('aria-label', '打开搭配');
+  await expect(cards.nth(39)).toContainText('套装41');
+  await button(page, '加载更多').click();
+  await expect(cards.nth(40)).toContainText('套装40');
+  assert.deepEqual(
+    queries.slice(start).map((p) => p.get('page')),
+    ['1', '2', '3', '3', '3'],
+  );
+  await page.locator('.shelf .sort').click();
+  await page
+    .locator('.ant-select-item-option')
+    .getByText('喜爱度从高到低')
+    .click();
+  await expect.poll(() => queries.at(-1).get('sort')).toBe('RATING_DESC');
+  await expect(adjust).toBeDisabled();
+  await page.locator('.shelf .sort').hover();
+  await page.locator('.shelf .ant-select-clear').click();
+  await expect(adjust).toBeEnabled();
+  await expect(page.getByText('读取场景失败').first()).toBeHidden();
+  await expect(cards.first()).toHaveAttribute('aria-label', '打开搭配');
+  await viewport(390, 844, 'dark', 'order-narrow');
   assert.deepEqual(errors, []);
   console.log(`PASS wardrobe outfits, writes=${writes.length}`);
 } catch (error) {

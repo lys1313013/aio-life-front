@@ -42,6 +42,7 @@ const props = defineProps<{
   disabled?: boolean;
   items: T[];
   label: string;
+  lastPage?: number;
   loadPage?: (page: number) => Promise<PageResult<T>>;
   page?: number;
   pageSize?: number;
@@ -54,7 +55,9 @@ const open = ref(false);
 const container = ref<HTMLElement>();
 const rows = shallowRef<T[]>([]);
 const groupName = useId();
-const supportsPin = computed(() => props.resource !== '/household/items');
+const supportsPin = computed(
+  () => !['/household/items', '/wardrobe/outfits'].includes(props.resource),
+);
 const pinnedCount = computed(
   () => rows.value.filter((row) => row.isPinned === 1).length,
 );
@@ -95,7 +98,9 @@ let revision = 0;
 function show() {
   revision++;
   rows.value = [...props.items];
-  first.value = last.value = props.page ?? 1;
+  first.value = props.page ?? 1;
+  // 逐页追加的列表可能已经加载了多页，继续从末页向后读。
+  last.value = props.lastPage ?? first.value;
   more.value =
     !!props.loadPage && last.value * (props.pageSize ?? 0) < (props.total ?? 0);
   failedPage.value = 0;
@@ -287,7 +292,7 @@ watch(
 <template>
   <Button
     :aria-label="`调整${label}顺序`"
-    :title="temporarySort ? '请先取消价格或喜爱度排序' : '拖动调整顺序'"
+    :title="temporarySort ? '请先恢复列表顺序' : '拖动调整顺序'"
     :disabled="
       disabled ||
       temporarySort ||
