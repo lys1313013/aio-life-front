@@ -12,6 +12,9 @@ const calendar = computed(() =>
 const fixed = computed(() =>
   ['links', 'weread', 'weread-stats'].includes(props.kind),
 );
+const media = computed(
+  () => props.kind === 'reading' || props.kind === 'movie',
+);
 const rows = computed(() => businessSkeleton(props.kind));
 </script>
 
@@ -42,7 +45,7 @@ const rows = computed(() => businessSkeleton(props.kind));
     <div
       class="flex min-h-0 flex-col"
       :class="[
-        { invisible: retry, 'pt-1': kind === 'movie' },
+        { invisible: retry },
         kind === 'time' || fixed || calendar ? 'flex-1' : 'md:flex-1',
       ]"
       aria-hidden="true"
@@ -84,16 +87,19 @@ const rows = computed(() => businessSkeleton(props.kind));
         ></span>
       </div>
       <div
-        v-else-if="kind === 'reading' || kind === 'weread'"
-        class="flex justify-around gap-2 pt-2"
+        v-else-if="media || kind === 'weread'"
+        class="flex gap-2 overflow-hidden pt-2"
         :class="
-          kind === 'reading' ? 'h-[107px] md:h-[92px] lg:h-[107px]' : 'h-36'
+          media
+            ? 'my-auto h-[152px] md:h-[188px] lg:h-[218px]'
+            : 'h-36 justify-around'
         "
       >
         <span
-          v-for="i in 3"
+          v-for="i in media ? 6 : 3"
           :key="i"
           class="aspect-[2/3] rounded bg-muted"
+          :class="{ 'shrink-0': media }"
         ></span>
       </div>
       <BusinessCardSkeleton
@@ -106,7 +112,6 @@ const rows = computed(() => businessSkeleton(props.kind));
         "
         :class="{ 'member-placeholder': kind === 'membership' }"
         :goal="kind === 'goal'"
-        :media="kind === 'movie'"
       />
     </div>
     <button

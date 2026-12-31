@@ -3,6 +3,8 @@ import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import { useEventBus } from '@vueuse/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { useMediaTimeChanges } from '#/composables/useMediaTimeChanges';
+
 import BusinessCards from './BusinessCards.vue';
 import BusinessListCard from './BusinessListCard.vue';
 
@@ -202,10 +204,16 @@ beforeEach(() => {
   mocks.readPage.mockResolvedValue({ items: [read], total: 1 });
   mocks.moviePage.mockResolvedValue({ items: [movie], total: 1 });
   mocks.readUpdate.mockImplementation(async () => {
-    mocks.readPage.mockResolvedValue({ items: [], total: 0 });
+    mocks.readPage.mockResolvedValue({
+      items: [{ ...read, status: 'completed' }],
+      total: 1,
+    });
   });
   mocks.movieUpdate.mockImplementation(async () => {
-    mocks.moviePage.mockResolvedValue({ items: [], total: 0 });
+    mocks.moviePage.mockResolvedValue({
+      items: [{ ...movie, status: 'completed' }],
+      total: 1,
+    });
   });
 });
 describe('首页复用阅读观影编辑器闭环', () => {
@@ -213,26 +221,16 @@ describe('首页复用阅读观影编辑器闭环', () => {
     ['阅读', '首页阅读', mocks.readPage, mocks.readUpdate, read],
     ['观影', '首页观影', mocks.moviePage, mocks.movieUpdate, movie],
   ] as const)(
-    '%s 在首页修改为完成，只提交状态并自动移出对应卡片',
+    '%s 在首页修改为完成，只提交状态并按卡片范围刷新',
     async (label, title, page, update, record) => {
       const wrapper = mount(BusinessCards);
       await flushPromises();
-      if (label === '阅读') {
-        for (const status of ['in_progress', 'not_started']) {
-          expect(page).toHaveBeenCalledWith({
-            statuses: [status],
-            page: 1,
-            pageSize: 20,
-          });
-        }
-      } else {
-        expect(page).toHaveBeenCalledWith({
-          statuses: ['not_started', 'in_progress'],
-          inProgressFirst: true,
-          page: 1,
-          pageSize: 20,
-        });
-      }
+      expect(page).toHaveBeenCalledExactlyOnceWith({
+        statuses: ['in_progress', 'not_started', 'completed'],
+        ...(label === '阅读' ? { homeOrder: true } : { inProgressFirst: true }),
+        page: 1,
+        pageSize: 20,
+      });
       await wrapper.get(`[aria-label="编辑${title}"]`).trigger('click');
       await vi.waitFor(() =>
         expect(wrapper.find('select[aria-label="状态"]').exists()).toBe(true),
@@ -244,9 +242,12 @@ describe('首页复用阅读观影编辑器闭环', () => {
         id: record.id,
         status: 'completed',
       });
-      expect(wrapper.find(`section[aria-label="${label}"]`).exists()).toBe(
-        false,
-      );
+      expect(page).toHaveBeenCalledTimes(2);
+      expect(
+        wrapper
+          .find(`section[aria-label="${label}"] [aria-label="编辑${title}"]`)
+          .exists(),
+      ).toBe(true);
       const remaining = label === '阅读' ? '观影' : '阅读';
       expect(wrapper.find(`section[aria-label="${remaining}"]`).exists()).toBe(
         true,
@@ -337,7 +338,7 @@ describe('首页卡片显示规则', () => {
     },
   );
 
-  it('复用各自菜单图标与颜色，阅读和观影隐藏进度但保留状态', async () => {
+  it('复用各自菜单图标与颜色，阅读和观影均隐藏状态和进度', async () => {
     const wrapper = mount(BusinessCards);
     await flushPromises();
     const cards = wrapper.findAllComponents(BusinessListCard);
@@ -355,18 +356,36 @@ describe('首页卡片显示规则', () => {
     ).toBe('ant-design:gift-outlined');
     expect(
       cards.find((card) => card.props('title') === '阅读')?.props('media'),
-    ).toBe(true);
+    ).toBe('reading');
     expect(
       cards.find((card) => card.props('title') === '观影')?.props('media'),
-    ).toBe(true);
+    ).toBe('movie');
     expect(
       cards.find((card) => card.props('title') === '会员')?.props('media'),
-    ).toBe(false);
-    expect(wrapper.text()).toContain('在读');
-    expect(wrapper.text()).toContain('在看');
+    ).toBeUndefined();
+    expect(wrapper.text()).not.toContain('在读');
+    expect(wrapper.text()).not.toContain('在看');
     expect(wrapper.text()).not.toContain('30 / 100');
     expect(wrapper.text()).not.toContain('3 / 10');
   });
+  it.each([
+    [undefined, 1, 2, 1],
+    [undefined, 2, 1, 2],
+    [2, undefined, 1, 2],
+    [2, 2, 1, 2],
+    [1, 2, 2, 2],
+    [undefined, undefined, 1, 1],
+  ] as const)(
+    '时迹关联从 %s 变为 %s 只刷新受影响的卡片一次',
+    async (previous, current, books, movies) => {
+      mount(BusinessCards);
+      await flushPromises();
+      useMediaTimeChanges().notify(previous, current);
+      await flushPromises();
+      expect(mocks.readPage).toHaveBeenCalledTimes(books);
+      expect(mocks.moviePage).toHaveBeenCalledTimes(movies);
+    },
+  );
   it('列表首次固定订阅后只刷新原本隐藏的会员卡片', async () => {
     const wrapper = mount(BusinessCards);
     await flushPromises();

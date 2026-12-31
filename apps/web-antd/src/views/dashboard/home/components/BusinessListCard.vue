@@ -31,10 +31,9 @@ import {
   goalProgressColor,
   goalRingDasharray,
 } from './business-card-data';
-import BusinessCardCover from './BusinessCardCover.vue';
 import BusinessCardSkeleton from './BusinessCardSkeleton.vue';
 import CardRefreshIndicator from './CardRefreshIndicator.vue';
-import ReadingShelves from './ReadingShelves.vue';
+import MediaShelf from './MediaShelf.vue';
 
 const props = defineProps<{
   dragOrder?: boolean;
@@ -43,9 +42,8 @@ const props = defineProps<{
   icon: Component | string;
   iconColor?: string;
   locked?: boolean;
-  media?: boolean;
+  media?: 'movie' | 'reading';
   membership?: boolean;
-  readingShelves?: boolean;
   reorder?: (ids: string[]) => Promise<unknown>;
   skeletonCount?: number;
   skeletonRowHeight?: number;
@@ -83,7 +81,7 @@ const sortDisabled = computed(
 );
 let suppressClickUntil = 0;
 const scrollRef = ref<HTMLElement>();
-const shelvesRef = ref<InstanceType<typeof ReadingShelves>>();
+const shelfRef = ref<InstanceType<typeof MediaShelf>>();
 let generation = 0;
 let mutation = 0;
 let active = true;
@@ -159,15 +157,15 @@ async function load(reset = false) {
   if (
     !error.value &&
     hasMore.value &&
-    (props.readingShelves
-      ? shelvesRef.value?.needsMore()
+    (props.media
+      ? shelfRef.value?.needsMore()
       : el && el.scrollHeight <= el.clientHeight)
   )
     void load();
 }
 
 function onScroll() {
-  if (props.readingShelves) return;
+  if (props.media) return;
   const el = scrollRef.value;
   if (
     !error.value &&
@@ -314,7 +312,8 @@ watch(
 
 function resume() {
   if (!active || document.visibilityState === 'hidden' || busyId.value) return;
-  if (error.value) void load();
+  if (firstPageLoadedAt === 0 && initialized.value) void load(true);
+  else if (error.value) void load();
   else if (!initialized.value || Date.now() - firstPageLoadedAt >= MAX_AGE)
     void load(true);
 }
@@ -364,9 +363,8 @@ defineExpose({
     v-if="visible"
     class="business-list-card flex h-auto min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-border bg-card text-card-foreground md:h-[250px] lg:h-[280px]"
     :class="{
-      'media-list-card': media && !readingShelves,
       'membership-card': membership,
-      'reading-list-card': readingShelves,
+      'media-list-card': media,
     }"
     :style="{ maxHeight: `${BUSINESS_CARD_MAX_HEIGHT}px` }"
     :aria-label="title"
@@ -393,7 +391,7 @@ defineExpose({
       <div v-if="!locked" class="flex items-center">
         <CardRefreshIndicator
           v-if="loading && items.length > 0 && !loadingMore"
-          :class="readingShelves ? 'absolute right-full mr-1' : 'mr-1'"
+          :class="media ? 'absolute right-full mr-1' : 'mr-1'"
         />
         <button
           type="button"
@@ -419,34 +417,33 @@ defineExpose({
       ref="scrollRef"
       class="business-card-scroll relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-2.5 sm:px-3"
       :style="
-        !readingShelves && items.length === 0
+        !media && items.length === 0
           ? {
               minHeight: membership
                 ? 'calc(4 * var(--membership-row-height) + var(--business-card-bottom-padding))'
-                : media
-                  ? 'calc(var(--media-row-height) + var(--business-card-bottom-padding))'
-                  : `calc(${(skeletonRowHeight || 64) * (skeletonCount || 1)}px + var(--business-card-bottom-padding))`,
+                : `calc(${(skeletonRowHeight || 64) * (skeletonCount || 1)}px + var(--business-card-bottom-padding))`,
             }
           : {}
       "
       :class="{
-        'pt-1': media && !readingShelves,
-        'reading-card-scroll': readingShelves,
-        'reading-card-placeholder': readingShelves && items.length === 0,
+        'media-card-scroll': media,
+        'media-card-placeholder': media && items.length === 0,
       }"
       @scroll="onScroll"
     >
-      <ReadingShelves
-        v-if="readingShelves"
-        ref="shelvesRef"
+      <MediaShelf
+        v-if="media && (!error || items.length > 0)"
+        ref="shelfRef"
         :items="items"
-        :icon="icon"
+        :kind="media"
         :loading="loading"
         :loading-more="loadingMore"
+        :page-error="error && errorPage > 1"
+        @retry="load()"
         @edit="emit('edit', $event)"
         @more="!error && load()"
       />
-      <div v-else ref="orderRef" :class="{ 'media-row-grid': media }">
+      <div v-else-if="!media" ref="orderRef">
         <div
           v-for="(item, index) in items"
           :key="item.id"
@@ -461,7 +458,6 @@ defineExpose({
             :class="{
               'goal-row': goal,
               'membership-row': item.membership,
-              'media-row': item.media,
             }"
             :disabled="!!busyId"
             :aria-label="`编辑${item.title}`"
@@ -505,13 +501,6 @@ defineExpose({
                 >{{ item.progressPercent }}%</span
               >
             </span>
-            <BusinessCardCover
-              v-else-if="item.media"
-              class="media-cover"
-              :file-id="item.fileId"
-              :fallback-file-id="item.coverUrl"
-              :icon="icon"
-            />
             <span
               v-else-if="item.emoji"
               class="flex w-8 shrink-0 justify-center text-2xl"
@@ -532,21 +521,13 @@ defineExpose({
             <span class="min-w-0 flex-1">
               <span
                 class="line-clamp-2 break-words text-sm font-medium"
-                :class="item.media || goal ? 'leading-4' : 'leading-5'"
+                :class="goal ? 'leading-4' : 'leading-5'"
                 >{{ item.title }}</span
               >
               <span
                 class="mt-1 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground"
                 :class="{ 'flex-wrap': item.progressPercent !== undefined }"
               >
-                <span
-                  v-if="item.media"
-                  class="size-1 shrink-0 rounded-full"
-                  :class="
-                    item.inProgress ? 'bg-primary/70' : 'bg-muted-foreground/40'
-                  "
-                  aria-hidden="true"
-                ></span>
                 <span class="truncate">{{ item.subtitle }}</span>
                 <span
                   v-if="item.dueDate"
@@ -629,33 +610,26 @@ defineExpose({
         </div>
       </div>
       <BusinessCardSkeleton
-        v-if="!readingShelves && loading && items.length === 0"
+        v-if="!media && loading && items.length === 0"
         :goal="goal"
-        :media="media"
         :count="skeletonCount || 1"
         :row-height="
-          membership
-            ? 'var(--membership-row-height)'
-            : media
-              ? 'var(--media-row-height)'
-              : skeletonRowHeight
+          membership ? 'var(--membership-row-height)' : skeletonRowHeight
         "
       />
       <BusinessCardSkeleton
-        v-else-if="!readingShelves && loadingMore"
-        :media="media"
+        v-else-if="!media && loadingMore"
         :count="1"
-        :row-height="media ? 'var(--media-row-height)' : undefined"
         label="加载更多"
       />
       <button
-        v-if="error"
+        v-if="error && (!media || errorPage === 1)"
         type="button"
         class="flex min-h-11 w-full items-center justify-center gap-1 text-sm text-muted-foreground"
         :class="{
           'absolute inset-x-0 top-0 bg-card/95':
             items.length > 0 && errorPage === 1,
-          'reading-card-retry': readingShelves && items.length === 0,
+          'media-card-retry': media && items.length === 0,
         }"
         :aria-label="`${title}加载失败，重试`"
         @click="load()"
@@ -680,37 +654,44 @@ defineExpose({
 
 .business-list-card {
   --business-card-bottom-padding: 10px;
-
-  container: business-card / inline-size;
 }
 
 .business-card-scroll {
   padding-bottom: var(--business-card-bottom-padding);
 }
 
-.reading-list-card {
-  --shelf-cover-height: 99px;
+.media-list-card {
+  --shelf-cover-height: 144px;
   --shelf-top-padding: 8px;
 }
 
-@media (min-width: 768px) and (max-width: 1023px) {
-  .reading-list-card {
-    --shelf-cover-height: 84px;
+@media (min-width: 768px) {
+  .media-list-card {
+    --shelf-cover-height: 180px;
   }
 }
 
-.reading-card-scroll {
+@media (min-width: 1024px) {
+  .media-list-card {
+    --shelf-cover-height: 210px;
+  }
+}
+
+.media-card-scroll {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   padding-top: var(--shelf-top-padding);
 }
 
-.reading-card-placeholder {
+.media-card-placeholder {
   min-height: calc(
     var(--shelf-cover-height) + var(--shelf-top-padding) +
       var(--business-card-bottom-padding)
   );
 }
 
-.reading-card-retry {
+.media-card-retry {
   min-height: var(--shelf-cover-height);
 }
 
@@ -753,51 +734,6 @@ defineExpose({
 @media (min-width: 1024px) {
   .membership-card {
     --membership-card-height: 280px;
-  }
-}
-
-.media-row {
-  height: var(--media-row-height, 64px);
-  gap: 10px;
-  padding-block: 4px;
-}
-
-.media-list-card {
-  --media-row-height: 64px;
-}
-
-@media (min-width: 768px) {
-  .media-list-card {
-    --media-card-height: 250px;
-
-    /* 标题 44px、边框 2px、顶部 4px，剩余高度分配给三行和底部内边距。 */
-    --media-row-height: calc(
-      (var(--media-card-height) - 50px - var(--business-card-bottom-padding)) /
-        3
-    );
-  }
-}
-
-@media (min-width: 1024px) {
-  .media-list-card {
-    --media-card-height: 280px;
-  }
-}
-
-.media-cover {
-  width: calc((var(--media-row-height, 64px) - 16px) * 2 / 3);
-  height: calc(var(--media-row-height, 64px) - 16px);
-}
-
-:deep(.media-row-grid) {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  column-gap: 12px;
-}
-
-@container business-card (min-width: 380px) {
-  :deep(.media-row-grid) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

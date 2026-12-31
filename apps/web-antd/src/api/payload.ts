@@ -3736,6 +3736,7 @@ const queryFields: Record<string, string[]> = {
   '/password/categories': [],
   '/f/{id:[a-f0-9]{64}}.{extension:png|jpg|webp|gif|bmp}': [],
   '/read-record/page': [
+    'homeOrder',
     'inProgressFirst',
     'page',
     'pageSize',

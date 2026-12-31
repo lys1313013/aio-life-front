@@ -1,8 +1,14 @@
-import type { DoubanImportPreview, DoubanImportResult } from './core/douban-import';
-import type { RankingBadgeVO } from '#/api/payload';
+import type {
+  DoubanImportPreview,
+  DoubanImportResult,
+} from './core/douban-import';
 import type { ProgressStatus } from './core/progress-status';
 
-import type { ApiRequests, ReadRecordParseVO } from '#/api/payload';
+import type {
+  ApiRequests,
+  RankingBadgeVO,
+  ReadRecordParseVO,
+} from '#/api/payload';
 
 import { pickPayload } from '#/api/payload';
 import { getQuery } from '#/api/query';
@@ -19,6 +25,7 @@ export namespace ReadRecordApi {
     title?: string;
     type?: number;
     statuses?: ProgressStatus[];
+    homeOrder?: boolean;
     inProgressFirst?: boolean;
     page?: number;
     pageSize?: number;
@@ -105,15 +112,19 @@ export namespace ReadRecordApi {
     return requestClient.get<ReadRecordVO>(`/read-record/${id}`);
   }
 
-  export function previewDoubanImport(data: ApiRequests['DoubanBookImportReq']) {
+  export function previewDoubanImport(
+    data: ApiRequests['DoubanBookImportReq'],
+  ) {
     return requestClient.post<DoubanImportPreview>(
-      '/read-record/import/douban/preview', pickPayload('DoubanBookImportReq', data),
+      '/read-record/import/douban/preview',
+      pickPayload('DoubanBookImportReq', data),
     );
   }
 
   export function importDouban(data: ApiRequests['DoubanBookImportReq']) {
     return requestClient.post<DoubanImportResult>(
-      '/read-record/import/douban', pickPayload('DoubanBookImportReq', data),
+      '/read-record/import/douban',
+      pickPayload('DoubanBookImportReq', data),
     );
   }
 

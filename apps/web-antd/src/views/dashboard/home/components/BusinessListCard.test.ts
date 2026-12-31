@@ -251,19 +251,16 @@ describe('业务首页卡片请求与滚动', () => {
     expect(wrapper.text()).toContain('记录 new');
   });
   it('紧凑列表保留全部记录，点条目编辑且触底继续分页', async () => {
-    const rows = ['1', '2', '3', '4'].map((id) => ({
-      ...row(id),
-      media: true,
-    }));
+    const rows = ['1', '2', '3', '4'].map((id) => row(id));
     const fetchPage = vi
       .fn()
       .mockResolvedValueOnce({ items: rows, hasMore: true })
       .mockResolvedValue({
-        items: [{ ...row('5'), media: true }],
+        items: [row('5')],
         hasMore: false,
       });
     const wrapper = mount(BusinessListCard, {
-      props: { title: '阅读', icon: 'book', media: true, fetchPage },
+      props: { title: '纪念日', icon: 'calendar', fetchPage },
     });
     const area = scrollArea(wrapper);
     await flushPromises();
@@ -314,113 +311,89 @@ describe('业务首页卡片请求与滚动', () => {
   });
 });
 
-describe('阅读双排书架', () => {
-  it.each([true, false])(
-    '隐藏空分组且仅保留封面，仍可通过可访问名称编辑：%s',
-    async (inProgress) => {
-      const wrapper = mount(BusinessListCard, {
-        props: {
-          title: '阅读',
-          icon: 'book',
-          media: true,
-          readingShelves: true,
-          fetchPage: vi.fn().mockResolvedValue({
-            items: [{ ...row('1'), inProgress }],
-            hasMore: false,
-          }),
-        },
-      });
-      await flushPromises();
-      expect(
-        wrapper
-          .find(`section[aria-label="${inProgress ? '在读' : '想读'}"]`)
-          .exists(),
-      ).toBe(true);
-      expect(
-        wrapper
-          .find(`section[aria-label="${inProgress ? '想读' : '在读'}"]`)
-          .exists(),
-      ).toBe(false);
-      expect(wrapper.text()).not.toContain('记录 1');
-      expect(wrapper.text()).not.toContain('暂无');
-      await wrapper.get('[aria-label="编辑记录 1"]').trigger('click');
-      expect(wrapper.emitted('edit')?.[0]?.[0]).toMatchObject({ id: '1' });
-    },
-  );
+describe.each([
+  ['reading', '阅读', '阅读书架', '在读'],
+  ['movie', '观影', '观影片单', '在看'],
+] as const)('%s 单排横滑', (media, title, label, status) => {
+  it('隐藏状态，保留封面编辑入口', async () => {
+    const wrapper = mount(BusinessListCard, {
+      props: {
+        title,
+        icon: media,
+        media,
+        fetchPage: vi.fn().mockResolvedValue({
+          items: [{ ...row('1'), subtitle: status }],
+          hasMore: false,
+        }),
+      },
+    });
+    await flushPromises();
+    expect(wrapper.findAll('.media-shelf')).toHaveLength(1);
+    expect(wrapper.text()).not.toContain(status);
+    expect(wrapper.text()).not.toContain('记录 1');
+    expect(wrapper.text()).not.toContain('暂无');
+    await wrapper.get('[aria-label="编辑记录 1"]').trigger('click');
+    expect(wrapper.emitted('edit')?.[0]?.[0]).toMatchObject({ id: '1' });
+  });
 
-  it('按状态分排，横向触边去重加载，失败保留书籍并重试原页', async () => {
+  it('首屏失败只显示重试，重试后在同一位置显示封面', async () => {
+    const fetchPage = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ items: [row('1')], hasMore: false });
+    const wrapper = mount(BusinessListCard, {
+      props: { title, icon: media, media, fetchPage },
+    });
+    await flushPromises();
+    expect(wrapper.find('.media-shelf').exists()).toBe(false);
+    await wrapper.get(`[aria-label="${title}加载失败，重试"]`).trigger('click');
+    await flushPromises();
+    expect(fetchPage.mock.calls.map(([page]) => page)).toEqual([1, 1]);
+    expect(wrapper.findAll('.media-shelf button.shelf-cover')).toHaveLength(1);
+  });
+
+  it('保留服务端顺序，横向触边去重加载，失败保留内容并重试原页', async () => {
     const first = deferred<{
       hasMore: boolean;
-      items: (ReturnType<typeof row> & { inProgress: boolean })[];
+      items: ReturnType<typeof row>[];
     }>();
     const fetchPage = vi
       .fn()
       .mockReturnValueOnce(first.promise)
       .mockRejectedValueOnce(new Error('offline'))
-      .mockResolvedValue({
-        items: [{ ...row('3'), inProgress: false }],
-        hasMore: false,
-      });
+      .mockResolvedValue({ items: [row('3')], hasMore: false });
     const wrapper = mount(BusinessListCard, {
-      props: {
-        title: '阅读',
-        icon: 'book',
-        media: true,
-        readingShelves: true,
-        fetchPage,
-      },
+      props: { title, icon: media, media, fetchPage },
     });
     await flushPromises();
-    let shelf = wrapper.get('.reading-shelf');
-    expect(
-      wrapper.findAll('[role="status"][aria-label="加载中"]'),
-    ).toHaveLength(1);
+    const shelf = wrapper.get('.media-shelf');
+    expect(shelf.attributes('role')).toBe('status');
+    expect(shelf.attributes('aria-label')).toBe('加载中');
     expect(shelf.attributes('tabindex')).toBeUndefined();
-    expect(wrapper.find('[aria-label="在读书籍"]').exists()).toBe(false);
-    expect(wrapper.find('[aria-label="想读书籍"]').exists()).toBe(false);
+    expect(shelf.findAll('.shelf-cover')).toHaveLength(6);
     Object.defineProperties(shelf.element, {
       scrollWidth: { configurable: true, value: 600 },
       clientWidth: { configurable: true, value: 300 },
       scrollLeft: { configurable: true, value: 300 },
     });
-    first.resolve({
-      items: [
-        { ...row('1'), inProgress: true },
-        { ...row('2'), inProgress: false },
-      ],
-      hasMore: true,
-    });
+    first.resolve({ items: [row('2'), row('1')], hasMore: true });
     await flushPromises();
-    expect(
-      wrapper
-        .get('[aria-label="在读书籍"]')
-        .find('[aria-label="编辑记录 1"]')
-        .exists(),
-    ).toBe(true);
-    shelf = wrapper.get('[aria-label="想读书籍"]');
-    Object.defineProperties(shelf.element, {
-      scrollWidth: { configurable: true, value: 600 },
-      clientWidth: { configurable: true, value: 300 },
-      scrollLeft: { configurable: true, value: 300 },
-    });
-    expect(shelf.find('[aria-label="编辑记录 2"]').exists()).toBe(true);
-    expect(shelf.find('[aria-label="编辑记录 1"]').exists()).toBe(false);
+    expect(shelf.attributes('aria-label')).toBe(label);
+    const titles = () =>
+      shelf
+        .findAll('button.shelf-cover')
+        .map((item) => item.attributes('aria-label'));
+    expect(titles()).toEqual(['编辑记录 2', '编辑记录 1']);
     expect(fetchPage).toHaveBeenCalledTimes(1);
     await shelf.trigger('scroll');
     await shelf.trigger('scroll');
     await flushPromises();
     expect(fetchPage.mock.calls.map((call) => call[0])).toEqual([1, 2]);
-    shelf = wrapper.get('[aria-label="想读书籍"]');
-    Object.defineProperties(shelf.element, {
-      scrollWidth: { configurable: true, value: 600 },
-      clientWidth: { configurable: true, value: 300 },
-      scrollLeft: { configurable: true, value: 300 },
-    });
-    expect(shelf.find('[aria-label="编辑记录 2"]').exists()).toBe(true);
-    await wrapper.get('[aria-label="阅读加载失败，重试"]').trigger('click');
+    expect(titles()).toEqual(['编辑记录 2', '编辑记录 1']);
+    await shelf.get(`[aria-label="${title}加载失败，重试"]`).trigger('click');
     await flushPromises();
     expect(fetchPage.mock.calls.map((call) => call[0])).toEqual([1, 2, 2]);
-    expect(shelf.find('[aria-label="编辑记录 3"]').exists()).toBe(true);
+    expect(titles()).toEqual(['编辑记录 2', '编辑记录 1', '编辑记录 3']);
     await shelf.trigger('scroll');
     expect(fetchPage).toHaveBeenCalledTimes(3);
     await wrapper.get('[aria-label="编辑记录 3"]').trigger('click');

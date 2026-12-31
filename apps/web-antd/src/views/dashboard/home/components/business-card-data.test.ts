@@ -23,14 +23,15 @@ describe('业务首页数据规则', () => {
     expect(goalRingDasharray(100)).toBeUndefined();
   });
 
-  it('分页使用数字总数，空页和末页停止，拒绝空值和不安全总数', () => {
+  it('分页使用数字总数，空页和末页停止，未知总数读到空页，拒绝不安全总数', () => {
     expect(hasMoreRecords(0, 1, 20, 0)).toBe(false);
     expect(hasMoreRecords(21, 1, 20, 20)).toBe(true);
     expect(hasMoreRecords(21, 2, 20, 1)).toBe(false);
     expect(hasMoreRecords(2_147_483_648, 1, 20, 20)).toBe(true);
     expect(hasMoreRecords(100, 2, 20, 0)).toBe(false);
+    expect(hasMoreRecords(null, 1, 20, 1)).toBe(true);
+    expect(hasMoreRecords(null, 2, 20, 0)).toBe(false);
     for (const total of [
-      null,
       -1,
       1.5,
       Number.NaN,
@@ -50,7 +51,9 @@ describe('业务首页数据规则', () => {
       ['4', '2026-10-04'],
       ['9007199254740992', '2026-10-05'],
       ['9007199254740993', '2026-10-05'],
-    ].map(([id, expiryDate]) => ({ id, expiryDate, isPinned: 1 }) as MembershipVO);
+    ].map(
+      ([id, expiryDate]) => ({ id, expiryDate, isPinned: 1 }) as MembershipVO,
+    );
     expect(sortMemberships(rows).map((row) => row.id)).toEqual([
       '2',
       '1',

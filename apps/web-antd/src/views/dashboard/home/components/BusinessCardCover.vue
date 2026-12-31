@@ -5,25 +5,46 @@ import { computed, ref, watch } from 'vue';
 
 import { VbenIcon } from '@vben/common-ui';
 
+import { useIntersectionObserver } from '@vueuse/core';
+
 import { useAuthImageUrl } from '#/composables/useAuthImageUrl';
 
 const props = defineProps<{
   fallbackFileId?: null | string;
+  fallbackTitle?: string;
   fileId?: null | string;
   icon: Component | string;
   naturalRatio?: boolean;
   publicUrl?: string;
 }>();
+const host = ref<HTMLElement>();
+const ready = ref(!props.fallbackTitle);
+if (!ready.value) {
+  // 横滑列表只预取视口附近的封面，滑出后保留已加载图片。
+  const { isSupported, stop } = useIntersectionObserver(
+    host,
+    ([entry]) => {
+      if (!entry?.isIntersecting) return;
+      ready.value = true;
+      stop();
+    },
+    { rootMargin: '160px' },
+  );
+  if (!isSupported.value) ready.value = true;
+}
 const { blobUrl, loading } = useAuthImageUrl(
-  () => props.fileId,
+  () => (ready.value ? props.fileId : undefined),
   () => props.publicUrl,
-  () => props.fallbackFileId,
+  () => (ready.value ? props.fallbackFileId : undefined),
 );
 const failed = ref(false);
 const loaded = ref(false);
 const aspectRatio = ref(2 / 3);
 const imagePending = computed(
-  () => loading.value || (!!blobUrl.value && !failed.value && !loaded.value),
+  () =>
+    !ready.value ||
+    loading.value ||
+    (!!blobUrl.value && !failed.value && !loaded.value),
 );
 watch(blobUrl, () => {
   failed.value = false;
@@ -45,6 +66,7 @@ function onError() {
 
 <template>
   <span
+    ref="host"
     class="flex shrink-0 items-center justify-center overflow-hidden"
     :class="[
       { 'image-loading-shimmer': imagePending },
@@ -54,7 +76,10 @@ function onError() {
             'bg-secondary/55 text-muted-foreground/65':
               !loading && (!blobUrl || failed),
           }
-        : 'h-12 w-8 rounded-md bg-secondary text-muted-foreground',
+        : [
+            'rounded-md bg-secondary text-muted-foreground',
+            fallbackTitle ? 'size-full' : 'h-12 w-8',
+          ],
     ]"
     :style="naturalRatio ? { aspectRatio } : undefined"
   >
@@ -67,8 +92,15 @@ function onError() {
       @load="onLoad"
       @error="onError"
     />
+    <span
+      v-else-if="fallbackTitle && ready && !loading"
+      class="flex min-w-0 flex-col items-center gap-2 px-2 text-xs"
+    >
+      <VbenIcon :icon="icon" class="size-5" aria-hidden="true" />
+      <span class="line-clamp-2 break-all">{{ fallbackTitle }}</span>
+    </span>
     <VbenIcon
-      v-else-if="!naturalRatio || !loading"
+      v-else-if="!fallbackTitle && (!naturalRatio || !loading)"
       :icon="icon"
       :class="naturalRatio ? 'size-4' : 'size-5'"
       aria-hidden="true"

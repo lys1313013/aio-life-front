@@ -34,14 +34,12 @@ export interface BusinessCardItem {
   emoji?: string;
   fileId?: string;
   coverUrl?: string;
-  media?: boolean;
   autoRenew?: boolean;
   badge?: string;
   badgeTone?: 'info' | 'warning';
   membership?: boolean;
   providerIconKey?: null | string;
   category?: string;
-  inProgress?: boolean;
   record: unknown;
 }
 
@@ -56,6 +54,7 @@ export function hasMoreRecords(
   size: number,
   received: number,
 ) {
+  if (total === null) return received > 0;
   if (typeof total !== 'number' || !Number.isSafeInteger(total) || total < 0)
     throw new Error('Invalid pagination total');
   return received > 0 && page * size < total;

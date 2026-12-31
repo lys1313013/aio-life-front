@@ -2,6 +2,7 @@
 import type { BusinessCardItem, BusinessCardPage } from './business-card-data';
 
 import type { GoalEntity } from '#/api/core/goal';
+import type { ProgressStatus } from '#/api/core/progress-status';
 import type { MembershipVO } from '#/api/membership';
 import type { AnniversaryRecord } from '#/api/my-hub/anniversary';
 
@@ -29,6 +30,7 @@ import {
 } from '#/api/my-hub/anniversary';
 import { ReadRecordApi } from '#/api/readRecord';
 import { AppModal } from '#/components/app-modal';
+import { useMediaTimeChanges } from '#/composables/useMediaTimeChanges';
 import { defaultAnniversaryIcon } from '#/constants/anniversary';
 import { useMenuVisualsStore } from '#/store/menu-visuals';
 import { useSecondaryLockStore } from '#/store/secondary-lock';
@@ -91,6 +93,42 @@ const goalStatus: Record<string, string> = {
   completed: '已完成',
   on_hold: '已搁置',
 };
+async function mediaPage(
+  kind: 'movie' | 'reading',
+  page: number,
+): Promise<BusinessCardPage> {
+  const statuses: ProgressStatus[] = [
+    'in_progress',
+    'not_started',
+    'completed',
+  ];
+  const query = {
+    statuses,
+    page,
+    pageSize: BUSINESS_CARD_PAGE_SIZE,
+  };
+  const result =
+    kind === 'movie'
+      ? await MovieApi.pageList({ ...query, inProgressFirst: true })
+      : await ReadRecordApi.pageList({ ...query, homeOrder: true });
+  return {
+    hasMore: hasMoreRecords(
+      result.total,
+      page,
+      BUSINESS_CARD_PAGE_SIZE,
+      result.items.length,
+    ),
+    items: result.items.map((row) => ({
+      id: row.id,
+      title: row.title || '未命名',
+      subtitle: '',
+      fileId: row.fileId,
+      coverUrl: row.coverImgUrl,
+      record: row,
+    })),
+  };
+}
+
 const configurations = [
   {
     key: 'goal',
@@ -143,40 +181,7 @@ const configurations = [
   {
     key: 'reading',
     title: '阅读',
-    async fetchPage(page: number): Promise<BusinessCardPage> {
-      // Fetch both statuses from page one so a long in-progress list cannot hide wanted books.
-      const results = await Promise.all(
-        (['in_progress', 'not_started'] as const).map((status) =>
-          ReadRecordApi.pageList({
-            statuses: [status],
-            page,
-            pageSize: BUSINESS_CARD_PAGE_SIZE,
-          }),
-        ),
-      );
-      return {
-        hasMore: results.some((result) =>
-          hasMoreRecords(
-            result.total,
-            page,
-            BUSINESS_CARD_PAGE_SIZE,
-            result.items.length,
-          ),
-        ),
-        items: results
-          .flatMap((result) => result.items)
-          .map((row) => ({
-            id: row.id,
-            title: row.title,
-            subtitle: row.status === 'in_progress' ? '在读' : '想读',
-            inProgress: row.status === 'in_progress',
-            fileId: row.fileId,
-            coverUrl: row.coverImgUrl,
-            media: true,
-            record: row,
-          })),
-      };
-    },
+    fetchPage: (page: number) => mediaPage('reading', page),
   },
   {
     key: 'membership',
@@ -212,32 +217,7 @@ const configurations = [
   {
     key: 'movie',
     title: '观影',
-    async fetchPage(page: number): Promise<BusinessCardPage> {
-      const result = await MovieApi.pageList({
-        statuses: ['not_started', 'in_progress'],
-        inProgressFirst: true,
-        page,
-        pageSize: BUSINESS_CARD_PAGE_SIZE,
-      });
-      return {
-        hasMore: hasMoreRecords(
-          result.total,
-          page,
-          BUSINESS_CARD_PAGE_SIZE,
-          result.items.length,
-        ),
-        items: result.items.map((row) => ({
-          id: row.id,
-          title: row.title,
-          subtitle: row.status === 'in_progress' ? '在看' : '想看',
-          inProgress: row.status === 'in_progress',
-          fileId: row.fileId,
-          coverUrl: row.coverImgUrl,
-          media: true,
-          record: row,
-        })),
-      };
-    },
+    fetchPage: (page: number) => mediaPage('movie', page),
   },
 ];
 
@@ -287,6 +267,11 @@ function accessDenied(denied: string) {
 
 function refresh(key: string) {
   void cardRefs.value[key]?.reload();
+}
+if (!props.only || props.only === 'reading' || props.only === 'movie') {
+  useMediaTimeChanges().on((key) => {
+    if (!props.only || props.only === key) refresh(key);
+  });
 }
 if (!props.only || props.only === 'membership') {
   useEventBus('membership-list-changed').on(() => refresh('membership'));
@@ -350,9 +335,10 @@ const membershipRecord = computed(
       :skeleton-row-height="businessSkeleton(card.key).rowHeight"
       :goal="card.key === 'goal'"
       :icon="card.icon"
-      :media="card.key === 'reading' || card.key === 'movie'"
+      :media="
+        card.key === 'reading' || card.key === 'movie' ? card.key : undefined
+      "
       :membership="card.key === 'membership'"
-      :reading-shelves="card.key === 'reading'"
       :icon-color="card.iconColor"
       :locked="card.locked"
       :fetch-page="card.fetchPage"
