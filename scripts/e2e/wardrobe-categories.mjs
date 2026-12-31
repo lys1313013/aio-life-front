@@ -74,12 +74,6 @@ for (const [index, group] of categories.entries()) {
       icon: index === 0 ? shirts[i]?.[1] ?? null : index === 12 ? bags[i] : null });
   });
 }
-const menu = {
-  name: 'WardrobeCategoryAdmin',
-  path,
-  component: '/system/wardrobe-categories/index',
-  meta: { title: '衣橱分类', authority: ['admin'], hideInMenu: true, menuId: '1913' },
-};
 const fixtures = {
   '/auth/login': { accessToken: 'wardrobe-fixture' },
   '/user/info': {
@@ -104,7 +98,6 @@ const fixtures = {
           component: '/wardrobe/index',
           meta: { title: '衣橱' },
         },
-        menu,
       ],
     },
   ],

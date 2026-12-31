@@ -7,7 +7,7 @@ import { useAccessStore, useUserStore } from '@vben/stores';
 
 import { Button, Empty, Spin } from 'ant-design-vue';
 
-import { adminCategoryPaths } from '#/router/profile-entries';
+import { adminCategoryPath, personalCategoryPath } from '#/router/profile-entries';
 import { useMenuVisualsStore } from '#/store/menu-visuals';
 import { useSecondaryLockStore } from '#/store/secondary-lock';
 import { findMenuChain, lockedMenuForRoute } from '#/utils/menu-chain';
@@ -39,13 +39,7 @@ const user = useUserStore();
 const locks = useSecondaryLockStore();
 const visuals = useMenuVisualsStore();
 const router = useRouter();
-const paths = props.admin
-  ? adminCategoryPaths
-  : {
-      general: '/my-hub/exercise/category-config',
-      time: '/time/my-categories',
-      wardrobe: '/wardrobe',
-    };
+const categoryPath = props.admin ? adminCategoryPath : personalCategoryPath;
 const selected = ref('');
 const sections = [
   {
@@ -54,14 +48,14 @@ const sections = [
       {
         key: 'time',
         title: '时迹分类',
-        path: paths.time,
-        icons: ['/time/time-tracker', '/time/my-categories'],
+        path: categoryPath,
+        icons: ['/time/time-tracker', '/time/timeTracker'],
         fallback: 'mdi:clock-outline',
       },
       {
         key: 'exercise_type',
         title: '运动分类',
-        path: paths.general,
+        path: categoryPath,
         icons: ['/record/exercise', '/my-hub/exercise'],
         fallback: 'mdi:run',
       },
@@ -73,21 +67,21 @@ const sections = [
       {
         key: 'exp_type',
         title: '支出分类',
-        path: paths.general,
+        path: categoryPath,
         icons: ['/finance/expense', '/finance-management/expense'],
         fallback: 'mdi:cash-minus',
       },
       {
         key: 'income_type',
         title: '收入分类',
-        path: paths.general,
+        path: categoryPath,
         icons: ['/finance/income', '/finance-management/income'],
         fallback: 'mdi:cash-plus',
       },
       {
         key: 'pay_type',
         title: '支付方式',
-        path: paths.general,
+        path: categoryPath,
         icons: ['/finance/bank-cards', '/finance-management/bank-cards'],
         fallback: 'mdi:wallet',
       },
@@ -99,21 +93,21 @@ const sections = [
       {
         key: 'device_type',
         title: '设备分类',
-        path: paths.general,
+        path: categoryPath,
         icons: ['/record/device', '/my-hub/device'],
         fallback: 'lucide:monitor-smartphone',
       },
       {
         key: 'household_type',
         title: '生活用品分类',
-        path: paths.general,
+        path: categoryPath,
         icons: ['/household'],
         fallback: 'lucide:package',
       },
       {
         key: 'wardrobe',
         title: '衣橱分类',
-        path: paths.wardrobe,
+        path: props.admin ? adminCategoryPath : '/wardrobe',
         icons: ['/wardrobe'],
         fallback: 'lucide-lab:coat-hanger',
       },
@@ -122,7 +116,7 @@ const sections = [
             {
               key: 'membership-providers',
               title: '会员平台',
-              path: adminCategoryPaths.general,
+              path: adminCategoryPath,
               icons: ['/membership'],
               fallback: 'lucide:crown',
             },

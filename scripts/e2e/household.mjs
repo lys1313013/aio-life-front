@@ -32,6 +32,7 @@ const fixtures = {
   },
   '/auth/codes': ['admin'],
   '/menu/all': [
+    { name: 'ProfileCategoryManagement', path: '/profile/category-management', component: 'BasicLayout', meta: { title: '分类管理', menuId: '2201', hideInMenu: true } },
     {
       name: 'System',
       path: '/system',
@@ -54,12 +55,6 @@ const fixtures = {
           meta: { title: '衣橱' },
         },
         menu,
-        {
-          name: 'CategoryConfig',
-          path: '/my-hub/exercise/category-config',
-          component: '/my-hub/exercise/category-config/index',
-          meta: { title: '通用分类' },
-        },
       ],
     },
   ],

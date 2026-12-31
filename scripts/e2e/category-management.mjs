@@ -12,9 +12,6 @@ const dictionaries = [
   ['income_type', '收入分类', '收入类型'], ['pay_type', '支付方式', '支付类型'],
   ['device_type', '设备分类', '设备类型'], ['household_type', '生活用品分类', '生活用品类型'],
 ];
-const generalPath = '/my-hub/exercise/category-config';
-const personalPath = '/time/my-categories';
-const adminPath = '/time/category-admin';
 const browser = await chromium.launch({ channel: process.env.CI ? undefined : 'chrome' });
 const unhandled = new Set(), errors = [];
 let page;
@@ -42,17 +39,12 @@ try {
     '/menu/preferences': { menus: [], hiddenMenuIds: [] },
     '/menu/all': [
       { name: 'Profile', path: '/profile', component: '_core/profile/index', meta: { title: '个人中心', hideInMenu: true, menuId: '2200' } },
-      { name: 'ProfileCategoryManagement', path: '/profile/category-management', component: 'BasicLayout', meta: { title: '分类管理', hideInMenu: true, menuId: '2201' }, children: [
-        { name: 'exerciseCategoryConfig', path: generalPath, component: 'my-hub/exercise/category-config/index', meta: { title: '通用分类', menuId: '1508' } },
-        { name: 'CategoryConfig', path: personalPath, component: 'time/time-tracker/category-config/index', meta: { title: '时迹分类', menuId: '1303' } },
-      ] },
+      { name: 'ProfileCategoryManagement', path: '/profile/category-management', component: 'BasicLayout', meta: { title: '分类管理', hideInMenu: true, menuId: '2201' } },
       { name: 'TimeManagement', path: '/time', component: 'BasicLayout', meta: { title: '时间', menuId: '1300' }, children: [
         { name: 'TimeTracker', path: '/time/time-tracker', component: 'time/time-tracker/index', meta: { title: '时迹', menuId: '1301' } },
       ] },
       { name: 'System', path: '/system', component: 'BasicLayout', meta: { title: '系统管理', menuId: '1900' }, children: [
         { name: 'UserCenter', path: '/system/user', component: 'system/user/index', meta: { title: '用户中心', menuId: '1901' } },
-        { name: 'WardrobeCategoryAdmin', path: '/system/wardrobe-categories', component: 'system/wardrobe-categories/index', meta: { title: '衣橱分类', authority: ['admin'], hideInMenu: true, menuId: '1913' } },
-        { name: 'TimeTrackerCategoryAdmin', path: adminPath, component: 'time/time-tracker/admin/index', meta: { title: '时迹分类', authority: ['admin'], hideInMenu: true, menuId: '1304' } },
       ] },
     ],
     '/userDictType/dictTypeEnum': dictionaries.map(([value, , label]) => ({ value, label, maxLevel: ['household_type','exercise_type'].includes(value) ? 2 : 1 })),
@@ -255,11 +247,12 @@ try {
   await expect(page).toHaveURL(`${origin}/profile?tab=admin-categories`);
   await expect(adminNav.getByRole('button')).toHaveText(['时迹分类', ...dictionaries.map(([, name]) => name), '衣橱分类', '会员平台']);
   await expect(page.getByText('模拟公共时迹分类', { exact: true })).toBeVisible();
-  await page.goto(`${origin}${adminPath}`);
+  await page.goto(`${origin}/profile?tab=admin-categories`);
   await expect(page.getByText('模拟公共时迹分类', { exact: true })).toBeVisible();
-  await expect(page.getByText('系统管理', { exact: true }).filter({ visible: true })).toBeVisible();
+  await expect(adminNav.getByRole('button', { name: '衣橱分类' })).toBeVisible();
   fixtures['/auth/secondary-lock/menus'] = ['1900'];
   await page.goto(`${origin}/profile?tab=admin-categories`);
+  await expect(page.getByRole('button', { name: '解锁时迹分类' })).toBeVisible();
   await adminNav.getByRole('button', { name: '会员平台', exact: true }).click();
   await expect(page.getByRole('button', { name: '解锁会员平台' })).toBeVisible();
   await expect(page.getByRole('button', { name: '编辑模拟会员平台' })).toHaveCount(0);

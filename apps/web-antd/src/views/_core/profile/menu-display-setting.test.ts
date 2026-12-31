@@ -101,22 +101,15 @@ function checkbox(wrapper: ReturnType<typeof mount>, title: string) {
 }
 
 describe('菜单显示设置', () => {
-  it('移除个人入口，只勾选查询页，保存时保留已隐藏的个人菜单 ID', async () => {
-    mocks.getRoutes.mockReturnValue([
-      { path: '/ai', meta: { menuId: '2300', title: '数据查询' } },
-      { path: '/mcp/tools', meta: { menuId: '2301', hideInMenu: true } },
-      { path: '/mcp/api-keys', meta: { menuId: '2304', hideInMenu: true } },
-    ]);
+  it('数据查询只展示和保存实际下发的查询页', async () => {
     mocks.get.mockResolvedValueOnce({
-      hiddenMenuIds: ['2304'],
+      hiddenMenuIds: [],
       menus: [
         {
-          title: 'AI 接入',
+          title: '数据查询',
           id: '2300',
           children: [
-            { title: '连接器（MCP）', id: '2301', children: [] },
             { title: '查询工作台', id: '2302', children: [] },
-            { title: 'API Key 管理', id: '2304', children: [] },
           ],
         },
       ],
@@ -131,7 +124,7 @@ describe('菜单显示设置', () => {
     await checkbox(wrapper, '数据查询').get('input').setValue(false);
     await saveButton(wrapper).trigger('click');
     await flushPromises();
-    expect(mocks.save).toHaveBeenCalledWith(['2302', '2304']);
+    expect(mocks.save).toHaveBeenCalledWith(['2302']);
   });
 
   it('深层菜单保留分组路径，勾选只保存末级ID', async () => {

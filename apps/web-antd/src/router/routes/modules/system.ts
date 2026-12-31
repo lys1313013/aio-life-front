@@ -13,24 +13,6 @@ const routes: RouteRecordRaw[] = [
     path: '/system',
     children: [
       {
-        name: 'WardrobeCategoryAdmin',
-        path: '/system/wardrobe-categories',
-        component: () =>
-          import('#/views/system/wardrobe-categories/index.vue'),
-        meta: {
-          title: '衣橱分类',
-          hideInMenu: true,
-          icon: 'ant-design:skin-outlined',
-          authority: ['admin'],
-        },
-      },
-      {
-        name: 'TimeTrackerCategoryAdmin',
-        path: '/time/category-admin',
-        component: () => import('#/views/time/time-tracker/admin/index.vue'),
-        meta: { title: '时迹分类', hideInMenu: true, icon: 'mdi:shield-account-outline', authority: ['admin'] },
-      },
-      {
         meta: {
           icon: 'mdi:calendar-clock',
           title: '定时任务',
@@ -118,6 +100,28 @@ const routes: RouteRecordRaw[] = [
         name: 'SystemConfig',
         path: '/system/config',
         component: () => import('#/views/system/config/index.vue'),
+      },
+      {
+        meta: {
+          authority: ['admin'],
+          icon: 'mdi:book-settings-outline',
+          title: '字典类型',
+        },
+        name: 'sysDictType',
+        path: '/config-management/sysDictType',
+        component: () =>
+          import('#/views/config-management/sysDictType/index.vue'),
+      },
+      {
+        meta: {
+          authority: ['admin'],
+          icon: 'mdi:database-search-outline',
+          title: '字典数据',
+        },
+        name: 'sysDictData',
+        path: '/config-management/sysDictData',
+        component: () =>
+          import('#/views/config-management/sysDictData/index.vue'),
       },
     ],
   },

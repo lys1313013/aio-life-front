@@ -10,29 +10,6 @@ import { lockedMenuForRoute } from '#/utils/menu-chain';
 
 import { withProfileEntries } from './profile-entries';
 
-const tools = {
-  name: 'mcpTools',
-  path: '/mcp/tools',
-  component: 'mcp/tools/index',
-  meta: { title: '连接器（MCP）', menuId: '9007199254740993' },
-};
-const keys = {
-  name: 'mcpApiKeys',
-  path: '/mcp/api-keys',
-  component: 'mcp/api-keys/index',
-  meta: { title: 'API Key 管理', menuId: '2304' },
-};
-function group(children: RouteRecordStringComponent[]) {
-  return {
-    name: 'MCP',
-    path: '/ai',
-    component: 'BasicLayout',
-    meta: { title: 'AI 接入', menuId: '2300' },
-    redirect: tools.path,
-    children,
-  };
-}
-
 async function navigation(menus: RouteRecordStringComponent[]) {
   const router = createRouter({
     history: createMemoryHistory(),
@@ -46,9 +23,10 @@ async function navigation(menus: RouteRecordStringComponent[]) {
     layoutMap: { BasicLayout: page },
     pageMap: {
       '../views/_core/profile/index.vue': page,
+      '../views/config-management/sysDictType/index.vue': page,
+      '../views/config-management/sysDictData/index.vue': page,
       '../views/system/user/index.vue': page,
-      '../views/system/wardrobe-categories/index.vue': page,
-      '../views/time/time-tracker/admin/index.vue': page,
+      '../views/message/index.vue': page,
       '../views/mcp/tools/index.vue': page,
       '../views/mcp/api-keys/index.vue': page,
       '../views/data-query/workbench/index.vue': page,
@@ -58,19 +36,15 @@ async function navigation(menus: RouteRecordStringComponent[]) {
   return { router, accessibleMenus };
 }
 
-describe('个人中心的 AI 接入和 API Key 管理', () => {
-  it.each([
-    { label: '没有业务菜单', menus: [] },
-    { label: '只有连接器', menus: [group([tools])] },
-    { label: '只有 API Key 管理', menus: [group([keys])] },
-    { label: '已有两项', menus: [group([tools, keys])] },
-  ])('$label 时两个页面都可访问，侧栏没有空分组', async ({ menus }) => {
-    const { router, accessibleMenus } = await navigation(menus);
+describe('系统固定入口', () => {
+  it('没有业务菜单也能解析固定路由，侧栏、菜单锁和查询权限保持为空', async () => {
+    const { router, accessibleMenus } = await navigation([]);
     expect(accessibleMenus).toEqual([]);
-    for (const path of ['/profile', tools.path, keys.path]) {
+    for (const path of ['/profile', '/mcp/tools', '/mcp/api-keys', '/message']) {
       const route = router.resolve(path);
       expect(route.matched.at(-1)?.components?.default).toBeDefined();
       expect(route.meta.hideInMenu).toBe(true);
+      expect(route.meta.menuId).toBeUndefined();
       expect(route.meta.ignoreAccess).not.toBe(true);
       expect(router.getRoutes().filter((r) => r.path === path)).toHaveLength(1);
     }
@@ -78,53 +52,46 @@ describe('个人中心的 AI 接入和 API Key 管理', () => {
     expect(router.hasRoute('QuerySchema')).toBe(false);
   });
 
-  it('保留授权的查询项和原菜单锁，分组不再跳转到连接器', async () => {
-    const query = {
-      name: 'QueryWorkbench',
-      path: '/query/workbench',
-      component: 'data-query/workbench/index',
-      meta: { title: '查询工作台', menuId: '2302' },
-    };
-    const original = group([tools, keys, query]);
-    const { router, accessibleMenus } = await navigation([original]);
-    expect(accessibleMenus).toMatchObject([
-      { name: '数据查询', children: [{ path: query.path }] },
+  it('数据查询的父锁仅保护查询页，个人分类仍沿用原目录锁', async () => {
+    const { router, accessibleMenus } = await navigation([
+      {
+        name: 'MCP', path: '/ai', component: 'BasicLayout',
+        meta: { title: '自定义查询', menuId: '2300' },
+        children: [{
+          name: 'QueryWorkbench', path: '/query/workbench', component: 'data-query/workbench/index',
+          meta: { title: '查询工作台', menuId: '2302' },
+        }],
+      },
+      {
+        name: 'ProfileCategoryManagement', path: '/profile/category-management', component: 'BasicLayout',
+        meta: { title: '分类管理', menuId: '2201', hideInMenu: true },
+      },
     ]);
-    expect(router.resolve('/ai').matched.at(-1)?.redirect).toBe(query.path);
-    expect(router.hasRoute('QuerySchema')).toBe(false);
-    for (const entry of [tools, keys]) {
-      const route = router.resolve(entry.path);
-      expect(route.meta.menuId).toBe(entry.meta.menuId);
-      const locks = {
-        isMenuLocked: (id: string) => [entry.meta.menuId, '2300'].includes(id),
-        isUnlocked: () => false,
-      };
-      expect(lockedMenuForRoute(route, locks)).toBe('/ai');
-      expect(
-        lockedMenuForRoute(route, {
-          ...locks,
-          isUnlocked: (path) => path === '/ai',
-        }),
-      ).toBe(entry.path);
-    }
-    expect(original.meta.title).toBe('AI 接入');
-    expect(original.children[0]?.meta).not.toHaveProperty('hideInMenu');
+    expect(accessibleMenus).toMatchObject([{ name: '自定义查询', children: [{ path: '/query/workbench' }] }]);
+    const locked = (path: string) => lockedMenuForRoute(router.resolve(path), {
+      isMenuLocked: () => true, isUnlocked: () => false,
+    });
+    expect(locked('/query/workbench')).toBe('/ai');
+    expect(locked('/profile/category-management')).toBe('/profile/category-management');
+    for (const path of ['/mcp/tools', '/mcp/api-keys', '/message']) expect(locked(path)).toBeUndefined();
+    for (const path of ['/time/category-admin', '/time/my-categories', '/system/wardrobe-categories', '/my-hub/exercise/category-config'])
+      expect(router.resolve(path).matched).toHaveLength(0);
   });
 });
 
-it('管理员分类从侧栏移除，保留授权路由及父级和单项菜单锁', async () => {
-  const categories = [
+it('两个字典入口归入系统管理，直达原路径时继承系统管理锁', async () => {
+  const dictionaries = [
     {
-      name: 'TimeTrackerCategoryAdmin',
-      path: '/time/category-admin',
-      component: 'time/time-tracker/admin/index',
-      meta: { title: '时迹分类', menuId: '1304' },
+      name: 'sysDictType',
+      path: '/config-management/sysDictType',
+      component: 'config-management/sysDictType/index',
+      meta: { title: '字典类型', menuId: '1801' },
     },
     {
-      name: 'WardrobeCategoryAdmin',
-      path: '/system/wardrobe-categories',
-      component: 'system/wardrobe-categories/index',
-      meta: { title: '衣橱分类', menuId: '1913' },
+      name: 'sysDictData',
+      path: '/config-management/sysDictData',
+      component: 'config-management/sysDictData/index',
+      meta: { title: '字典数据', menuId: '1802' },
     },
   ];
   const { router, accessibleMenus } = await navigation([
@@ -133,42 +100,18 @@ it('管理员分类从侧栏移除，保留授权路由及父级和单项菜单�
       path: '/system',
       component: 'BasicLayout',
       meta: { title: '系统管理', menuId: '1900' },
-      children: [
-        {
-          name: 'UserCenter',
-          path: '/system/user',
-          component: 'system/user/index',
-          meta: { title: '用户中心', menuId: '1901' },
-        },
-        ...categories,
-      ],
+      children: dictionaries,
     },
   ]);
   expect(accessibleMenus).toMatchObject([
-    { path: '/system', children: [{ path: '/system/user' }] },
+    { path: '/system', children: dictionaries.map(({ path }) => ({ path })) },
   ]);
-  for (const entry of categories) {
+  for (const entry of dictionaries) {
     const route = router.resolve(entry.path);
     expect(route.meta.menuId).toBe(entry.meta.menuId);
-    expect(route.meta.hideInMenu).toBe(true);
-    for (const [id, path] of [
-      ['1900', '/system'],
-      [entry.meta.menuId, entry.path],
-    ]) {
-      expect(
-        lockedMenuForRoute(route, {
-          isMenuLocked: (menuId) => id === menuId,
-          isUnlocked: () => false,
-        }),
-      ).toBe(path);
-    }
+    expect(lockedMenuForRoute(route, {
+      isMenuLocked: (id) => id === '1900',
+      isUnlocked: () => false,
+    })).toBe('/system');
   }
-  expect(router.hasRoute('UserDictAdmin')).toBe(false);
-  expect(lockedMenuForRoute(router.resolve('/system'), {
-    isMenuLocked: (id) => id === '1900',
-    isUnlocked: () => false,
-  })).toBe('/system');
-  const denied = await navigation([]);
-  for (const entry of categories)
-    expect(denied.router.hasRoute(entry.name)).toBe(false);
 });

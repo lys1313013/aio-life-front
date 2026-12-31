@@ -43,22 +43,7 @@ try {
       homePath: '/mcp/api-keys',
     },
     '/auth/codes': ['admin'],
-    '/menu/all': [
-      {
-        name: 'MCP',
-        path: '/ai',
-        component: 'BasicLayout',
-        meta: { title: 'AI 接入' },
-        children: [
-          {
-            name: 'mcpApiKeys',
-            path: '/mcp/api-keys',
-            component: 'mcp/api-keys/index',
-            meta: { title: 'API Key 管理', menuId: '1' },
-          },
-        ],
-      },
-    ],
+    '/menu/all': [],
     '/auth/secondary-lock/menus': [],
     '/message/unread-count': { count: 0 },
     '/message/page': { items: [], total: 0 },
@@ -170,6 +155,8 @@ try {
       ).toBeVisible();
       dialog = page.getByRole('dialog');
       await expect(dialog.locator('code')).toHaveText(secret);
+      // 多个视口连续复制，先等上一轮提示退出，确保断言命中本轮结果。
+      await expect(page.getByText('API Key 已复制', { exact: true })).toHaveCount(0);
       await dialog.getByRole('button', { name: '复制 API Key' }).click();
       await expect(
         page.getByText('API Key 已复制', { exact: true }),

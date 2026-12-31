@@ -12,7 +12,7 @@ import {
   RightOutlined,
 } from '@ant-design/icons-vue';
 
-import { adminCategoryPaths, apiKeysPath, mcpToolsPath } from '#/router/profile-entries';
+import { adminCategoryPath, apiKeysPath, mcpToolsPath } from '#/router/profile-entries';
 import { useMenuVisualsStore } from '#/store/menu-visuals';
 import { findMenuChain } from '#/utils/menu-chain';
 import BadgeArt from '#/views/my-hub/achievement/BadgeArt.vue';
@@ -55,9 +55,8 @@ const access = useAccessStore();
 const visuals = useMenuVisualsStore();
 const showAdminCategories = computed(() =>
   !access.loginExpired && userStore.userInfo?.roles?.includes('admin') &&
-  Object.values(adminCategoryPaths).some((path) =>
-    !visuals.requiresBinding(path) && findMenuChain(access.accessRoutes, [path]).length > 0,
-  ),
+  !visuals.requiresBinding(adminCategoryPath) &&
+  findMenuChain(access.accessRoutes, [adminCategoryPath]).length > 0,
 );
 const tabs = computed(() => [
   { label: '数据导出', value: 'data-export' },

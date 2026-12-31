@@ -99,7 +99,7 @@ afterEach(() => {
 
 describe('个人中心', () => {
   it('管理员分类紧随个人分类，受角色、授权和绑定限制', async () => {
-    const path = '/time/category-admin';
+    const path = '/system';
     access.accessRoutes = [{ path }];
     query.tab = 'admin-categories';
     const wrapper = mount(ProfilePage);

@@ -1,10 +1,6 @@
 import type { RouteRecordRaw } from 'vue-router';
 
-import {
-  apiKeysPath,
-  mcpToolsPath,
-  queryGroupPath,
-} from '../../profile-entries';
+import { queryGroupPath } from '../../profile-entries';
 
 const routes: RouteRecordRaw[] = [
   {
@@ -61,26 +57,6 @@ const routes: RouteRecordRaw[] = [
         name: 'StatisticViews',
         path: '/query/views',
         component: () => import('#/views/data-query/views/index.vue'),
-      },
-      {
-        meta: {
-          icon: 'carbon:cube',
-          title: 'AI 接入',
-          hideInMenu: true,
-        },
-        name: 'mcpTools',
-        path: mcpToolsPath,
-        component: () => import('#/views/mcp/tools/index.vue'),
-      },
-      {
-        meta: {
-          icon: 'ant-design:key-outlined',
-          title: 'API Key 管理',
-          hideInMenu: true,
-        },
-        name: 'mcpApiKeys',
-        path: apiKeysPath,
-        component: () => import('#/views/mcp/api-keys/index.vue'),
       },
     ],
   },

@@ -3,40 +3,34 @@ import type { RouteRecordStringComponent } from '@vben/types';
 export const mcpToolsPath = '/mcp/tools';
 export const apiKeysPath = '/mcp/api-keys';
 export const queryGroupPath = '/ai';
-export const adminCategoryPaths = {
-  time: '/time/category-admin',
-  general: '/system',
-  wardrobe: '/system/wardrobe-categories',
-};
+export const personalCategoryPath = '/profile/category-management';
+export const adminCategoryPath = '/system';
 
-// 个人入口在登录后注册。优先使用服务端路由，保留菜单 ID 和上级菜单锁。
+// 在登录后的动态布局注册，固定入口不分配菜单 ID，也不挂在数据查询目录下。
 export function withProfileEntries(menus: RouteRecordStringComponent[]) {
-  const found = new Set<string>();
-  let group: RouteRecordStringComponent | undefined;
-  function visit(
-    route: RouteRecordStringComponent,
-  ): RouteRecordStringComponent {
+  let profileFound = false;
+  function visit(route: RouteRecordStringComponent): RouteRecordStringComponent {
     const item = { ...route };
-    found.add(item.path);
-    if (item.path === queryGroupPath) group = item;
     if (item.children) item.children = item.children.map(visit);
     if (item.path === '/profile') {
+      profileFound = true;
       item.meta = { title: '个人中心', ...item.meta, fullPathKey: false };
     }
-    if ([adminCategoryPaths.time, adminCategoryPaths.wardrobe].includes(item.path)) {
-      item.meta = { title: '分类管理（管理员）', ...item.meta, hideInMenu: true };
+    if (item.path === personalCategoryPath && !item.children?.length) {
+      item.redirect = '/profile?tab=categories';
     }
-    if (item.path === mcpToolsPath || item.path === apiKeysPath) {
+    if (item.path === queryGroupPath) {
       item.meta = {
+        title: '数据查询',
         ...item.meta,
-        title: item.path === mcpToolsPath ? 'AI 接入' : 'API Key 管理',
-        hideInMenu: true,
+        hideInBreadcrumb: true,
+        hideInMenu: !!item.meta?.hideInMenu || !item.children?.some(child => !child.meta?.hideInMenu),
       };
     }
     return item;
   }
   const routes = menus.map(visit);
-  if (!found.has('/profile')) {
+  if (!profileFound) {
     routes.push({
       name: 'Profile',
       path: '/profile',
@@ -49,7 +43,7 @@ export function withProfileEntries(menus: RouteRecordStringComponent[]) {
       },
     });
   }
-  const personal: RouteRecordStringComponent[] = [
+  routes.push(
     {
       name: 'mcpTools',
       path: mcpToolsPath,
@@ -60,37 +54,14 @@ export function withProfileEntries(menus: RouteRecordStringComponent[]) {
       name: 'mcpApiKeys',
       path: apiKeysPath,
       component: 'mcp/api-keys/index',
-      meta: {
-        title: 'API Key 管理',
-        hideInMenu: true,
-        icon: 'ant-design:key-outlined',
-      },
+      meta: { title: 'API Key 管理', hideInMenu: true, icon: 'ant-design:key-outlined' },
     },
-  ];
-  const missing = personal.filter((route) => !found.has(route.path));
-  if (group) {
-    group.children = [...(group.children ?? []), ...missing];
-    // 只有连接器和密钥时收起整个分组；其余查询页仍按原授权显示。
-    const first = group.children.find((route) => !route.meta?.hideInMenu);
-    group.meta = {
-      ...group.meta,
-      hideInBreadcrumb: true,
-      hideInMenu: !first || group.meta?.hideInMenu,
-      title:
-        group.meta?.title && group.meta.title !== 'AI 接入'
-          ? group.meta.title
-          : '数据查询',
-    };
-    if (
-      first &&
-      (!group.redirect ||
-        group.redirect === mcpToolsPath ||
-        group.redirect === apiKeysPath)
-    ) {
-      group.redirect = first.path;
-    }
-  } else {
-    routes.push(...missing);
-  }
+    {
+      name: 'Message',
+      path: '/message',
+      component: 'message/index',
+      meta: { title: '消息中心', hideInMenu: true, fullPathKey: false, icon: 'ant-design:message-outlined' },
+    },
+  );
   return routes;
 }
