@@ -117,7 +117,7 @@ const fixtures = {
   '/auth/wechat/web/capabilities': { enabled: false },
   '/wardrobe/categories': categories,
   '/wardrobe/items': [
-    { id: '51', name: '通勤背包', categoryId: '1201', categoryName: '双肩包', rating: 2, purchasePrice: 80 },
+    { id: '51', name: '通勤背包', categoryId: '1201', categoryName: '双肩包', season: ['春', '夏'], rating: 2, purchasePrice: 80 },
     { id: '52', name: '旅行背包', categoryId: bagId, rating: 4, purchasePrice: 120 },
   ],
   '/wardrobe/stats': {
@@ -256,7 +256,9 @@ async function checkCategorySelection(shot) {
   const names = page.locator('.wardrobe-item-card .item-name');
   const tree = page.locator('.ant-select-dropdown:visible');
   await expect(names).toHaveText(['通勤背包', '旅行背包']);
-  await expect(page.locator('.wardrobe-item-card').first()).not.toContainText('双肩包');
+  const firstCard = page.locator('.wardrobe-item-card').first();
+  await expect(firstCard.getByText('双肩包', { exact: true })).toBeVisible();
+  await expect(firstCard).not.toContainText(/春|夏/);
   const sort = page.locator('.wardrobe-sort');
   await sort.click();
   await tree.getByText('喜爱度从高到低', { exact: true }).click();

@@ -83,6 +83,9 @@ const { blobUrl: coverImage, loading: imageLoading } = useAuthImageUrl(
             />
           </div>
           <span>{{ wardrobeStatusLabel(item.status) }}</span>
+          <span v-if="item.categoryName" class="text-xs text-muted-foreground">
+            {{ item.categoryName }}
+          </span>
           <span
             v-if="item.color"
             class="color-dot"
