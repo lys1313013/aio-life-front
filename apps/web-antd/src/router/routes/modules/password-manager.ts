@@ -3,7 +3,7 @@ import type { RouteRecordRaw } from 'vue-router';
 const routes: RouteRecordRaw[] = [
   {
     meta: {
-      icon: 'ant-design:key-outlined',
+      icon: 'tabler:lock-password',
       order: 10,
       title: '密码管理',
     },
