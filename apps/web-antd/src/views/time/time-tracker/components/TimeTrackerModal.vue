@@ -18,6 +18,7 @@ import {
 } from '#/api/core/time-tracker';
 import { listCategories } from '#/api/core/time-tracker-category';
 import { AppModal as Modal } from '#/components/app-modal';
+import { useMediaTimeChanges } from '#/composables/useMediaTimeChanges';
 
 import { slotCategories } from '../category-tree';
 import { endBounds, freeTimeRanges } from '../time-selection';
@@ -26,6 +27,7 @@ import TimeSlotEditForm from './TimeSlotEditForm.vue';
 
 const props = defineProps<{ categoryOptions?: TimeSlotCategory[] }>();
 const emit = defineEmits(['success']);
+const mediaTime = useMediaTimeChanges();
 const CalendarIcon = createIconifyIcon('lucide:calendar');
 const dateInputId = useId();
 
@@ -295,11 +297,14 @@ const handleSave = async (formData: TimeSlotFormData) => {
             exercises: newSlot.exercises,
           }),
         });
+        if (relationChanged || newSlot.endMinute !== original.endMinute)
+          mediaTime.notify(original.relateType, newSlot.relateType);
         visible.value = false;
         emit('success', { action: 'update', slot: newSlot });
       } else {
         const { id: _id, ...payload } = newSlot;
         newSlot.id = await save(payload);
+        mediaTime.notify(undefined, newSlot.relateType);
         visible.value = false;
         emit('success', { action: 'add', slot: newSlot });
       }
@@ -317,7 +322,9 @@ const handleSave = async (formData: TimeSlotFormData) => {
 const handleDelete = async (slotId: string) => {
   try {
     loading.value = true;
+    const previousType = editingSlot.value?.relateType;
     await deleteData({ id: slotId });
+    mediaTime.notify(previousType);
     message.success('删除成功');
     visible.value = false;
     emit('success', { action: 'delete', id: slotId });

@@ -2,6 +2,8 @@ import dayjs from 'dayjs';
 import isoWeek from 'dayjs/plugin/isoWeek';
 import { beforeEach, expect, it, vi } from 'vitest';
 
+import { useMediaTimeChanges } from '#/composables/useMediaTimeChanges';
+
 import { useTrackerPeriods } from './useTrackerPeriods';
 
 dayjs.extend(isoWeek);
@@ -188,4 +190,24 @@ it('先切到下一天再收到拖动失败，只回滚上期时间，不覆盖�
   expect(p.timeSlots.value).toEqual([next]);
   expect(p.previousPeriodTimeSlots.value).toEqual([refreshed]);
   expect(p.savingSlotTimes.size).toBe(0);
+});
+
+it('拖动观影时迹只在结束分钟写入成功后通知首页', async () => {
+  const p = useTrackerPeriods();
+  const slot = { ...created, relateId: '901', relateType: 2 };
+  const changed = vi.fn();
+  const stop = useMediaTimeChanges().on(changed);
+  try {
+    api.update
+      .mockResolvedValueOnce(null)
+      .mockRejectedValueOnce(new Error('模拟失败'))
+      .mockResolvedValueOnce(null);
+    await p.saveSlotTimes({ ...slot, startMinute: slot.startMinute + 1 }, slot);
+    await p.saveSlotTimes({ ...slot, endMinute: slot.endMinute + 1 }, slot);
+    expect(changed).not.toHaveBeenCalled();
+    await p.saveSlotTimes({ ...slot, endMinute: slot.endMinute + 1 }, slot);
+    expect(changed.mock.calls.map(([kind]) => kind)).toEqual(['movie']);
+  } finally {
+    stop();
+  }
 });

@@ -3,6 +3,8 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { DatePicker } from 'ant-design-vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { useMediaTimeChanges } from '#/composables/useMediaTimeChanges';
+
 import TimeSlotEditForm from './TimeSlotEditForm.vue';
 import TimeTrackerModal from './TimeTrackerModal.vue';
 
@@ -266,30 +268,40 @@ describe('时迹服务端 ID', () => {
     expect(mocks.error).toHaveBeenCalledWith('时间与已有记录重叠，请重新选择');
     wrapper.unmount();
   });
-  it('解除关联显式清空两个字段，未修改的运动明细不重发', async () => {
-    const record = {
-      ...recommendation(540, 569),
-      id: 'current',
-      relateId: '123',
-      relateType: 1,
-      exerciseVersion: 'initial',
-      exercises: [{ id: '456', exerciseTypeId: '789', exerciseCount: 12 }],
-    };
-    mocks.getById.mockResolvedValue(record);
-    const wrapper = mount(TimeTrackerModal);
-    await wrapper.vm.open(record, undefined, [record]);
-    wrapper.findComponent(TimeSlotEditForm).vm.$emit('save', {
-      ...record,
-      relateId: undefined,
-      relateType: undefined,
-    });
-    await flushPromises();
-    const request = mocks.update.mock.calls.at(-1)?.[0];
-    expect(request).toMatchObject({ relateId: null, relateType: null });
-    expect(request).not.toHaveProperty('exercises');
-    expect(request).not.toHaveProperty('exerciseVersion');
-    wrapper.unmount();
-  });
+  it.each([
+    [1, 'reading'],
+    [2, 'movie'],
+  ] as const)(
+    '解除关联 %s 显式清空两个字段，未修改的运动明细不重发',
+    async (relateType, key) => {
+      const onMediaChange = vi.fn();
+      const stop = useMediaTimeChanges().on(onMediaChange);
+      const record = {
+        ...recommendation(540, 569),
+        id: 'current',
+        relateId: '123',
+        relateType,
+        exerciseVersion: 'initial',
+        exercises: [{ id: '456', exerciseTypeId: '789', exerciseCount: 12 }],
+      };
+      mocks.getById.mockResolvedValue(record);
+      const wrapper = mount(TimeTrackerModal);
+      await wrapper.vm.open(record, undefined, [record]);
+      wrapper.findComponent(TimeSlotEditForm).vm.$emit('save', {
+        ...record,
+        relateId: undefined,
+        relateType: undefined,
+      });
+      await flushPromises();
+      expect(onMediaChange.mock.calls.map(([kind]) => kind)).toEqual([key]);
+      stop();
+      const request = mocks.update.mock.calls.at(-1)?.[0];
+      expect(request).toMatchObject({ relateId: null, relateType: null });
+      expect(request).not.toHaveProperty('exercises');
+      expect(request).not.toHaveProperty('exerciseVersion');
+      wrapper.unmount();
+    },
+  );
   it('清空明细只带打开时的详情版本，冲突保留弹窗且不得自动重试', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     const record = { ...recommendation(540, 569), id: 'current' };

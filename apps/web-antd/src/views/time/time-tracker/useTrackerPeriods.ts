@@ -6,6 +6,7 @@ import type { TrackerMode } from './useTrackerCalendar';
 import { computed, reactive, ref } from 'vue';
 
 import { query, queryByDateRange, update } from '#/api/core/time-tracker';
+import { useMediaTimeChanges } from '#/composables/useMediaTimeChanges';
 
 import { periodRange } from './useTrackerCalendar';
 
@@ -28,6 +29,7 @@ function addIfMissing(rows: TimeSlot[], record: TimeSlot) {
 }
 
 export function useTrackerPeriods() {
+  const mediaTime = useMediaTimeChanges();
   const current = periodState();
   const previous = periodState();
   const loading = ref(false);
@@ -78,6 +80,7 @@ export function useTrackerPeriods() {
         ...(startMinute !== original.startMinute && { startMinute }),
         ...(endMinute !== original.endMinute && { endMinute }),
       });
+      if (endMinute !== original.endMinute) mediaTime.notify(slot.relateType);
       applySlotTimes(id, times);
       return true;
     } catch {
