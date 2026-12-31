@@ -16,7 +16,7 @@ const props = defineProps<{
 const value = defineModel<string>('value');
 const open = ref(false);
 const paths = computed(() => categoryPaths(props.categories));
-const selected = computed(() => paths.value.get(value.value ?? '')?.path);
+const selected = computed(() => paths.value.get(value.value ?? '')?.name);
 
 function choose(id: string) {
   value.value = id === value.value ? undefined : id;

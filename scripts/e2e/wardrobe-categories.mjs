@@ -117,7 +117,7 @@ const fixtures = {
   '/auth/wechat/web/capabilities': { enabled: false },
   '/wardrobe/categories': categories,
   '/wardrobe/items': [
-    { id: '51', name: '通勤背包', categoryId: '1201', rating: 2, purchasePrice: 80 },
+    { id: '51', name: '通勤背包', categoryId: '1201', categoryName: '双肩包', rating: 2, purchasePrice: 80 },
     { id: '52', name: '旅行背包', categoryId: bagId, rating: 4, purchasePrice: 120 },
   ],
   '/wardrobe/stats': {
@@ -256,6 +256,7 @@ async function checkCategorySelection(shot) {
   const names = page.locator('.wardrobe-item-card .item-name');
   const tree = page.locator('.ant-select-dropdown:visible');
   await expect(names).toHaveText(['通勤背包', '旅行背包']);
+  await expect(page.locator('.wardrobe-item-card').first()).not.toContainText('双肩包');
   const sort = page.locator('.wardrobe-sort');
   await sort.click();
   await tree.getByText('喜爱度从高到低', { exact: true }).click();
@@ -268,7 +269,7 @@ async function checkCategorySelection(shot) {
   await expect(tabs.getByRole('button')).toHaveText(['全部', '通勤 / 双肩包', '包袋 / 双肩包']);
   await tab('通勤 / 双肩包').click();
   await expect(names).toHaveText(['通勤背包']);
-  await expect(filter).toContainText('通勤 / 双肩包');
+  await expect(filter).toHaveText('双肩包');
   await tab('全部').click();
   await expect(names).toHaveText(['通勤背包', '旅行背包']);
   await shot('tabs');
@@ -283,10 +284,11 @@ async function checkCategorySelection(shot) {
   await expect(option('包袋 / 双肩包')).toBeInViewport({ ratio: 1 });
   await expect(nav.getByText('包袋', { exact: true })).toHaveAttribute('aria-current', 'true');
   await option('包袋 / 双肩包').click();
-  await expect(filter).toContainText('包袋 / 双肩包');
+  await expect(filter).toHaveText('双肩包');
   await expect(names).toHaveText(['旅行背包']);
   await expect(tab('包袋 / 双肩包')).toHaveAttribute('aria-pressed', 'true');
   await button('全部分类').click();
+  await expect(picker.getByTitle('双肩包', { exact: true })).toHaveText('双肩包');
   await expect(option('包袋 / 双肩包')).toHaveAttribute('aria-pressed', 'true');
   await expect(option('包袋 / 双肩包')).toBeInViewport({ ratio: 1 });
   await search.fill('不存在的分类');
@@ -307,7 +309,7 @@ async function checkCategorySelection(shot) {
   await expect(option('包袋 / 双肩包')).toBeInViewport({ ratio: 1 });
   await shot('picker');
   await option('包袋 / 双肩包').click();
-  await expect(field.getByTitle('包袋 / 双肩包')).toBeVisible();
+  await expect(field).toHaveText('双肩包');
   const count = savedItems.length;
   await modal.locator('[data-modal-confirm]').click();
   await modal.waitFor({ state: 'hidden' });

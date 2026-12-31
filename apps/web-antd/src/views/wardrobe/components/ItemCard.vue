@@ -83,9 +83,6 @@ const { blobUrl: coverImage, loading: imageLoading } = useAuthImageUrl(
             />
           </div>
           <span>{{ wardrobeStatusLabel(item.status) }}</span>
-          <span v-if="item.categoryName" class="tag">{{
-            item.categoryName
-          }}</span>
           <span
             v-if="item.color"
             class="color-dot"
@@ -220,11 +217,6 @@ const { blobUrl: coverImage, loading: imageLoading } = useAuthImageUrl(
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-}
-
-.tag {
-  font-size: 12px;
-  color: hsl(var(--muted-foreground));
 }
 
 .color-dot {
